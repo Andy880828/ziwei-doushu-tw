@@ -28,7 +28,7 @@
 
 ## P1 工作包
 
-每一列是一個可以獨立驗收的工作包，大小以一個新 context 做得完為準。驗收指令裡的 `<候選>` 是 `baseline/candidates/engine.ts`（P1-2 建立，之後每包往裡面加）。**CLI 的工作目錄是 `packages/engine`**，寫成 `packages/engine/baseline/...` 會找不到模組。
+每一列是一個可以獨立驗收的工作包，大小以一個新 context 做得完為準。驗收指令裡的 `<候選>` 是 `baseline/candidates/engine.ts`（P1-2 建立，之後每包往裡面加；路徑寫法見 AGENTS.md「引擎」）。
 
 **每一包都適用的規則**
 

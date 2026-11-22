@@ -73,6 +73,23 @@ export type LeapMonthPolicyItem = (typeof LEAP_MONTH_POLICIES)[number];
 export type LeapMonthPolicy = LeapMonthPolicyItem["id"];
 export const DEFAULT_LEAP_MONTH_POLICY: LeapMonthPolicy = "split";
 
+/**
+ * 晚子時（23:00–24:00）的歸屬規則。upstream 為上游設定值的原字串；上游預設是 next-day。
+ * - next-day：排盤日算隔天
+ * - current-day：排盤日算當天
+ * - all-current：日、時都算當天
+ * - day-cur-time-next：日算當天、時柱天干算隔天
+ */
+export const LATE_ZISHI_RULES = [
+  { id: "next-day", name: "算隔天", upstream: "next-day" },
+  { id: "current-day", name: "算當天", upstream: "current-day" },
+  { id: "all-current", name: "日時皆算當天", upstream: "all-current" },
+  { id: "day-cur-time-next", name: "日算當天、時算隔天", upstream: "day-cur-time-next" },
+] as const;
+export type LateZishiRuleItem = (typeof LATE_ZISHI_RULES)[number];
+export type LateZishiRule = LateZishiRuleItem["id"];
+export const DEFAULT_LATE_ZISHI_RULE: LateZishiRule = "next-day";
+
 export const GENDERS = [
   { id: "male", name: "男" },
   { id: "female", name: "女" },

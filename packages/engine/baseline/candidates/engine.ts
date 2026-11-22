@@ -1,11 +1,11 @@
 // 新引擎當候選：把引擎的結果轉成「上游形狀」，交給差分工具逐筆比對。
 // 只實作已完成的層；還沒做的項目不出現在這裡，差分工具會把它們列為「未覆蓋」。
 //
-// 目前完成：曆法層（calendar、natal@lunar）、骨架（natal@frame）、主星（natal@majors）、輔煞星（natal@aux）、真太陽時（true-solar）。
+// 目前完成：曆法層（calendar、natal@lunar）、骨架（natal@frame）、主星（natal@majors）、輔煞星（natal@aux）、其餘雜曜（natal@misc）、真太陽時（true-solar）。
 // natal 只回傳已完成的欄位（lunarInfo 與骨架）：完整的 natal 關卡在 P1-8 組裝完之前一定是不一致，這是預期的。
 import { DEFAULT_LEAP_MONTH_POLICY, STARS, branchIndex as branchIndexOfId, stemIndex as stemIndexOfId } from "@ziwei/domain";
 import { branchIndexOf, calendarInfo, stemIndexOf, type CalendarInfo, type FourPillars } from "../../src/calendar/index.ts";
-import { auxUpstream, computeFrame, majorUpstreamName, placeAuxFromCalendar, placeMajors, type AuxPlacement, type ChartFrame } from "../../src/chart/index.ts";
+import { auxUpstream, computeFrame, majorUpstreamName, miscUpstream, placeAuxFromCalendar, placeMajors, placeMiscFromCalendar, type AuxPlacement, type ChartFrame, type MiscPlacement } from "../../src/chart/index.ts";
 import { resolveBirthClock } from "../../src/time/index.ts";
 import type { BaselineCandidate, CalendarInput, NatalInput, TrueSolarInput } from "../suites.ts";
 
@@ -34,7 +34,7 @@ function upstreamLunarInfo(info: CalendarInfo): unknown {
  * 紫微定位用「真實農曆日」raw.day：預設的 split 口徑上游走 bySolar，iztro 直接取公曆日的農曆日，
  * 不受閏月口徑夾日影響。其他口徑（byLunar）在 P1-8 處理。
  */
-function upstreamFrame(f: ChartFrame, lunarDay: number, aux: AuxPlacement): Record<string, unknown> {
+function upstreamFrame(f: ChartFrame, lunarDay: number, aux: AuxPlacement, misc: MiscPlacement): Record<string, unknown> {
   const m = placeMajors(f, lunarDay);
   return {
     ziweiPos: branchIndexOfId(f.palaces[m.ziweiOrder]!.branch.id),
@@ -54,7 +54,7 @@ function upstreamFrame(f: ChartFrame, lunarDay: number, aux: AuxPlacement): Reco
         name: p.palace.upstream,
         isMingGong: p.isMing,
         isShenGong: p.isShen,
-        stars: [...mp.majors.map((id) => ({ name: majorUpstreamName(id), type: STARS[id].category })), ...aux.palaces[order]!.map(auxUpstream)],
+        stars: [...mp.majors.map((id) => ({ name: majorUpstreamName(id), type: STARS[id].category })), ...aux.palaces[order]!.map(auxUpstream), ...misc.palaces[order]!.early.map(miscUpstream), ...misc.palaces[order]!.late.map(miscUpstream)],
         isEmpty: mp.isEmpty,
         ...(from && mp.borrowedFromOrder !== undefined
           ? {
@@ -72,7 +72,9 @@ const candidate: BaselineCandidate = {
   calendar: (input: CalendarInput) => upstreamLunarInfo(calendarInfo(input, input.hour, UPSTREAM_DEFAULT_LEAP)),
   natal: (input: NatalInput) => {
     const info = calendarInfo(input, input.hour, UPSTREAM_DEFAULT_LEAP);
-    return { lunarInfo: upstreamLunarInfo(info), ...upstreamFrame(computeFrame(info, input.hour, input.gender), info.lunar.raw.day, placeAuxFromCalendar(info, input.hour)) };
+    const frame = computeFrame(info, input.hour, input.gender);
+    const aux = placeAuxFromCalendar(info, input.hour);
+    return { lunarInfo: upstreamLunarInfo(info), ...upstreamFrame(frame, info.lunar.raw.day, aux, placeMiscFromCalendar(info, input.hour, frame, aux)) };
   },
   "true-solar": (input: TrueSolarInput) => {
     const { year, month, day, clockHour, clockMinute, longitude, utcOffsetMinutes, lateZishi } = input;

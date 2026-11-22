@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "baseline": "node --import tsx baseline/cli.ts",
-    "gen:calendar": "node --import tsx tools/gen-calendar-tables.ts"
+    "gen:calendar": "node --import tsx tools/gen-calendar-tables.ts",
+    "gen:taiwan-dst": "node --import tsx tools/gen-taiwan-dst.ts"
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*"

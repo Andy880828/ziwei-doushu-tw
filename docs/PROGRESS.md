@@ -53,7 +53,7 @@
 | P1-11 | ✅ 完成並驗證 | 拆兩段：a 加 `horoscope` 關卡並重建基準（200,000 筆；manifest +220／−0；self-test 7/7；探針 liunian-ji 只紅 horoscope/0）；b 實作：`--suite horoscope` 200,000 筆不一致 0，探針（童限偏移、閏月下半月）全量各自紅在對應欄位。domain 的 `TIME_LAYERS` 沒有童限，等 P3 有消費端時再決定要不要加。**先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
 | P1-12 | 🔄 進行中（d：主格局） | a ✅ 加 `patterns` 關卡（natal 全母體 674,976 筆、77 片；manifest +2959／−0；self-test 9/9；探針 pattern-never 只紅 `patterns@main`）。每個可判定格局至少命中 566 次；命中 0 的只有上游標 unreachable 的 6 條。b ✅ 定貴 27／定富 6／定貧賤 8 條（探針君子在野門檻只紅 `@dingpin` 12,250 筆＝該格命中數）；c ✅ 定雜局 8 格（探針只紅 `@dingza`）；主線併進 `<候選>` 後 `--suite patterns@dinggui,dingfu,dingpin,dingza,lunar-input` 840,864 筆不一致 0。**d** 主格局 42 個偵測器與嚴格版合併（`patterns@main`，依賴 b）。格局名稱與條件標籤的上游簡體字串只放 `<候選>` 的轉換 | `packages/engine/src/patterns/**`、`packages/domain/**`（格局列舉）、`<候選>` | 各包 `--suite` 對應視角不一致 0；d 完成後 `--suite patterns` 不一致 0 |
 | P1-13 | ✅ 完成並驗證 | a 加 `lunar-input` 關卡（1895–2105 × 月 × 閏 × 日 0–31 全格點加 3,840 筆異常值，165,888 筆、23 片；探針 leap-missing:2023 只紅 1,008 筆）。b 實作：只查月表，受理年份為具名常數 1900–2050（上游口徑）；查不到時引擎回 null、候選才換成上游的 0。`--suite lunar-input` 165,888 筆不一致 0；探針閏月天數取非閏月紅 57,864 筆於 `dayCount` | `packages/engine/src/calendar/**`、`<候選>` | `--suite lunar-input` 不一致 0 |
-| P1-14 | ⬜ 未開始 | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test`；另外確認「上游口徑」設定下 P1-10 仍為 0 |
+| P1-14 | 🔄 進行中（a：設定組） | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡。切兩包：**b** ✅ 台灣日光節約 40 筆轉換（`gen:taiwan-dst --check` 由 ICU tz 2026e 重算，測試逐筆對照 IANA tzdb 2026f 的 `asia` 檔，兩者一致）、22 個縣市經緯度、`resolveTaiwanBirthClock`（結果分 resolved／needs-overlap-choice／needs-input-fix）；探針手改 1946 轉換日，`--check` 與 3 個測試變紅；**a**（等 P1-12d 讓出 `<候選>`）具名設定組：上游口徑／台灣口徑、民國年、宮名慣用語、origin-month 閏月三十與農曆輸入年份上限在台灣口徑下怎麼處理，候選改從「上游口徑」設定取值 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test`；另外確認「上游口徑」設定下 P1-10 仍為 0 |
 
 相依：P1-1 → P1-2 → P1-3 → P1-4 → P1-5、P1-6 → P1-7 → P1-8 → P1-10。P1-9 只需要 P1-1。P1-11 到 P1-14 在 P1-8 之後。
 
@@ -71,6 +71,7 @@
 - **差分沒有覆蓋到的**：
   - 還沒有關卡的行為：十二神、中國日光節約時間與鐘點換算、城市表。十二神與中國日光節約時間還沒排進工作包。
   - `patterns` 只用預設閏月口徑、1950–2026 年出生的盤；說明文字（`description`、`why`、`detail`）沒有比。上游 `patterns.ts` 的 `description` 內嵌 6 句倪師引文（第 863、881、898、933、986、1000 行），屬禁止商用，匯入知識單元時要標；`Ding*Hit.note` 是《全書》注文（公有領域）。`detectDingZa` 上游畫面沒有呼叫，帶 age 與不帶 age 兩種寫法都比。
+  - 台灣縣市座標取自中文維基百科各縣市政府條目的資訊框（CC BY-SA，每筆帶 URL；data.gov.tw 是瀏覽器端渲染，讀不到）。只到縣市、沒有鄉鎮；澎湖只精確到秒。公開前若要改用政府開放資料，換 `packages/domain/src/taiwan-cities.ts` 的值與來源即可。台灣日光節約 1937-10-01 至 1945-09-21 的 +540 是日本標準時，不是日光節約，同樣要扣回 UTC+8。
   - `lunar-input` 的值由上游 `lunar-solar.ts` 算出，上游同樣沒有呼叫端，只證明「與上游函式一致」。上游只受理 1900–2050 年，比產品的 2100 窄；台灣設定組要不要放寬，P1-14 決定。
   - `natal-wide`（1900–1949、2027–2100 年出生）是每 37 筆取 1 筆的抽樣；`natal-leap` 只涵蓋 1950–2026 年的閏月；`true-solar` 是固定種子的 20 萬筆抽樣。它們不能證明抽樣以外的輸入沒問題。
   - 浮點數只比到小數 9 位。

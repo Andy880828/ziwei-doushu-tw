@@ -4,7 +4,7 @@
 // 日柱、時柱兩種口徑相同。
 import { branchAt, sexagenaryAt, sexagenaryIndex, stemAt, type Sexagenary } from "@ziwei/domain";
 import { JIE_EPOCH_DAY, JIE_FIRST_YEAR, JIE_PER_YEAR, JIE_SECONDS } from "./tables.ts";
-import { dayNumberOf } from "./lunar.ts";
+import { dayNumberOf, lunarMonthOf } from "./lunar.ts";
 import { assertValidTime, civilFromDays, type CivilDateTime, type Ymd } from "./solar.ts";
 
 /** 干支的天干序號（甲=0） */
@@ -72,6 +72,16 @@ export function monthPillarByLunarMonth(lunarYearStemIndex: number, lunarMonth: 
 /** 日柱（以公曆日換日，不處理晚子時） */
 export function dayPillar(v: Ymd): Sexagenary {
   return sexagenaryAt(dayNumberOf(v) + DAY_INDEX60_AT_EPOCH);
+}
+
+/**
+ * 農曆日期 → 日柱（不經公曆日期、不依賴 manifest 的月表）。月（閏月）不存在或日超過該月天數時回傳 undefined。
+ * 上游 getLiuRiSiHua 用 lunar-javascript 的 Lunar.fromYmd；超過天數的日期它如何處理未驗（關卡只含存在的日期）。
+ */
+export function lunarDayPillar(lunarYear: number, month: number, isLeap: boolean, day: number): Sexagenary | undefined {
+  const m = lunarMonthOf(lunarYear, month, isLeap);
+  if (!m || !Number.isInteger(day) || day < 1 || day > m.dayCount) return undefined;
+  return sexagenaryAt(m.firstDay + day - 1 + DAY_INDEX60_AT_EPOCH);
 }
 
 /** 時柱：日干以五鼠遁定子時天干（甲己日甲子起），再加上時辰支序號 */

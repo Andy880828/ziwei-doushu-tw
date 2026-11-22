@@ -113,7 +113,7 @@
 - `astryx-spike/`：Astryx 探針的頁面、樣式與主題，可當 `apps/web` 的起點。
 - `ag-ui-loop/`：AG-UI 探針。`src/translate.ts`（Claude 事件轉 AG-UI 事件）與 `src/contract.ts`（契約檢查）可以直接搬進 `packages/agent`；`src/server.ts` 是 agent 迴圈與 thread 處理的參考；`spec-1.0/` 是釘在特定 commit 的官方 JSON Schema 與規格文件；`result.txt` 是 13 個情境的輸出。
 
-每筆輸出的差分雜湊在 `data/derived/engine-golden/`（不進版控）。換機器後執行 `pnpm baseline build` 可以重建，約需 50 分鐘（`natal` 約 32 分鐘），重建出來的 `golden-manifest.json` 應該與版控裡的逐位元組相同——不同就表示上游或套件版本變了。
+每筆輸出的差分雜湊在 `data/derived/engine-golden/`（不進版控）。換機器後執行 `pnpm baseline build` 可以重建，約需 50 分鐘（`natal` 約 32 分鐘），重建之後 `git diff packages/engine/baseline/golden-manifest.json` 應該沒有任何差異——有差異就表示上游或套件版本變了。
 
 本機實驗資料庫的容器 `ziwei-lab-lab-postgres-1` 目前在跑，裡面還沒有資料。
 

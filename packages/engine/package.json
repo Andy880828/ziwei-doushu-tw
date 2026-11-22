@@ -1,0 +1,10 @@
+{
+  "name": "@ziwei/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "baseline": "node --import tsx baseline/cli.ts"
+  }
+}

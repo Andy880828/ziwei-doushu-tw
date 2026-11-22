@@ -40,7 +40,14 @@
 ## 引擎
 
 - 純函式：無 IO、無 `Date.now()`、無隨機。時間與時區換算全部在後端的引擎裡完成，前端只呈現。
+- **不依賴 `iztro` 與 `lunar-javascript`**（使用者 2026-11-22 決定：安星與曆法都自己實作）。上游的命盤其實是 iztro 2.6.1 算的，上游只包了一層修正；兩者都要重寫。這兩個套件只能出現在上游 clone 裡當基準，不可加進本 repo 的任何 `package.json`。
+- 曆法用資料表（農曆各年的月份大小與閏月、節氣時刻），由產生器從基準實作匯出後進版控；執行期不做天文計算。
+- **上游的 `generateChart` 不是純函式。** 2026-11-22 實測：它呼叫 iztro 的 `horoscope()` 時不帶日期，虛歲（`currentAge`）、`currentDaXianIndex`、各宮的 `isCurrentDaXian` 都跟著系統時鐘變。新引擎把「現在」當參數（`asOf`），本命盤本身不含任何與現在有關的欄位。
 - 在「上游口徑」設定下，輸出必須與上游引擎逐盤相同。這是重寫的驗收基準，不可為了台灣化而破壞。
+- **驗收只認 `pnpm baseline diff`**（`packages/engine/baseline/`）。它在錯的系統時鐘與錯的時區下執行候選引擎，偷讀時鐘或本機時區會直接變紅。關卡分層（`calendar`、`natal@lunar`、`natal@frame`、`natal@majors`…），做完一層驗一層；整體驗收是不帶 `--suite` 的全量差分為 0。
+- `golden-manifest.json` 是基準，進版控，**不可手改**。只有上游或它的相依版本變了才重建（`pnpm baseline build`），重建的 commit 要說明哪些分片的摘要變了、為什麼。改了差分工具本身，先跑 `pnpm baseline self-test`。
+- 要驗收的行為還沒有關卡（流年、格局、農曆輸入…）時，**先在 `baseline/suites.ts` 加項目並重建基準，再寫實作**。沒有關卡的移植不算完成。
+- 星曜、宮名、亮度等列舉以 `baseline/upstream-inventory.json`（上游實際輸出過的值）為準，不憑記憶列。
 - 台灣化只能是**具名設定**（台灣城市、台灣日光節約時間、民國年、宮名慣用語）。不可改動安星與四化規則。
 - 星曜、宮位、亮度、四化、主題等列舉只有一個決定點（`packages/domain`），其餘一律從那裡取，不手寫字面值。
 
@@ -60,6 +67,23 @@
 - `claude-sonnet-5-5` 不接受強制的 `tool_choice`（`any`／指定工具都回 400）。要模型一定呼叫工具，用 `auto` 加提示詞，並在工具上設 `strict: true`。
 - 多輪工具呼叫時，上一輪回應的 `content` 要整個原樣放回 `messages`（包含 thinking 區塊），不可只取文字。
 - AI 的解讀必須以圖譜查到的單元為依據並帶出處；查不到就說查不到，不可自行補斷語。
+
+## AG-UI
+
+以下都是 2026-11-22 在 `@ag-ui/core`／`client`／`encoder` 1.0.5、NestJS 12.6、Chrome 158 下實測到的。規格以官方 repo 的 `spec/1.0/` 為準，不憑記憶寫事件欄位。
+
+- **對話紀錄以後端為準。** 後端保存 Claude 原生格式的訊息（含 thinking 區塊）；前端送來的 `messages` 只取兩種：新的 user 訊息（以 id 去重）、前端工具的 tool 訊息。不採信前端送回的 assistant 內容。
+- **AI 指盤一律做成後端工具，執行時改共享狀態並送 `STATE_DELTA`**（聚焦宮位、四化路徑、三方四正、時間層、出處卡）。不做成前端工具：規格規定前端工具的結果只能跨輪帶回，AI 一呼叫這一輪就得結束；使用者在兩輪之間重整頁面，後端就卡在等結果。前端工具只留給真的需要瀏覽器回傳資料的情況。
+- **反問**是後端的 `ask_user` 工具：這一輪以 `RUN_FINISHED` 的 `outcome: {type: "interrupt", interrupts}` 結束，不對前端送這個工具的 `TOOL_CALL_*` 事件。續跑時答案在 `RunAgentInput.resume`，轉成那個 `tool_use` 的 `tool_result`。
+- 沒被回答的中斷不可當成放棄，也不可以成功結束：原樣再送一次中斷，對話紀錄不動。官方 client 會先擋下沒帶 `resume` 的請求，但後端仍要自己守（繞過 client 直接打端點時實測過）。
+- 前端送來的 `state` 是跨信任邊界的輸入：逐欄驗證，有改動就送 `STATE_SNAPSHOT` 讓前端對齊。state 裡放命盤的 id，不放命盤內容，也不放任何機密（它每一輪都會往返）。
+- `RUN_ERROR` 的 `message` 用固定文案、`code` 放分類結果；不放閘道的原始訊息（見「LLM」一節）。輸入不合法是 HTTP 400、不開串流。
+- 契約測試兩道都要，缺一不可：官方 JSON Schema 驗形狀（多一個欄位就不合格），`@ag-ui/client` 的 `verifyEvents` 驗順序（少送一個 `*_END` 只有它抓得到）。
+- **取消在 client 端長得像錯誤**：`abortRun()` 之後 `onRunErrorEvent` 會被呼叫，`code` 是 `"abort"`。畫面不可把它當錯誤顯示。
+- 後端以 `res.on("close")` 且 `!res.writableEnded` 判斷前端斷線，把 `AbortSignal` 傳給 SDK 的 `messages.stream()`。斷線後不送任何事件，半截的 assistant 訊息不寫進送給 Claude 的對話紀錄。
+- 閘道連線是 HTTP/2：取消只重置那一條串流，socket 留在連線池。**別用「socket 有沒有關」判斷取消是否生效**（實測關閉次數是 0）；對的訊號是該請求在 undici 層以 `AbortError` 結束。
+- `@ag-ui/client` 把 `rxjs` 釘死在 7.8.1。workspace 要用同一版（pnpm `overrides`），否則會裝出兩份 rxjs，型別互不相容。
+- 用量換算：Claude 把快取讀寫列在 `input_tokens` 旁邊，AG-UI 的 `inputTokens` 要求含快取，要加回去。沒回報的欄位保持缺席，不補 0。
 
 ## 前端（Astryx）
 

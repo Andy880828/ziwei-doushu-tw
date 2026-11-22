@@ -1,0 +1,351 @@
+// 差分測試的「輸入母體」定義。這裡只枚舉輸入，不 import 上游，也不 import 新引擎：
+// 產生基準（上游）與驗收候選（新引擎）兩邊都從這裡取同一批輸入、同一個順序。
+// 順序是契約的一部分——每個分片的摘要是「依序串接每筆輸出的雜湊」再雜湊一次。
+
+export interface Ymd {
+  year: number;
+  month: number;
+  day: number;
+}
+export type Gender = "male" | "female";
+export interface NatalInput extends Ymd {
+  /** 時辰地支索引 0–11（子=0 … 亥=11），不是鐘點 */
+  hour: number;
+  gender: Gender;
+}
+/** 「現在」：上游用系統時鐘算虛歲與目前大限；新引擎必須把它當參數。日期是台北的民用日期。 */
+export interface AsOf extends Ymd {
+  epochMs: number;
+}
+/** 曆法查詢：公曆日期＋時辰支 → 農曆年月日、閏月、年干支、兩種四柱 */
+export interface CalendarInput extends Ymd {
+  hour: number;
+}
+export type LeapPolicy = "next-month" | "prev-month" | "origin-month";
+export type LateZishiRule = "next-day" | "current-day" | "all-current" | "day-cur-time-next";
+export interface NatalLeapInput {
+  birth: NatalInput;
+  policy: LeapPolicy;
+}
+export interface AsOfInput {
+  birth: NatalInput;
+  asOf: AsOf;
+}
+export interface TrueSolarInput extends Ymd {
+  clockHour: number;
+  clockMinute: number;
+  longitude: number | null;
+  utcOffsetMinutes: number | null;
+  lateZishi: LateZishiRule;
+}
+
+export const SUITE_NAMES = ["calendar", "natal", "natal-wide", "natal-leap", "as-of", "true-solar"] as const;
+export type SuiteName = (typeof SUITE_NAMES)[number];
+
+/** 枚舉輸入時需要、但只有上游算得出來的資料；產生基準時算好寫進 manifest，之後兩邊都讀 manifest。 */
+export interface SuiteContext {
+  /** 1950–2026 之間所有落在農曆閏月的公曆日期區間（含頭尾） */
+  leapMonthRanges: readonly (readonly [string, string])[];
+}
+
+export interface SuiteDef {
+  name: SuiteName;
+  /** 快速模式只取索引為此數倍數的輸入；1 表示快速模式就是全量 */
+  sampleStride: number;
+  shards(ctx: SuiteContext): string[];
+  inputs(shard: string, ctx: SuiteContext): Iterable<unknown>;
+  /** 給人看的輸入標籤，回報不一致時用 */
+  label(input: unknown): string;
+  /**
+   * 分層關卡：只取輸出的一部分來比。關卡名稱是「項目@視角」，例如 natal@lunar。
+   * 用途是讓引擎可以一層一層完成、一層一層驗收，不必等整張盤都對才看得到綠燈。
+   * 視角函式必須容忍殘缺的輸出（候選引擎可能只回傳了一部分欄位）。
+   */
+  views?: Readonly<Record<string, (output: unknown) => unknown>>;
+}
+
+// ── 共用 ──
+/** v4 資料集的年份範圍 */
+export const YEAR_MIN = 1950;
+export const YEAR_MAX = 2026;
+/** 產品要支援的範圍比資料集寬：1950 年以前出生的人，以及往後的流年 */
+export const WIDE_YEAR_MIN = 1900;
+export const WIDE_YEAR_MAX = 2100;
+const GENDERS: readonly Gender[] = ["male", "female"];
+const DAY_MS = 86_400_000;
+
+/** 主要的「現在」：全量基準用這一個時間點。台北時間 2026-11-22 12:00。 */
+export const PRIMARY_AS_OF: AsOf = { epochMs: Date.UTC(2026, 10, 22, 4), year: 2026, month: 11, day: 22 };
+
+const ymdOf = (t: number): Ymd => {
+  const d = new Date(t);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+};
+const parseYmd = (s: string): number => {
+  const [y, m, d] = s.split("-").map(Number) as [number, number, number];
+  return Date.UTC(y, m - 1, d);
+};
+export const fmtYmd = (v: Ymd): string => `${v.year}-${String(v.month).padStart(2, "0")}-${String(v.day).padStart(2, "0")}`;
+const fmtNatal = (b: NatalInput): string => `${fmtYmd(b)} 時支${b.hour} ${b.gender}`;
+
+function* daysBetween(startUtc: number, endUtcInclusive: number): Generator<Ymd> {
+  for (let t = startUtc; t <= endUtcInclusive; t += DAY_MS) yield ymdOf(t);
+}
+function* natalOfDays(days: Iterable<Ymd>): Generator<NatalInput> {
+  for (const d of days) for (let hour = 0; hour < 12; hour++) for (const gender of GENDERS) yield { ...d, hour, gender };
+}
+/** 固定種子的亂數：同一個種子永遠產生同一串輸入 */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ── calendar：1900–2100 每一天、每個時辰的曆法結果（新引擎的曆法層單獨驗收）──
+const calendar: SuiteDef = {
+  name: "calendar",
+  sampleStride: 1,
+  shards: () => Array.from({ length: (WIDE_YEAR_MAX - WIDE_YEAR_MIN) / 10 + 1 }, (_, i) => String(WIDE_YEAR_MIN + i * 10)),
+  inputs: function* (shard) {
+    const from = Number(shard);
+    const to = Math.min(from + 9, WIDE_YEAR_MAX);
+    for (const d of daysBetween(Date.UTC(from, 0, 1), Date.UTC(to, 11, 31))) for (let hour = 0; hour < 12; hour++) yield { ...d, hour } satisfies CalendarInput;
+  },
+  label: (i) => `${fmtYmd(i as CalendarInput)} 時支${(i as CalendarInput).hour}`,
+};
+
+// ── natal 的分層視角 ──
+// 上游命盤的寬鬆形狀：視角函式只讀它需要的欄位，缺了就是 undefined
+interface LooseStar {
+  name?: string;
+  type?: string;
+  siHua?: string;
+  brightness?: string;
+  brightnessRaw?: string;
+}
+interface LoosePalace {
+  branch?: number;
+  stem?: number;
+  name?: string;
+  stars?: LooseStar[];
+  daXianAge?: unknown;
+  isMingGong?: boolean;
+  isShenGong?: boolean;
+  isEmpty?: boolean;
+  borrowedFromBranch?: number;
+  borrowedFromName?: string;
+  borrowedStars?: string[];
+}
+interface LooseChart {
+  lunarInfo?: unknown;
+  mingGongBranch?: unknown;
+  shenGongBranch?: unknown;
+  wuxingJu?: unknown;
+  wuxingJuName?: unknown;
+  ziweiPos?: unknown;
+  mingZhu?: unknown;
+  shenZhu?: unknown;
+  yinYangGender?: unknown;
+  daXians?: unknown;
+  palaces?: LoosePalace[];
+}
+const chartOf = (output: unknown): LooseChart => (output !== null && typeof output === "object" ? (output as LooseChart) : {});
+/** 依地支排序後逐宮取值。星曜一律排序：視角只比內容、不比順序，順序由完整的 natal 關卡把關。 */
+function perPalace<T extends object>(output: unknown, pick: (p: LoosePalace, stars: LooseStar[]) => T): (T & { branch: number | undefined })[] {
+  const palaces = chartOf(output).palaces;
+  return (Array.isArray(palaces) ? [...palaces] : []).sort((a, b) => (a.branch ?? 0) - (b.branch ?? 0)).map((p) => ({ branch: p.branch, ...pick(p, Array.isArray(p.stars) ? p.stars : []) }));
+}
+// 這裡用上游的簡體星名：視角看的是「上游形狀」的輸出，不經過 domain 的列舉
+const AUX_STARS: ReadonlySet<string> = new Set(["左辅", "右弼", "文昌", "文曲", "天魁", "天钺", "禄存", "天马", "擎羊", "陀罗", "火星", "铃星", "地空", "地劫"]);
+const NATAL_VIEWS: NonNullable<SuiteDef["views"]> = {
+  /** 曆法：農曆年月日、閏月、年干支、節氣四柱與農曆四柱 */
+  lunar: (o) => chartOf(o).lunarInfo,
+  /** 骨架：命宮、身宮、五行局、十二宮的宮名與宮干、命主身主、陰陽男女 */
+  frame: (o) => {
+    const c = chartOf(o);
+    return {
+      mingGongBranch: c.mingGongBranch,
+      shenGongBranch: c.shenGongBranch,
+      wuxingJu: c.wuxingJu,
+      wuxingJuName: c.wuxingJuName,
+      mingZhu: c.mingZhu,
+      shenZhu: c.shenZhu,
+      yinYangGender: c.yinYangGender,
+      palaces: perPalace(o, (p) => ({ stem: p.stem, name: p.name, isMingGong: p.isMingGong, isShenGong: p.isShenGong })),
+    };
+  },
+  /** 十四主星落宮、紫微位置、空宮與借對宮 */
+  majors: (o) => ({
+    ziweiPos: chartOf(o).ziweiPos,
+    palaces: perPalace(o, (p, stars) => ({
+      majors: stars.filter((s) => s.type === "major").map((s) => s.name).sort(),
+      isEmpty: p.isEmpty,
+      borrowedFromBranch: p.borrowedFromBranch,
+      borrowedFromName: p.borrowedFromName,
+      borrowedStars: Array.isArray(p.borrowedStars) ? [...p.borrowedStars].sort() : undefined,
+    })),
+  }),
+  /** 十四顆輔星與煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫）落宮與分類 */
+  aux: (o) => perPalace(o, (_p, stars) => ({ stars: stars.filter((s) => s.type !== "major" && AUX_STARS.has(s.name ?? "")).map((s) => `${s.type}:${s.name}`).sort() })),
+  /** 其餘的雜曜（2026-11-22 的上游有 56 顆，含上游補上的劫煞、龍德、副截、副旬）落宮與分類 */
+  misc: (o) => perPalace(o, (_p, stars) => ({ stars: stars.filter((s) => s.type !== "major" && !AUX_STARS.has(s.name ?? "")).map((s) => `${s.type}:${s.name}`).sort() })),
+  /** 每顆星的亮度（粗分與原始等級） */
+  brightness: (o) => perPalace(o, (_p, stars) => ({ stars: stars.map((s) => `${s.name}:${s.brightness ?? ""}:${s.brightnessRaw ?? ""}`).sort() })),
+  /** 生年四化落在哪顆星 */
+  // 上游對沒有四化的星有時給空字串、有時不給欄位；這個視角只看真的有四化的星，空字串與缺欄位的差別由完整的 natal 關卡把關
+  sihua: (o) => perPalace(o, (_p, stars) => ({ stars: stars.filter((s) => typeof s.siHua === "string" && s.siHua.length > 0).map((s) => `${s.name}:${s.siHua}`).sort() })),
+  /** 大限：各宮的年齡區間與大限序列 */
+  decadal: (o) => ({ daXians: chartOf(o).daXians, palaces: perPalace(o, (p) => ({ daXianAge: p.daXianAge })) }),
+};
+
+// ── natal：v4 資料集的輸入母體，PRD 的驗收基準（674,976 組）──
+const natal: SuiteDef = {
+  name: "natal",
+  sampleStride: 97,
+  shards: () => Array.from({ length: YEAR_MAX - YEAR_MIN + 1 }, (_, i) => String(YEAR_MIN + i)),
+  inputs: (shard) => {
+    const y = Number(shard);
+    return natalOfDays(daysBetween(Date.UTC(y, 0, 1), Date.UTC(y, 11, 31)));
+  },
+  label: (i) => fmtNatal(i as NatalInput),
+  views: NATAL_VIEWS,
+};
+
+// ── natal-wide：資料集範圍以外的出生年（1900–1949、2027–2100），每 37 筆取 1 筆 ──
+const NATAL_WIDE_STRIDE = 37;
+const NATAL_WIDE_RANGES: Readonly<Record<string, readonly [number, number]>> = { "1900-1949": [WIDE_YEAR_MIN, YEAR_MIN - 1], "2027-2100": [YEAR_MAX + 1, WIDE_YEAR_MAX] };
+const natalWide: SuiteDef = {
+  name: "natal-wide",
+  sampleStride: 1,
+  shards: () => Object.keys(NATAL_WIDE_RANGES),
+  inputs: function* (shard) {
+    const range = NATAL_WIDE_RANGES[shard];
+    if (!range) throw new Error(`natal-wide 沒有這個分片：${shard}`);
+    let index = 0;
+    for (const birth of natalOfDays(daysBetween(Date.UTC(range[0], 0, 1), Date.UTC(range[1], 11, 31)))) if (index++ % NATAL_WIDE_STRIDE === 0) yield birth;
+  },
+  label: (i) => fmtNatal(i as NatalInput),
+};
+
+// ── natal-leap：閏月出生者在三種非預設閏月口徑下的盤（預設的 split 已含在 natal）──
+const LEAP_POLICIES: readonly LeapPolicy[] = ["next-month", "prev-month", "origin-month"];
+const natalLeap: SuiteDef = {
+  name: "natal-leap",
+  sampleStride: 1,
+  shards: () => [...LEAP_POLICIES],
+  inputs: function* (shard, ctx) {
+    const policy = shard as LeapPolicy;
+    for (const [a, b] of ctx.leapMonthRanges) for (const birth of natalOfDays(daysBetween(parseYmd(a), parseYmd(b)))) yield { birth, policy } satisfies NatalLeapInput;
+  },
+  label: (i) => `${fmtNatal((i as NatalLeapInput).birth)} 閏月口徑=${(i as NatalLeapInput).policy}`,
+};
+
+// ── as-of：同一批盤在不同「現在」下的虛歲與目前大限（上游把這三個欄位綁在系統時鐘上）──
+const AS_OFS: readonly AsOf[] = (
+  [
+    [1960, 1, 1], // 早於多數人的出生日
+    [2000, 2, 4], // 2000 年農曆除夕
+    [2000, 2, 5], // 2000 年農曆正月初一
+    [2026, 2, 16], // 2026 年農曆除夕
+    [2026, 2, 17], // 2026 年農曆正月初一
+    [2026, 12, 31],
+    [2027, 2, 6], // 2027 年農曆正月初一
+    [2100, 6, 1], // 遠在所有大限之後
+  ] as const
+).map(([year, month, day]) => ({ year, month, day, epochMs: Date.UTC(year, month - 1, day, 4) }));
+const AS_OF_BIRTH_STRIDE = 499;
+const asOf: SuiteDef = {
+  name: "as-of",
+  sampleStride: 1,
+  shards: () => AS_OFS.map(fmtYmd),
+  inputs: function* (shard) {
+    const at = AS_OFS.find((a) => fmtYmd(a) === shard);
+    if (!at) throw new Error(`as-of 沒有這個分片：${shard}`);
+    let index = 0;
+    for (const birth of natalOfDays(daysBetween(Date.UTC(YEAR_MIN, 0, 1), Date.UTC(YEAR_MAX, 11, 31)))) {
+      if (index++ % AS_OF_BIRTH_STRIDE === 0) yield { birth, asOf: at } satisfies AsOfInput;
+    }
+  },
+  label: (i) => `${fmtNatal((i as AsOfInput).birth)} 現在=${fmtYmd((i as AsOfInput).asOf)}`,
+};
+
+// ── true-solar：鐘點＋經度＋時區 → 排盤日與時辰支（固定種子抽樣）──
+const TRUE_SOLAR_SHARDS = 10;
+const TRUE_SOLAR_PER_SHARD = 20_000;
+const LATE_ZISHI: readonly LateZishiRule[] = ["next-day", "current-day", "all-current", "day-cur-time-next"];
+const UTC_OFFSETS: readonly (number | null)[] = [null, 480, 480, 480, 540, 0, -300, 330];
+const DOMAIN_DAYS = Math.round((Date.UTC(YEAR_MAX, 11, 31) - Date.UTC(YEAR_MIN, 0, 1)) / DAY_MS) + 1;
+const trueSolar: SuiteDef = {
+  name: "true-solar",
+  sampleStride: 1,
+  shards: () => Array.from({ length: TRUE_SOLAR_SHARDS }, (_, i) => String(i)),
+  inputs: function* (shard) {
+    const rnd = mulberry32(20_261_122 + Number(shard));
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T;
+    for (let n = 0; n < TRUE_SOLAR_PER_SHARD; n++) {
+      const date = ymdOf(Date.UTC(YEAR_MIN, 0, 1) + Math.floor(rnd() * DOMAIN_DAYS) * DAY_MS);
+      // 一半的樣本把鐘點壓在時辰交界與子時附近：那裡才是換日與時辰支會出錯的地方
+      const nearBoundary = rnd() < 0.5;
+      const clockHour = nearBoundary ? pick([22, 23, 0, 1, 2, 12, 13]) : Math.floor(rnd() * 24);
+      const clockMinute = nearBoundary ? pick([0, 1, 2, 28, 29, 30, 31, 57, 58, 59]) : Math.floor(rnd() * 60);
+      const kind = rnd();
+      // 經度：一成不填；四成落在台灣（澎湖到花蓮）；三成落在東亞；其餘全球
+      const longitude = kind < 0.1 ? null : Number((kind < 0.5 ? 119.3 + rnd() * 2.7 : kind < 0.8 ? 73 + rnd() * 62 : -180 + rnd() * 360).toFixed(4));
+      yield { ...date, clockHour, clockMinute, longitude, utcOffsetMinutes: pick(UTC_OFFSETS), lateZishi: pick(LATE_ZISHI) } satisfies TrueSolarInput;
+    }
+  },
+  label: (i) => {
+    const v = i as TrueSolarInput;
+    return `${fmtYmd(v)} ${v.clockHour}:${String(v.clockMinute).padStart(2, "0")} 經度=${v.longitude} 時區=${v.utcOffsetMinutes} 晚子時=${v.lateZishi}`;
+  },
+};
+
+export const SUITES: Readonly<Record<SuiteName, SuiteDef>> = { calendar, natal, "natal-wide": natalWide, "natal-leap": natalLeap, "as-of": asOf, "true-solar": trueSolar };
+
+/** 所有關卡的名稱：每個項目本身，加上它的分層視角（項目@視角） */
+export const GATE_NAMES: readonly string[] = SUITE_NAMES.flatMap((name) => [name, ...Object.keys(SUITES[name].views ?? {}).map((v) => `${name}@${v}`)]);
+
+export function parseGate(gate: string): { suite: SuiteName; view: string | null } {
+  const [suite, view] = gate.split("@") as [string, string | undefined];
+  if (!(SUITE_NAMES as readonly string[]).includes(suite) || (view !== undefined && !SUITES[suite as SuiteName].views?.[view])) {
+    throw new Error(`不認得的關卡：${gate}；可用的有 ${GATE_NAMES.join("、")}`);
+  }
+  return { suite: suite as SuiteName, view: view ?? null };
+}
+
+/** 套用視角。視角丟例外時視同不一致，而不是讓整個分片失敗。 */
+export function applyView(suite: SuiteName, view: string | null, output: unknown): unknown {
+  if (view === null) return output;
+  try {
+    return SUITES[suite].views?.[view]?.(output);
+  } catch {
+    return { viewThrew: view };
+  }
+}
+
+/**
+ * 候選引擎要實作的介面：每個函式回傳「上游形狀」的結果，差分工具拿它跟上游的輸出逐筆比對。
+ * 少實作的會被明確列為「未覆蓋」並讓差分失敗，不會被悄悄跳過。
+ */
+export interface BaselineCandidate {
+  /** 上游 getLunarInfo(year, month, day, hour, "split") 的完整輸出 */
+  calendar?(input: CalendarInput): unknown;
+  /**
+   * 上游 generateChart(birth) 的完整輸出；虛歲與目前大限以 asOf 計算。
+   * 還沒做完的引擎可以只回傳已完成的欄位，先過對應的分層關卡（natal@lunar、natal@frame…）。
+   */
+  natal?(input: NatalInput, asOf: AsOf): unknown;
+  /** 與 natal 相同，輸入是資料集範圍以外的出生年 */
+  "natal-wide"?(input: NatalInput, asOf: AsOf): unknown;
+  /** 上游 generateChart(birth, { leapMonth: policy }) 的完整輸出 */
+  "natal-leap"?(input: NatalLeapInput, asOf: AsOf): unknown;
+  /** 只回傳受「現在」影響的三個值：{ currentAge, currentDaXianIndex, currentPalaceBranches } */
+  "as-of"?(input: AsOfInput): unknown;
+  /** { resolved: {year, month, day, hour}, solar: 上游 calculateTrueSolarTime 的完整結果 } */
+  "true-solar"?(input: TrueSolarInput): unknown;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "ziwei-doushu-tw",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "baseline": "pnpm --filter @ziwei/engine baseline"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

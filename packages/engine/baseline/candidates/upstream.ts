@@ -1,0 +1,35 @@
+// 把上游引擎本身當成候選引擎。兩個用途：
+//  1. 檢查差分工具自己——上游對上游一定要全綠，不綠就是工具壞了；
+//  2. 以環境變數 BASELINE_MUTANT 注入已知的錯誤，確認工具會紅、而且紅在對的那一筆。
+// 新引擎完成後不再用這個檔當候選；它只留給 self-test。
+import { resolveUpstreamDir, loadUpstreamAsCandidate } from "../upstream.ts";
+import type { NatalInput, BaselineCandidate } from "../suites.ts";
+
+// 載入上游之前先留住 worker 給候選引擎的那個時鐘（故意設錯的）：載入上游會把全域 Date 換成基準時間
+const ClockSeenByCandidate = Date;
+const up = await loadUpstreamAsCandidate(resolveUpstreamDir());
+const mutant = process.env.BASELINE_MUTANT ?? "";
+
+const candidate: BaselineCandidate = { ...up };
+
+if (mutant.startsWith("star:")) {
+  // 只弄壞指定的那一張盤：拿掉第一個有星的宮的最後一顆星
+  const key = mutant.slice("star:".length);
+  candidate.natal = (input, asOf) => {
+    const chart = up.natal(input, asOf) as { palaces: { stars: unknown[] }[] };
+    if (`${input.year}-${input.month}-${input.day}-${input.hour}-${input.gender}` === key) chart.palaces.find((p) => p.stars.length > 0)?.stars.pop();
+    return chart;
+  };
+} else if (mutant === "clock") {
+  // 模擬「偷讀系統時鐘」的引擎：虛歲改用 new Date() 自己算
+  candidate.natal = (input: NatalInput, asOf) => ({ ...(up.natal(input, asOf) as object), currentAge: new ClockSeenByCandidate().getFullYear() - input.year + 1 });
+} else if (mutant === "lunar-only") {
+  // 模擬「只做完曆法層」的引擎：natal 只回傳 lunarInfo，其餘欄位都還沒有
+  candidate.natal = (input, asOf) => ({ lunarInfo: (up.natal(input, asOf) as { lunarInfo: unknown }).lunarInfo });
+} else if (mutant === "missing") {
+  delete candidate["true-solar"];
+} else if (mutant !== "") {
+  throw new Error(`不認得的 BASELINE_MUTANT：${mutant}`);
+}
+
+export default candidate;

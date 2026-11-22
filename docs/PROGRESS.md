@@ -7,61 +7,85 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：規劃完成、設計已與使用者逐項確認，repo 內只有文件與本機實驗資料庫的設定，尚無產品程式碼。v4 資料集已下載、校驗並做完全量去重普查。開發環境就緒（Node 26.13.1、Docker、實驗資料庫），LiteLLM 接法已實測可用。Astryx 在 Vite + React 19 下可用。P0 只剩 AG-UI 最小迴圈一個探針。
+- **交接狀態**：P0 的探針全部做完。P1 起步：pnpm workspace 骨架與引擎的驗收工具（`packages/engine/baseline/`）已建好，基準已用上游產生，工具本身也驗過。**還沒有任何產品程式碼。** 接下來照下方「P1 工作包」由主線派工。
+- **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
+  1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
+  2. AI 指盤做成後端工具加共享狀態，不用 AG-UI 的前端工具。
 - **驗證基準**：
   - v4 資料集：77 個年份檔 SHA256 全數通過；674,976 張盤、解壓 56,577,041,818 bytes，與 `MANIFEST.json` 完全相等。
-  - 全量去重：442,420,554 行 → 996,321 行不重複。其中 961,187 行是同一個樣板句的變體（列出某宮同坐的星曜）；扣掉後剩 **35,134 行、1,907,349 字**。
-  - 飽和點：不重複行數在 1950–2009 年每年新增約 1.5 萬行，2010 年起每年新增不到 100 行（1950–2009 正好一個六十甲子）。
-  - 上游引擎（Node 26.13.1）：26 支回歸測試逐支執行，26 通過、0 失敗；`typecheck` 通過。上游的 `npm test` 用 `&&` 串接，一支失敗後面就不跑，量基準時要逐支執行並計數。
-  - Node 內建 zstd 解 1990 年份：8,760 筆、742,012,341 bytes，與 MANIFEST 相等，耗時 2.3 秒。
-  - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`；錯誤密碼會被拒絕。
-  - LiteLLM（`@anthropic-ai/sdk` 1.12.0，`claude-sonnet-5-5`）：9 項通過、0 失敗。串流首字 0.6 秒；一輪內平行呼叫 2 個工具且輸入符合 schema；同一段 14,302 token 的系統提示第二次全數命中快取；thinking 區塊原樣帶回後下一輪成功；401／403／400 各對應到 SDK 的型別化例外。
-  - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過；自訂主題在淺色與深色下各取到正確的強調色；按鈕、輸入框、對話框、出處標記與自己畫的十二宮格都能互動；一整輪互動的 console 是 0 筆錯誤與警告（追蹤已用探針錯誤驗過抓得到）。建置大小：只用一個 Button 是 JS 170 KB gzip，探針整頁是 JS 223 KB + CSS 51 KB gzip。
-- **下一步**：
-  1. AG-UI 最小迴圈：NestJS 送事件、`@ag-ui/client` 接收，含一次前端工具呼叫與一次中斷續跑。這是 P0 最後一個探針。
-  2. 過了就進 P1：建 pnpm workspace，做 `packages/domain` 與引擎重寫。
-- **動手前只要讀**：`AGENTS.md` 全文（短）；做 AG-UI 探針時加讀 ARCHITECTURE.md 的「AI 互動」一節；做資料相關工作時加讀「知識圖譜」一節。
+  - 全量去重：442,420,554 行 → 996,321 行不重複；扣掉 961,187 行樣板句變體後剩 **35,134 行、1,907,349 字**。不重複行數在 1950–2009 年每年新增約 1.5 萬行，2010 年起每年不到 100 行。
+  - 上游引擎（Node 26.13.1）：26 支回歸測試逐支執行，26 通過、0 失敗。
+  - 引擎差分基準（上游 `39c0abd3`、iztro 2.6.1、lunar-javascript 1.7.7；14 個關卡）：`natal` 674,976 筆（與資料集 MANIFEST 的張數相等），另有 8 個分層視角各 674,976 筆；`calendar` 880,968 筆；`true-solar` 200,000 筆；`natal-leap` 58,752 筆（其中 72 筆上游丟出例外）；`natal-wide` 29,378 筆；`as-of` 10,824 筆。快速模式（`--sample`）的 `natal` 是 7,007 筆。重建 `calendar` 與 `true-solar` 後 `golden-manifest.json` 逐位元組相同。
+  - 差分工具自我檢查（`pnpm baseline self-test`）：6 通過、0 失敗。上游對上游 69,739 筆全部相同；拿掉一顆星時只有 `natal/1990` 第 3880 筆變紅，並指出是 `palaces[0].stars`；偷讀系統時鐘被假時鐘抓到（91 筆，`currentAge` 上游 38、候選 10）；只做完曆法的引擎過得了 `natal@lunar`、過不了其他關卡；少實作的項目會讓差分失敗並列為未覆蓋。
+  - 上游引擎的速度：單執行緒每張盤約 20 毫秒，輸出約 8 KB。
+  - AG-UI 探針（`@ag-ui/*` 1.0.5、NestJS 12.6、`claude-sonnet-5-5`）：Node 端 13 個情境 13 通過；16 個 run 共 415 個事件、17 種事件型別全數通過官方 JSON Schema，15 個完整的 run 通過順序檢查。在轉接器注入兩個錯誤（多一個欄位、漏送 `TOOL_CALL_END`）時，兩道檢查各自在正確的事件上變紅。Chrome 158 實跑串流、前端工具、反問續跑、取消四個情境皆通過，console 0 筆錯誤與警告。
+  - 取消：前端中止後 4 毫秒內 SDK 丟出 `APIUserAbortError`，之後收到 0 個事件；該請求在 undici 層以 `AbortError` 結束。閘道連線是 HTTP/2，socket 關閉次數是 0。
+  - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
+  - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
+  - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
+- **下一步**：派 P1-1（`domain`）與 P1-2（曆法層）。兩包的檔案不重疊，但 P1-2 要用到 P1-1 的干支列舉，所以先做 P1-1。
+- **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
-## AG-UI 探針要回答的問題
+## P1 工作包
 
-P0 最後一項。先讀官方規格與 SDK 文件再寫，不憑記憶；探針做在暫存區，結論寫回本檔與 AGENTS.md。
+每一列是一個可以獨立驗收的工作包，大小以一個新 context 做得完為準。驗收指令裡的 `<候選>` 是 `packages/engine/baseline/candidates/engine.ts`（由 P1-2 建立，之後每包往裡面加）。
 
-1. NestJS 用 SSE 送出事件，前端 `@ag-ui/client` 的 `HttpAgent` 收得到。
-2. 後端送出的每個事件都通過 AG-UI 1.0 官方的 JSON Schema（這會成為正式的契約測試）。
-3. Claude 的串流事件各對應到哪個 AG-UI 事件：文字、thinking、工具輸入的片段、工具結果。
-4. 前端工具：AI 呼叫「聚焦宮位」，在瀏覽器執行，結果帶回下一輪。
-5. 共享狀態：命盤、時間層、聚焦宮位用狀態快照與差異同步，前後端都能改。
-6. 反問：一輪以中斷結束、使用者回答後續跑，事件實際長什麼樣。
-7. 串流中途取消時，後端有沒有真的停止對 LiteLLM 的請求（LiteLLM 實測時沒覆蓋到）。
+**每一包都適用的規則**
 
-## 進度
+- 上游 clone（`E:\github_and_my_repo\ziwei-doushu`）唯讀。規則的出處是它的 `lib/ziwei/` 與 `node_modules/iztro/`、`node_modules/lunar-javascript/` 的原始碼（都是 MIT）。
+- 不可把 iztro 或 lunar-javascript 加進本 repo 的相依；不可改 `golden-manifest.json`；除了 `candidates/engine.ts`，不可改 `baseline/` 底下的檔案（標明「先加關卡」的包除外）。
+- 引擎是純函式：不讀時鐘、不讀本機時區、不做 IO。
+- 回報：改了哪些檔、驗收指令輸出的最後一行（「差分結果：…」）、沒做到的部分。驗收不過不算完成，也不可用 `--allow-missing` 或縮小 `--shard` 讓它過。
+- 主線收到回報後自己重跑驗收指令，再 commit。
 
-| 項目 | 狀態 | 備註 |
-|---|---|---|
-| 設計定案 | ✅ 完成並驗證 | 決定列在「接手前必知」 |
-| v4 下載與校驗 | ✅ 完成並驗證 | `data/raw/v4/`，155 MB |
-| 全量去重普查 | ✅ 完成並驗證 | `data/derived/census/census.json`；數字見 §0 |
-| 上游測試基準 | ✅ 完成並驗證 | 26／26；計數器已用失敗案例驗過會紅 |
-| 本機 PostgreSQL 17 + pgvector | ✅ 完成並驗證 | `docker-compose.lab.yml`；Docker 資料目錄在 E: 槽 |
-| LiteLLM 實測 | ✅ 完成並驗證 | 未覆蓋的項目列在「已知問題」 |
-| Astryx × Vite 試接 | ✅ 完成並驗證 | 未覆蓋的項目列在「已知問題」 |
-| AG-UI 最小迴圈 | ⬜ 未開始 | |
-| auto-ontology 對照實驗 | ⬜ 未開始 | 等資料入庫 |
+| 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
+|---|---|---|---|---|
+| P1-1 | ⬜ 未開始 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準 | `packages/domain/**`、根目錄的測試設定 | `pnpm -r typecheck`、`pnpm test`。測試要斷言清單裡每個值恰好對到一個列舉項，反向亦然（70 顆星、12 宮、7 級亮度） |
+| P1-2 | ⬜ 未開始 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 不一致 0（880,968＋674,976 筆） |
+| P1-3 | ⬜ 未開始 | 骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。含預設閏月口徑（月中分界）對月份的影響 | `packages/engine/src/chart/**`、`<候選>` | `--suite natal@frame` → 不一致 0 |
+| P1-4 | ⬜ 未開始 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 不一致 0 |
+| P1-5 | ⬜ 未開始 | 十四顆輔星煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫），含上游對魁鉞的修正與吉煞分類 | 同上 | `--suite natal@aux` → 不一致 0 |
+| P1-6 | ⬜ 未開始 | 其餘 56 顆雜曜，含上游對截空、副截、大耗、旬空、副旬的修正與補上的劫煞、龍德 | 同上 | `--suite natal@misc` → 不一致 0 |
+| P1-7 | ⬜ 未開始 | 亮度表、生年四化、大限（年齡區間與順逆） | 同上 | `--suite natal@brightness,natal@sihua,natal@decadal` → 不一致 0 |
+| P1-8 | ⬜ 未開始 | 組裝成整張盤（含各宮內星曜的順序、輸入的回顯）、三種非預設閏月口徑、虛歲與目前大限（「現在」是參數） | 同上 | `--suite natal,natal-wide,natal-leap,as-of` → 不一致 0 |
+| P1-9 | ⬜ 未開始 | 真太陽時：均時差、經度與時區修正、四種晚子時規則、換日。不依賴 P1-2 以後的包 | `packages/engine/src/time/**`、`<候選>` | `--suite true-solar` → 不一致 0（200,000 筆） |
+| P1-10 | ⬜ 未開始 | 整體驗收（主線自己做，不派工） | — | `pnpm baseline diff --candidate <候選>`（不帶 `--suite`、不帶 `--sample`）→ 不一致 0、未覆蓋「無」 |
+| P1-11 | ⬜ 未開始 | **先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
+| P1-12 | ⬜ 未開始 | **先加關卡**：格局偵測（上游 `patterns*.ts` 五個檔，約 2,500 行）。量大，派工前先依檔切成兩到三包 | 同上，實作在 `packages/engine/src/patterns/**` | 同上 |
+| P1-13 | ⬜ 未開始 | **先加關卡**：農曆生日輸入（農曆轉公曆、閏月是否存在的驗證） | 同上，實作在 `packages/engine/src/calendar/**` | 同上 |
+| P1-14 | ⬜ 未開始 | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test`；另外確認「上游口徑」設定下 P1-10 仍為 0 |
+
+相依：P1-1 → P1-2 → P1-3 → P1-4 → P1-5、P1-6 → P1-7 → P1-8 → P1-10。P1-9 只需要 P1-1。P1-11 到 P1-14 在 P1-8 之後。
+
+重評觸發條件：任一包的子 agent 讀改超過約 15 個檔，或用量超過約 20 萬 token，就把下一個同類的包再切小（P1-6 最可能，可依「年干系／年支系／月系／日系／時系」拆，拆之前要在 `suites.ts` 加對應的視角並重建 `natal`，約 25 分鐘）。
 
 ## 阻塞中
 
 需要使用者操作的事：
 
-1. **決定這個 repo 自己的授權條款**。上游程式碼是 MIT，改寫後必須保留其版權聲明；新程式碼用什麼授權還沒決定。不擋目前的工作，公開前要定。
+1. **決定這個 repo 自己的授權條款**。上游、iztro、lunar-javascript 都是 MIT，改寫後必須保留它們的版權聲明；新程式碼用什麼授權還沒決定。不擋目前的工作，公開前要定。
 
 ## 已知問題
 
-- **v4 資料集由上游未公開的引擎版本產生**（`MANIFEST.json` 的 `engineCommit` 指向他們的私有 repo，日期 2026-10-15）。開源 repo 的引擎之後還有更新。用開源引擎重算命盤去對資料集的斷語時，可能有少數盤對不上。影響範圍要等 P2 才量得出來。
-- **普查數字來自一次性的 Python 腳本**（保存在 `data/derived/census/census.py`，不在版控內）。P2 的 TS 管線必須重現 §0 的那組數字，兩個獨立實作互相驗證。
-- **入庫大小只有估計**：原樣一張表約 20–35 GB（PostgreSQL 逐值壓縮吃不到跨列重複）；正規化後的「盤↔句子」關聯有 4.4 億列。兩者都還沒實測。
-- **LiteLLM 實測沒有覆蓋到的**：串流中途取消、額度用盡與限流（429）的錯誤形狀、模型拒答時的實際行為、每位使用者的用量歸屬標頭。`eager_input_streaming` 與伺服器端 fallback 參數只確認閘道不擋（回 200），效果沒有量到——前者是因為測試的工具輸入太短，後者是因為沒有觸發拒答。這些要在 P3 做 agent 時補。
-- **Astryx 探針沒有覆蓋到的**：手機寬度（調整視窗大小沒有生效，容器查詢的規則沒被觸發）、鍵盤操作與螢幕閱讀器、`Chat` 系列元件、繁體中文字型、Astryx 與 Impeccable 設計方向的配合。基礎 JS 偏大（單一按鈕就 170 KB gzip）的成因沒有查。這些在 P4 處理。
-- **NVIDIA 的金鑰已填入 `.env` 但還沒有被任何程式讀取**，要到 P2 接 auto-ontology 時才驗證它有效。
+- **v4 資料集由上游未公開的引擎版本產生**（`MANIFEST.json` 的 `engineCommit` 指向他們的私有 repo，日期 2026-10-15），而差分基準出自開源 repo 的 `39c0abd3`。用新引擎重算命盤去對資料集的斷語時，可能有少數盤對不上。影響範圍要等 P2 才量得出來。
+- **差分沒有覆蓋到的**：
+  - 還沒有關卡的行為：時間層（大限、流年、流月）、格局、農曆輸入、十二神、中國日光節約時間與鐘點換算、城市表。做之前要先加關卡（P1-11 到 P1-13）；十二神與中國日光節約時間還沒排進工作包。
+  - `natal-wide`（1900–1949、2027–2100 年出生）是每 37 筆取 1 筆的抽樣；`natal-leap` 只涵蓋 1950–2026 年的閏月；`true-solar` 是固定種子的 20 萬筆抽樣。它們不能證明抽樣以外的輸入沒問題。
+  - 浮點數只比到小數 9 位。
+  - `natal-leap` 有 72 筆上游會丟出例外，還沒查是哪些輸入、為什麼。差分只比例外的類別名稱，新引擎要在同樣的輸入上丟同一類例外；P1-8 做到時要先查清楚這是上游的錯誤還是預期行為。
+  - 基準綁在特定版本的上游與兩個套件上；這些版本的錯誤會被當成正確答案照抄。
+- **上游 clone 的工作目錄不乾淨**：`next-env.d.ts`、`package-lock.json`、`tsconfig.json` 被先前跑基準測試時的工具改過。引擎目錄 `lib/ziwei` 是乾淨的（產生基準時會檢查，不乾淨就拒絕）。實際安裝的 iztro 是 2.6.1，上游 `package.json` 寫的是 `^2.5.8`。
+- **AG-UI 探針沒有覆蓋到的**：
+  - 閘道收到串流重置後，有沒有停止向 Anthropic 的請求（也就是計費有沒有停）。後端這一側已證實停止；閘道那一側要看 LiteLLM 的花費紀錄才知道。
+  - 頁面重新載入後從後端重播對話（`MESSAGES_SNAPSHOT`）。
+  - 取消之後，前端畫面留著半截回答，後端沒有保存它。P3 要決定是否另存一份只供顯示的紀錄。
+  - 官方 client 每一輪都送出完整的訊息紀錄（含 reasoning 訊息），後端只取尾端。對話一長請求就變大，P3 要改成只送新訊息或設上限。
+  - 額度用盡與限流（429）、模型拒答、每位使用者的用量歸屬標頭、長對話的 prompt caching。
+  - 瀏覽器的 network 面板沒有逐筆看（跨來源的請求成功，只能證明 CORS 可用）。
+- **普查數字來自一次性的 Python 腳本**（`data/derived/census/census.py`，不在版控內）。P2 的 TS 管線必須重現 §0 的那組數字。
+- **入庫大小只有估計**：原樣一張表約 20–35 GB；正規化後的「盤↔句子」關聯有 4.4 億列。兩者都還沒實測。
+- **Astryx 探針沒有覆蓋到的**：手機寬度、鍵盤操作與螢幕閱讀器、`Chat` 系列元件、繁體中文字型、與 Impeccable 設計方向的配合、基礎 JS 偏大的成因。P4 處理。
+- **NVIDIA 的金鑰已填入 `.env` 但還沒有被任何程式讀取**，P2 接 auto-ontology 時才驗證。
 - **影片來源沒有直接看過**。驗證流程的設計依據是原始英文演講「All Code Is Slop (Except Mine)」的兩篇文字整理，不是使用者指定的那支中文精華影片。
 
 ## 接手前必知
@@ -74,24 +98,26 @@ P0 最後一項。先讀官方規格與 SDK 文件再寫，不憑記憶；探針
 - 內容簡化的方式：圖譜當依據，Claude 即時寫短解讀。
 - 檢索用條件鍵查表，不建向量庫。
 - auto-ontology 是使用者明確要做的實驗：兩種入庫形狀各跑一次，先官方預設模型再換 Claude。
-- 引擎：上游等價加台灣設定組，不做多流派規則。
+- 引擎：上游等價加台灣設定組，不做多流派規則。安星與曆法自己實作，不依賴 iztro 與 lunar-javascript。
 - 登入：使用者名稱加密碼，不收 email；新帳號 AI 額度為零，管理員核可才開。
-- 保存命盤、對話、用量；對話保留到使用者自己刪除。
+- 保存命盤、對話、用量；對話保留到使用者自己刪除。對話紀錄以後端為準。
 - 健康內容全部保留，加免責聲明。
 - 知識來源：v4 資料集、古籍原文、倪師原話 1,848 條、17 集康奈爾筆記。
-- AI 可以指盤、切換時間層、反問使用者；不做校正時辰。
+- AI 可以指盤、切換時間層、反問使用者；不做校正時辰。指盤是後端工具加共享狀態。
 - LiteLLM 的接法照 `C:\Users\Andy\Desktop\stockStudy\stock-analysis-app` 的 `backend/app/clients/llm/`：用途對應模型、額度帳本、SDK 不重試。
-- **本專案的 key 只開放 `claude-sonnet-5-5` 與 `claude-haiku-5-5`**（沒有 opus，與參照專案不同）。解讀用 sonnet，輕量任務用 haiku；要換模型得先請使用者在 LiteLLM 調整這把 key 的允許清單。
+- **本專案的 key 只開放 `claude-sonnet-5-5` 與 `claude-haiku-5-5`**（沒有 opus）。解讀用 sonnet，輕量任務用 haiku；要換模型得先請使用者在 LiteLLM 調整這把 key 的允許清單。
 
-一次性探針的原始碼保存在 `data/derived/`（不進版控，換機器就沒有）：
+一次性探針的原始碼保存在 `data/derived/probes/`（不進版控，換機器就沒有）：
 
-- `census/census.py`：全量去重普查。
-- `probes/llm-smoke/`：LiteLLM 實測腳本與輸出，可當 `packages/agent` 閘道的起點。
-- `probes/astryx-spike/`：Astryx 探針的頁面、樣式與主題原始碼，可當 `apps/web` 的起點。
+- `llm-smoke/`：LiteLLM 實測腳本與輸出。
+- `astryx-spike/`：Astryx 探針的頁面、樣式與主題，可當 `apps/web` 的起點。
+- `ag-ui-loop/`：AG-UI 探針。`src/translate.ts`（Claude 事件轉 AG-UI 事件）與 `src/contract.ts`（契約檢查）可以直接搬進 `packages/agent`；`src/server.ts` 是 agent 迴圈與 thread 處理的參考；`spec-1.0/` 是釘在特定 commit 的官方 JSON Schema 與規格文件；`result.txt` 是 13 個情境的輸出。
+
+每筆輸出的差分雜湊在 `data/derived/engine-golden/`（不進版控）。換機器後執行 `pnpm baseline build` 可以重建，約需 50 分鐘（`natal` 約 32 分鐘），重建出來的 `golden-manifest.json` 應該與版控裡的逐位元組相同——不同就表示上游或套件版本變了。
 
 本機實驗資料庫的容器 `ziwei-lab-lab-postgres-1` 目前在跑，裡面還沒有資料。
 
-使用者偏好：決策用問答工具逐題問，每題附推薦選項。主線 context 太大就把進度寫回本檔、commit，換新 session。
+使用者偏好：決策用問答工具逐題問，每題附推薦選項。主線 context 太大就把進度寫回本檔、commit，換新 session。需要最高能力的步驟（探針、架構、驗收工具）由使用者指定的模型先做，其餘寫成工作包交給主線派工。
 
 ## 快速上手
 
@@ -101,6 +127,16 @@ cd data/raw/v4 && sha256sum -c SHA256SUMS.txt
 
 # 啟動本機實驗資料庫（127.0.0.1:54329，帳號 lab，資料庫 ziwei_lab，密碼在 .env）
 docker compose -f docker-compose.lab.yml up -d --wait
+
+# 安裝相依、型別檢查
+pnpm install && pnpm -r typecheck
+
+# 檢查差分工具本身（需要上游 clone；約 2 分鐘）
+pnpm baseline self-test
+
+# 驗收候選引擎（先快速模式，再全量）
+pnpm baseline diff --candidate packages/engine/baseline/candidates/engine.ts --sample
+pnpm baseline diff --candidate packages/engine/baseline/candidates/engine.ts
 ```
 
 ## 更新本檔的規則

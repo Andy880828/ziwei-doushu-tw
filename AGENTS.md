@@ -45,6 +45,7 @@
 - **上游的 `generateChart` 不是純函式。** 2026-11-22 實測：它呼叫 iztro 的 `horoscope()` 時不帶日期，虛歲（`currentAge`）、`currentDaXianIndex`、各宮的 `isCurrentDaXian` 都跟著系統時鐘變。新引擎把「現在」當參數（`asOf`），本命盤本身不含任何與現在有關的欄位。
 - 在「上游口徑」設定下，輸出必須與上游引擎逐盤相同。這是重寫的驗收基準，不可為了台灣化而破壞。
 - **驗收只認 `pnpm baseline diff`**（`packages/engine/baseline/`）。它在錯的系統時鐘與錯的時區下執行候選引擎，偷讀時鐘或本機時區會直接變紅。關卡分層（`calendar`、`natal@lunar`、`natal@frame`、`natal@majors`…），做完一層驗一層；整體驗收是不帶 `--suite` 的全量差分為 0。CLI 的工作目錄是 `packages/engine`，`--candidate` 要寫 `baseline/candidates/engine.ts`；寫成 `packages/engine/...` 會找不到模組。
+- **檔名不可用 Windows 保留裝置名稱**（`con`、`prn`、`aux`、`nul`、`com1`–`9`、`lpt1`–`9`，不論副檔名）：Node 寫得出來，git 卻加不進去（2026-11-22 實測 `aux.ts`）。`packages/engine/test/repo-filenames.test.ts` 會擋。
 - `golden-manifest.json` 是基準，進版控，**不可手改**。只有上游或它的相依版本變了才重建（`pnpm baseline build`），重建的 commit 要說明哪些分片的摘要變了、為什麼。改了差分工具本身，先跑 `pnpm baseline self-test`。
 - 要驗收的行為還沒有關卡（流年、格局、農曆輸入…）時，**先在 `baseline/suites.ts` 加項目並重建基準，再寫實作**。沒有關卡的移植不算完成。
 - 星曜、宮名、亮度等列舉以 `baseline/upstream-inventory.json`（上游實際輸出過的值）為準，不憑記憶列。

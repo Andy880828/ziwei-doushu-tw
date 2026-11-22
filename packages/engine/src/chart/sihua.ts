@@ -1,7 +1,7 @@
 // 生年四化：年干 → 祿權科忌四顆星。純函式。
 // 規則出處：iztro 2.6.1 data/heavenlyStems.js 的 mutagen 表（上游沒有覆寫 astro.config 的 mutagens），
 // 取用方式見 utils/index.js getMutagen：只有十四主星與左輔右弼文昌文曲會查四化，其餘星沒有。
-// 年干取 info.lunarYearPillar（真實農曆年，正月初一換年，與上游 yearDivide:'normal' 一致）。非預設閏月口徑在 P1-8 處理。
+// 年干取排盤依據的年干（basis.ts；正月初一換年，與上游 yearDivide:'normal' 一致）。
 import { SIHUA, SIHUA_NONE_UPSTREAM, STARS, type SihuaId, type StarId } from "@ziwei/domain";
 
 /** 甲→癸，各為 [祿, 權, 科, 忌] */

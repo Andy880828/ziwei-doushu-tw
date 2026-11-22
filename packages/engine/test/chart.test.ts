@@ -2,11 +2,11 @@
 // 這裡只釘住曾經最容易出錯的點（宮名排列方向、五虎遁、命主看命宮支而身主看年支、閏月口徑對月份的影響）。
 import { describe, expect, it } from "vitest";
 import { calendarInfo } from "../src/calendar/index.ts";
-import { computeFrame, wuxingJuOf } from "../src/chart/index.ts";
+import { chartBasis, computeFrame, wuxingJuOf } from "../src/chart/index.ts";
 import { branchAt, stemAt } from "@ziwei/domain";
 
 const frameOf = (y: number, m: number, d: number, hour: number, gender: "male" | "female" = "male") =>
-  computeFrame(calendarInfo({ year: y, month: m, day: d }, hour, "split"), hour, gender);
+  computeFrame(chartBasis(calendarInfo({ year: y, month: m, day: d }, hour, "split"), hour), gender);
 
 describe("命宮與宮名", () => {
   it("正月子時命宮在寅，宮名由命宮沿逆時針（寅→丑→子…）排兄弟、夫妻", () => {

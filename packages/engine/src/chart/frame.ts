@@ -1,12 +1,13 @@
 // 命盤骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。
-// 純函式：輸入是曆法層的結果（月份已套用閏月口徑），不讀時鐘、不做 IO。
+// 純函式：輸入是排盤依據（basis.ts），不讀時鐘、不做 IO。
 // 規則出處：iztro 2.6.1 astro/palace.js（getSoulAndBody、getFiveElementsClass、getPalaceNames）與
 // 上游 lib/ziwei/algorithm.ts（calcMingZhu、calcShenZhu、calcYinYangGender）。
 import {
   PALACES, STARS, WUXING_JU, YINYANG_GENDERS, branchAt, branchIndex, mod, stemAt, stemIndex,
   type Branch, type GenderId, type Palace, type Star, type StarId, type Stem, type WuxingJu, type YinyangGender,
 } from "@ziwei/domain";
-import { branchIndexOf, stemIndexOf, type CalendarInfo } from "../calendar/index.ts";
+import { branchIndexOf, stemIndexOf } from "../calendar/index.ts";
+import type { ChartBasis } from "./basis.ts";
 
 /** 宮位排列從寅宮起算：寅=0、卯=1 … 丑=11。 */
 const YIN = 2;
@@ -54,16 +55,13 @@ export function wuxingJuOf(stem: Stem, branch: Branch): WuxingJu {
   return WUXING_JU.find((j) => j.id === id)!;
 }
 
-/**
- * 骨架。月份用曆法層已套用閏月口徑的月（info.lunar.month），年干用真實農曆年（info.lunarYearPillar），
- * 這與上游一致：split 口徑下上游走 bySolar，年干取公曆日所在的農曆年，不受月份往後挪的影響。
- */
-export function computeFrame(info: CalendarInfo, hourBranchIndex: number, gender: GenderId): ChartFrame {
-  if (!Number.isInteger(hourBranchIndex) || hourBranchIndex < 0 || hourBranchIndex > 11) throw new RangeError(`時辰支必須是 0–11 的整數：${hourBranchIndex}`);
-  const yearStem = stemIndexOf(info.lunarYearPillar);
-  const yearBranch = branchIndexOf(info.lunarYearPillar);
-  // 寅起正月順數到生月；逆數生時為命宮、順數生時為身宮。月份 13 以上不會出現（曆法層已換成次年正月）
-  const monthOrder = info.lunar.month - 1;
+/** 骨架。年干、月、時辰一律取排盤依據（閏月口徑的取值只在 chartBasis 決定）。 */
+export function computeFrame(basis: ChartBasis, gender: GenderId): ChartFrame {
+  const hourBranchIndex = basis.hourBranchIndex;
+  const yearStem = stemIndexOf(basis.yearPillar);
+  const yearBranch = branchIndexOf(basis.yearPillar);
+  // 寅起正月順數到生月；逆數生時為命宮、順數生時為身宮
+  const monthOrder = basis.month - 1;
   const mingOrder = mod(monthOrder - hourBranchIndex, 12);
   const shenOrder = mod(monthOrder + hourBranchIndex, 12);
   const tigerStem = TIGER_START_STEM[yearStem]!;

@@ -24,7 +24,7 @@ export interface ZiweiPlacement {
  * offset 為偶數逆時針（宮序加）、奇數順時針（宮序減）。
  * 照抄 iztro：先 `quotient %= 12` 再減一，所以商為 12 的倍數時落在寅宮前一格（丑，order 11）再位移。
  *
- * lunarDay 必須是 1 以上的整數；呼叫端負責傳入上游實際用的那一天（預設口徑下是真實農曆日，不是閏月口徑夾過的日）。
+ * lunarDay 必須是 1 以上的整數；呼叫端傳排盤依據的日（basis.ts 的 day：bySolar 是真實農曆日，byLunar 是換算後夾過的日）。
  */
 export function placeZiwei(ju: Pick<WuxingJu, "num">, lunarDay: number): ZiweiPlacement {
   if (!Number.isInteger(lunarDay) || lunarDay < 1) throw new RangeError(`農曆日必須是 1 以上的整數：${lunarDay}`);

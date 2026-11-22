@@ -2,7 +2,7 @@
 // 規則出處：iztro 2.6.1 astro/palace.js getHoroscope：
 //   起點歲數 = 五行局數，每宮 +10（局數 2 → 2–11、12–21 …）；
 //   從命宮起，陽男陰女順行（寅卯辰…）、陰男陽女逆行。上游 daXianAge 就是 [起, 起+9]（虛歲），
-//   上游 daXians 是各宮區間依起始歲數排序。歲數是虛歲口徑，與「現在」無關（目前大限在 P1-8，「現在」是參數）。
+//   上游 daXians 是各宮區間依起始歲數排序。歲數是虛歲口徑，與「現在」無關（目前大限見 natal.ts 的 natalAsOf，「現在」是參數）。
 import { mod } from "@ziwei/domain";
 import type { ChartFrame } from "./frame.ts";
 

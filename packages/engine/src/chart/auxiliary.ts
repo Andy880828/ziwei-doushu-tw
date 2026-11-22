@@ -4,13 +4,14 @@
 // 以及上游 lib/ziwei/algorithm.ts 的 applySchoolKuiyue（辛年魁鉞對調）。
 //
 // 各星的依據（與上游一致）：
-//   月系：左輔右弼 → 套用閏月口徑後的月（info.lunar.month，與命宮同一個月；閏月後半月的夾日已在曆法層處理）
+//   月系：左輔右弼 → 排盤依據的月（與命宮同一個月）
 //   時系：文昌文曲、地空地劫 → 時辰支
-//   年干系：天魁天鉞、祿存擎羊陀羅 → 真實農曆年的天干（預設 split 口徑上游走 bySolar、yearDivide 為 normal，正月初一換年）
+//   年干系：天魁天鉞、祿存擎羊陀羅 → 排盤依據的年干（正月初一換年）
 //   年支系：天馬 → 年支；火星鈴星 → 年支定起點，再依時辰支順數
-// 年干年支一律取 info.lunarYearPillar（不受月份往後挪影響）。非預設閏月口徑（byLunar）在 P1-8 處理。
+// 年月日時一律取排盤依據（basis.ts）；閏月口徑的取值只在那裡決定。
 import { STARS, mod, type StarId } from "@ziwei/domain";
-import { branchIndexOf, stemIndexOf, type CalendarInfo } from "../calendar/index.ts";
+import { branchIndexOf, stemIndexOf } from "../calendar/index.ts";
+import type { ChartBasis } from "./basis.ts";
 
 /** 宮序以寅宮為 0；地支序號以子為 0。 */
 const orderOfBranch = (branchIdx: number): number => mod(branchIdx - 2, 12);
@@ -60,6 +61,8 @@ export interface AuxPlacement {
   order: Readonly<Record<AuxStarId, number>>;
   /** 十二宮各自的輔煞星，依 push 順序（魁鉞修正後搬動的排在最後） */
   palaces: readonly (readonly AuxStarId[])[];
+  /** 被上游修正搬動過的星（只有辛年的魁鉞）。整張盤組裝時它們排在雜曜 early 之後，見 natal.ts */
+  moved: ReadonlySet<AuxStarId>;
 }
 
 /**
@@ -101,12 +104,12 @@ export function placeAux(month: number, hourBranchIndex: number, yearStem: numbe
   if (yueBranch !== yueIztro) moved.add("tianyue");
   for (const id of AUX_STAR_IDS) if (!moved.has(id)) palaces[order[id]]!.push(id);
   for (const id of AUX_STAR_IDS) if (moved.has(id)) palaces[order[id]]!.push(id);
-  return { order, palaces };
+  return { order, palaces, moved };
 }
 
-/** 從曆法資訊取依據後安星（年干年支用真實農曆年；月用套用口徑後的月）。 */
-export function placeAuxFromCalendar(info: CalendarInfo, hourBranchIndex: number): AuxPlacement {
-  return placeAux(info.lunar.month, hourBranchIndex, stemIndexOf(info.lunarYearPillar), branchIndexOf(info.lunarYearPillar));
+/** 從排盤依據安星。 */
+export function placeAuxFromBasis(basis: ChartBasis): AuxPlacement {
+  return placeAux(basis.month, basis.hourBranchIndex, stemIndexOf(basis.yearPillar), branchIndexOf(basis.yearPillar));
 }
 
 /** 供差分與顯示用：輔煞星 id → 上游字串與分類（分類取自 domain，不手寫）。 */

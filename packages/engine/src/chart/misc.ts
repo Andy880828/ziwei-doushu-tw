@@ -9,11 +9,11 @@
 // 各星的依據（與上游一致）：
 //   年支系：紅鸞天喜咸池華蓋孤辰寡宿天才天壽破碎蜚廉龍池鳳閣天哭天虛天德月德天空年解、劫煞龍德、大耗
 //   年干系：天廚天官天福、旬空（年干＋年支）、截空副截（年干定位、陰陽干決定哪顆在哪）
-//   月系：解神天姚天刑陰煞天月天巫（月序 = month-1，用套用口徑後的 info.lunar.month）
-//   日系：三台八座恩光天貴（左輔右弼、文昌文曲的位置，再依農曆日；日用真實農曆日 raw.day，同 P1-4）
+//   月系：解神天姚天刑陰煞天月天巫（月序 = 排盤依據的 month − 1）
+//   日系：三台八座恩光天貴（左輔右弼、文昌文曲的位置，再依排盤依據的農曆日）
 //   時系：台輔封誥
 //   命宮身宮系：天才（命宮起子數到年支）、天壽（身宮起子）、天傷天使（命宮起，奴僕、疾厄）
-// 年干年支一律取 info.lunarYearPillar（真實農曆年），與 P1-3～P1-5 一致。非預設閏月口徑（byLunar）在 P1-8 處理。
+// 年月日時一律取排盤依據（basis.ts）；閏月口徑的取值只在那裡決定。
 //
 // 上游怪癖（照抄、不修）：
 //   - iztro 原本的「截路」改名截空、「空亡」改名副截；陰干年（乙丁己辛癸）兩顆對調位置。
@@ -22,7 +22,8 @@
 //   - 劫煞取自將前十二神、龍德取自歲前十二神，上游補在 iztro 雜曜之後；iztro 的 jiesha（劫煞，adjective）
 //     只在中州派才安，預設口徑不安，兩處位置相同（驗證過）。
 import { STARS, STAR_IDS, mod, type StarId } from "@ziwei/domain";
-import { branchIndexOf, stemIndexOf, type CalendarInfo } from "../calendar/index.ts";
+import { branchIndexOf, stemIndexOf } from "../calendar/index.ts";
+import type { ChartBasis } from "./basis.ts";
 import { AUX_STAR_IDS, type AuxPlacement } from "./auxiliary.ts";
 import type { ChartFrame } from "./frame.ts";
 
@@ -59,9 +60,9 @@ export const MISC_STAR_IDS = [...MISC_EARLY_IDS, ...MISC_LATE_IDS] as const;
 export type MiscStarId = (typeof MISC_STAR_IDS)[number];
 
 export interface MiscInput {
-  /** 套用閏月口徑後的農曆月（1–12；曆法層已把 13 換成次年正月） */
+  /** 排盤依據的農曆月（1–12） */
   month: number;
-  /** 真實農曆日（1–30，不含晚子時加一天：引擎的時辰支只有 0–11） */
+  /** 排盤依據的農曆日（1–30，不含晚子時加一天：引擎的時辰支只有 0–11） */
   day: number;
   /** 時辰支 0–11 */
   hourBranchIndex: number;
@@ -175,14 +176,14 @@ export function placeMisc(i: MiscInput): MiscPlacement {
   return { order, palaces };
 }
 
-/** 從曆法資訊、骨架與輔煞星的結果取依據後安星（日取真實農曆日 raw.day；年干支取真實農曆年）。 */
-export function placeMiscFromCalendar(info: CalendarInfo, hourBranchIndex: number, frame: ChartFrame, aux: AuxPlacement): MiscPlacement {
+/** 從排盤依據、骨架與輔煞星的結果取依據後安星。 */
+export function placeMiscFromBasis(basis: ChartBasis, frame: ChartFrame, aux: AuxPlacement): MiscPlacement {
   return placeMisc({
-    month: info.lunar.month,
-    day: info.lunar.raw.day,
-    hourBranchIndex,
-    yearStem: stemIndexOf(info.lunarYearPillar),
-    yearBranch: branchIndexOf(info.lunarYearPillar),
+    month: basis.month,
+    day: basis.day,
+    hourBranchIndex: basis.hourBranchIndex,
+    yearStem: stemIndexOf(basis.yearPillar),
+    yearBranch: branchIndexOf(basis.yearPillar),
     mingOrder: frame.palaces.findIndex((p) => p.isMing),
     shenOrder: frame.palaces.findIndex((p) => p.isShen),
     zuofu: aux.order.zuofu, youbi: aux.order.youbi, wenchang: aux.order.wenchang, wenqu: aux.order.wenqu,

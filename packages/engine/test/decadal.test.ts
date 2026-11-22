@@ -1,9 +1,9 @@
 // 大限：起點歲數＝五行局數、陽男陰女順行；全量正確性由 `pnpm baseline diff --suite natal@decadal` 把關。
 import { describe, expect, it } from "vitest";
 import { calendarInfo } from "../src/calendar/index.ts";
-import { computeDecadal, computeFrame } from "../src/chart/index.ts";
+import { chartBasis, computeDecadal, computeFrame } from "../src/chart/index.ts";
 
-const frameOf = (y: number, m: number, d: number, hour: number, gender: "male" | "female") => computeFrame(calendarInfo({ year: y, month: m, day: d }, hour, "split"), hour, gender);
+const frameOf = (y: number, m: number, d: number, hour: number, gender: "male" | "female") => computeFrame(chartBasis(calendarInfo({ year: y, month: m, day: d }, hour, "split"), hour), gender);
 
 describe("大限", () => {
   it("1990-05-17 辰時男（庚午年陽男）：順行、命宮起 5–14，次宮 15–24", () => {

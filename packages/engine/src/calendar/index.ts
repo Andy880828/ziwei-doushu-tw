@@ -17,6 +17,8 @@ export interface FourPillars {
 }
 
 export interface CalendarInfo {
+  /** 算這份資訊時套用的閏月口徑（排盤依據 chartBasis 要靠它判斷上游走 bySolar 還是 byLunar） */
+  policy: LeapMonthPolicy;
   /** 套用閏月口徑後的農曆日期（含未套用口徑的真實日期） */
   lunar: EffectiveLunarDate;
   /** 紫微斗數排盤用的年干支：真實農曆年（正月初一換年），不受閏月口徑影響 */
@@ -42,6 +44,7 @@ export function calendarInfo(date: Ymd, hourBranchIndex: number, policy: LeapMon
   const at = { ...date, hour: branchMidpointHour(hourBranchIndex), minute: 0, second: 0 };
   const lunarYear = lunarYearPillar(lunar.raw.year);
   return {
+    policy,
     lunar,
     lunarYearPillar: lunarYear,
     solarTermPillars: { year: yearPillarByLichun(at), month: monthPillarByJie(at), day, hour },

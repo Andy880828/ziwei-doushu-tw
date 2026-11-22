@@ -60,6 +60,12 @@ export interface PatternChart {
   brightness(branch: number, star: StarId): BrightnessId | undefined;
   /** 宮內主星數（不含借對宮） */
   majorCount(branch: number): number;
+  /** 宮內的星，依宮內星序（上游 palace.stars 的順序） */
+  stars(branch: number): readonly StarId[];
+  /** 某地支宮的宮名 */
+  palaceAt(branch: number): PalaceId;
+  /** 各宮地支，依本命盤的宮序（與上游 chart.palaces 相同，從寅宮起）。上游以 chart.palaces.find／filter 走訪時要照這個順序。 */
+  readonly palaceOrder: readonly number[];
 }
 
 interface BranchSlot {
@@ -74,11 +80,13 @@ export function patternChart(chart: NatalChart): PatternChart {
   const slots: BranchSlot[] = new Array<BranchSlot>(12);
   const starAt = new Map<StarId, number>();
   const palaceAt = new Map<PalaceId, number>();
+  const palaceOrder: number[] = [];
   for (const p of chart.palaces) {
     const b = branchIndex(p.branch.id);
     slots[b] = { stars: new Set(p.stars), order: p.stars, majorCount: p.majors.length, palace: p.palace.id };
     for (const id of p.stars) if (!starAt.has(id)) starAt.set(id, b);
     palaceAt.set(p.palace.id, b);
+    palaceOrder.push(b);
   }
   const slot = (b: number): BranchSlot => slots[mod12(b)]!;
   const sihua = chart.sihua;
@@ -96,6 +104,9 @@ export function patternChart(chart: NatalChart): PatternChart {
     }),
     brightness: (b, star) => (slot(b).stars.has(star) ? brightnessOf(star, mod12(b))?.id : undefined),
     majorCount: (b) => slot(b).majorCount,
+    stars: (b) => slot(b).order,
+    palaceAt: (b) => slot(b).palace,
+    palaceOrder,
   };
   return view;
 }

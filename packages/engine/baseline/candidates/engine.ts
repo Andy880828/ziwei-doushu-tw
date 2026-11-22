@@ -2,16 +2,15 @@
 // 只實作已完成的層；還沒做的項目不出現在這裡，差分工具會把它們列為「未覆蓋」。
 //
 // 目前完成：曆法層（calendar）、整張本命盤（natal、natal-wide、natal-leap 與各分層視角）、
-// 虛歲與目前大限（as-of）、真太陽時（true-solar）、時間層（horoscope）。
+// 虛歲與目前大限（as-of）、真太陽時（true-solar）、時間層（horoscope）、格局（patterns）、農曆輸入（lunar-input）。
 // 引擎的本命盤不含與「現在」有關的欄位；上游的 currentAge、currentDaXianIndex、isCurrentDaXian 由 natalAsOf 以差分工具給的 asOf 另算。
 import { DEFAULT_LEAP_MONTH_POLICY, SIHUA, STARS, type LeapMonthPolicy, type StarId, branchIndex as branchIndexOfId, stemIndex as stemIndexOfId } from "@ziwei/domain";
 import { branchIndexOf, calendarInfo, isValidLunarDate, leapMonthOfLunarYear, lunarMonthDayCount, lunarToSolar, stemIndexOf, type CalendarInfo, type FourPillars } from "../../src/calendar/index.ts";
 import { brightnessUpstream, majorUpstreamName, natalAsOf, natalChart, sihuaUpstream, type NatalAsOf, type NatalChart, type SihuaMap } from "../../src/chart/index.ts";
 import { horoscope, type StemLayer } from "../../src/horoscope/index.ts";
 import { resolveBirthClock } from "../../src/time/index.ts";
-import { detectQuanshu } from "../../src/patterns/index.ts";
-import { detectDingZa, type DingZaHit } from "../../src/patterns/dingza.ts";
-import type { DingZaNo, GeDef, QuanshuTableId } from "@ziwei/domain";
+import { detectDingZa, detectMainPatterns, detectQuanshu, type DingZaHit, type MainCondition, type MainPatternEntry } from "../../src/patterns/index.ts";
+import { PALACES, type DingZaNo, type GeDef, type MainConditionId, type MainPatternId, type PalaceId, type PatternPalaceRef, type QuanshuTableId } from "@ziwei/domain";
 import type { AsOf, AsOfInput, BaselineCandidate, CalendarInput, HoroscopeInput, LunarInput, NatalInput, PatternsInput, TrueSolarInput } from "../suites.ts";
 
 /** 上游的預設閏月口徑（lib/ziwei/school-config.ts DEFAULT_LEAP_MONTH） */
@@ -150,11 +149,180 @@ const upstreamZa = (h: DingZaHit): object => ({
   palaceName: h.palace.upstream,
 });
 
-/** patterns 關卡（baseline/upstream.ts patternsView）。main 尚未實作（P1-12d），不放鍵。 */
+/** 主格局的上游格名（簡體，上游 patterns.ts 的 Pattern.name）；{star} 代入上游星名 */
+const UPSTREAM_MAIN_NAME: Readonly<Record<MainPatternId, string>> = {
+  junChenQingHui: "君臣庆会", ziFuTongGong: "紫府同宫", fuXiangChaoYuan: "府相朝垣", yangLiangChangLu: "阳梁昌禄",
+  huoTan: "火贪格", lingTan: "铃贪格", wuTan: "武贪格", shaPoLang: "杀破狼", jiYueTongLiang: "机月同梁",
+  lianZhenTianXiang: "廉贞天相格", wuQuQiSha: "武曲七杀", tianTongTianLiang: "天同天梁格", riYueTongGong: "日月同宫",
+  riYueJiaMing: "日月夹命", juRiTongGong: "巨日同宫", shiZhongYinYu: "石中隐玉", mingZhuChuHai: "明珠出海", ziWeiRuMing: "紫微入命",
+  fuBiJiaMing: "辅弼夹命", changQuJiaMing: "昌曲夹命", kuiYueJiaMing: "魁钺夹命", shuangLuChaoYuan: "双禄朝垣", sanQiJiaHui: "三奇加会",
+  huaLuRuMing: "{star}化禄入命",
+  huaJiRuMing: "{star}化忌入命", huaJiRuQian: "{star}化忌入迁", yangTuoJiaJi: "羊陀夹忌", huoLingJiaMing: "火铃夹命", kongJieJiaMing: "空劫夹命",
+  lianShaYang: "廉杀羊", juHuoYang: "巨火羊", lingChangTuoWu: "铃昌陀武", maTouDaiJian: "马头带箭",
+  luCunShouMing: "禄存守命", luCunShouShen: "禄存守身", tianMaRuMing: "天马入命", tianMaZaiQian: "天马在迁",
+  huaLuRuCai: "化禄入财", huaQuanRuGuan: "化权入官", huaKeRuMing: "化科入命", huaKeRuShen: "化科入身",
+  jiYueTongLiangSanXing: "机月同梁三星会", changQuZuoMing: "昌曲坐命", changQuTongHui: "昌曲同会",
+  fuBiTongHui: "辅弼同会", kuiYueTongHui: "魁钺同会", keQuanShuangHui: "科权双会",
+};
+
+/** 主格局條件標籤的上游原字串（簡體，上游 patterns.ts 偵測器裡的 required／bonus／breaking）；{star} 代入上游星名 */
+const UPSTREAM_CONDITION: Readonly<Record<MainConditionId, string>> = {
+  ziWeiRuMing: "紫微入命",
+  zuoYouHuiSanFangSiZheng: "左辅右弼同会三方四正",
+  zaiHuiChangHuoQu: "再会文昌或文曲",
+  kuiYueGuiRenJiaZhao: "魁钺贵人加照",
+  ziWeiHuaQuan: "紫微化权",
+  kongJieShuangJiaHuiZhao: "地空地劫双夹会照（紫微忌空劫）",
+  ziFuTongRuMing: "紫微天府同入命宫",
+  ziFuTongGongBuZaiMing: "紫微天府同宫（不在命宫，会照减力）",
+  zuoYouTongHui: "左辅右弼同会",
+  zaiHuiChangQu: "再会昌曲",
+  ziFuZuoKongJie: "紫府宫坐空劫（破紫府之贵气）",
+  ziFuShuangSha: "紫府宫见双煞同坐",
+  tianFuZuoMingSanFang: "天府坐命三方",
+  tianXiangZuoMingSanFang: "天相坐命三方",
+  liangXingBuTongGong: "两星不同宫",
+  mingJianLu: "命宫见禄",
+  zaiHuiZuoFu: "再会左辅",
+  mingZuoShaXing: "命宫坐煞星",
+  sanFangShaGuoDuo: "三方四正煞星过多",
+  taiYangHuiSanFang: "太阳会命宫三方",
+  tianLiangHuiSanFang: "天梁会命宫三方",
+  wenChangHuiSanFang: "文昌会命宫三方",
+  luCunHuiSanFang: "禄存会命宫三方",
+  taiYangMiaoWang: "太阳庙旺",
+  tianLiangMiaoWang: "天梁庙旺",
+  zaiHuiHuaKe: "再会化科",
+  taiYangLuoXian: "太阳落陷（阳梁失辉）",
+  sanFangShaZhong: "三方煞重",
+  tanLangTongGongHuoXing: "贪狼同宫火星",
+  tanLangHuiZhaoHuoXing: "贪狼会照火星",
+  tanLangTongGongLingXing: "贪狼同宫铃星",
+  tanLangHuiZhaoLingXing: "贪狼会照铃星",
+  tanLangHuiZhaoSanFang: "贪狼会照命宫三方",
+  tanLangMiaoWang: "贪狼庙旺",
+  tanLangHuaLuQuan: "贪狼化禄/化权",
+  tanLangJianYangTuo: "贪狼宫又见羊陀（破横发之力）",
+  tanLangYuKongJie: "贪狼遇空劫（财来财去）",
+  wuTanTongGong: "武曲贪狼同宫（丑/未）",
+  wuTanDuiGong: "武曲贪狼对宫拱照",
+  huiZhaoMingSanFang: "会照命宫三方",
+  zaiYuHuoLing: "再遇火星/铃星（火贪/铃贪叠加）",
+  wuQuHuaLu: "武曲化禄",
+  wuTanJianYangTuo: "武贪宫见羊陀",
+  wuTanYuKongJie: "武贪宫遇空劫",
+  shaPoLangQiRu: "七杀、破军、贪狼三星齐入命宫三方四正",
+  sanFangLuQuan: "三方有化禄或化权（动得有力）",
+  fuBiTongHuiGuiRen: "辅弼同会（变动中得贵人）",
+  shaXingGuoZhong: "煞星过重（动而无成）",
+  mingZuoKongJieXinKu: "命坐空劫（动得辛苦）",
+  jiYueTongLiangQiRu: "天机、太阴、天同、天梁四星齐入命宫三方四正",
+  shaXingGuoDuoJiYue: "煞星过多（机月同梁忌煞）",
+  mingGongZuoSha: "命宫坐煞",
+  lianXiangTongGong: "廉贞天相同宫",
+  jianLuCunHuoLianLu: "见禄存或廉贞化禄",
+  zuoFuHuiZhao: "左辅会照",
+  lianXiangZuoQingYang: "廉相宫坐擎羊（廉杀羊倾向）",
+  lianZhenHuaJi: "廉贞化忌",
+  wuShaTongGong: "武曲七杀同宫",
+  wuQuHuaQuan: "武曲化权",
+  wuQuHuaJi: "武曲化忌（武曲化忌为财劫之兆）",
+  wuShaShaDuo: "武杀宫煞星过多",
+  tongLiangTongGong: "天同天梁同宫",
+  wenChangHuiZhao: "文昌会照",
+  tianTongHuaLu: "天同化禄",
+  shaXingTongZuo: "煞星同坐",
+  riYueTongRuChou: "太阳太阴同入丑宫",
+  riYueTongRuWei: "太阳太阴同入未宫",
+  weiGongRiYueTongHui: "未宫日月同辉（古书云未宫日月双美）",
+  changQuHuiZhao: "昌曲会照",
+  riYueGongShaTongZuo: "日月宫煞星同坐",
+  riYueFenJuQianHou: "太阳太阴分居命宫前后两宫",
+  taiYinMiaoWang: "太阴庙旺",
+  riYueLuoXian: "日月落陷（夹命无光）",
+  juRiTongRuYin: "巨门太阳同入寅宫",
+  juRiTongRuShen: "巨门太阳同入申宫",
+  yinGongTaiYangMiaoWang: "寅宫太阳庙旺，巨门得日光化解是非",
+  juMenLuQuanKouCai: "巨门化禄/化权（口才生财）",
+  juMenHuaJiGuanFei: "巨门化忌（口舌官非）",
+  shenGongTaiYangPianXi: "申宫太阳偏西，巨门暗曜更显",
+  juMenRuMingZi: "巨门入命于子宫",
+  juMenRuMingWu: "巨门入命于午宫",
+  juMenHuaLuQuan: "巨门化禄/化权",
+  wenChangHuiZhaoDeMing: "文昌会照（石中隐玉得明）",
+  juMenHuaJiYuCang: "巨门化忌（玉藏深泥）",
+  mingZuoShaXingShort: "命坐煞星",
+  mingZaiWeiKongGong: "命宫在未为空宫",
+  duiGongChouRiYue: "对宫丑宫为太阳太阴同度",
+  fuBiXiangZhu: "辅弼相助",
+  shaXingHuiZhaoZhuGuang: "煞星会照（珠光黯淡）",
+  ziWeiDuZuo: "紫微独坐命宫（无天府同坐）",
+  changQuTongHuiShort: "文昌文曲同会",
+  wuFuBi: "无辅弼（孤君无臣）",
+  ziWeiYuKongJie: "紫微遇空劫（古书最忌）",
+  fuBiFenJuQianHou: "左辅右弼分居命宫前后两宫",
+  zaiHuiKuiYue: "再会魁钺",
+  changQuFenJuQianHou: "文昌文曲分居命宫前后两宫",
+  kuiYueFenJuQianHou: "天魁天钺分居命宫前后两宫",
+  huaLuHuiZhao: "化禄会照三方四正",
+  luCunHuiZhao: "禄存会照三方四正",
+  mingZuoKongJieShuangLu: "命坐空劫（双禄遇空，财来财去）",
+  sanQiQiHui: "化禄、化权、化科三吉化齐会命宫三方四正",
+  huaLuZuoMing: "{star}化禄坐命宫",
+  huaJiZuoMing: "{star}化忌坐命宫",
+  huaJiZuoQian: "{star}化忌坐迁宫",
+  huaJiZuoMingShort: "化忌坐命",
+  yangTuoFenJuQianHou: "擎羊陀罗分居命宫前后两宫",
+  huoLingFenJuQianHou: "火星铃星分居命宫前后两宫",
+  kongJieFenJuQianHou: "地空地劫分居命宫前后两宫",
+  lianShaYangHuiZhao: "廉贞、七杀、擎羊三星会照三方四正",
+  juHuoYangHuiZhao: "巨门、火星、擎羊三星会照三方四正",
+  lingChangTuoWuHuiZhao: "铃星、文昌、陀罗、武曲四星会照三方四正",
+  qingYangWuGongZuoMing: "擎羊于午宫坐命",
+  zaiHuiShaPo: "再会七杀或破军（武职大贵）",
+  kuiYueJiaZhao: "魁钺加照",
+  luCunRuMing: "禄存入命宫",
+  luCunRuShen: "禄存入身宫",
+  tianMaRuMing: "天马入命宫",
+  tianMaRuQian: "天马入迁移宫",
+  huaLuRuCai: "{star}化禄入财帛宫",
+  huaQuanRuGuan: "{star}化权入官禄宫",
+  huaKeRuMing: "{star}化科入命宫",
+  huaKeRuShen: "{star}化科入身宫",
+  jiYueQueTianJi: "三方四正会太阴、天同、天梁（机月同梁缺天机）",
+  jiYueQueTaiYin: "三方四正会天机、天同、天梁（机月同梁缺太阴）",
+  jiYueQueTianTong: "三方四正会天机、太阴、天梁（机月同梁缺天同）",
+  jiYueQueTianLiang: "三方四正会天机、太阴、天同（机月同梁缺天梁）",
+  changQuTongHuiSanFang: "文昌、文曲同会命宫三方四正",
+  fuBiTongHuiSanFang: "左辅、右弼同会命宫三方四正",
+  kuiYueTongHuiSanFang: "天魁、天钺同会命宫三方四正",
+  keQuanTongHuiSanFang: "化科、化权同会命宫三方四正",
+};
+
+const PALACE_UPSTREAM = Object.fromEntries(PALACES.map((p) => [p.id, p.upstream])) as Readonly<Record<PalaceId, string>>;
+/** 主格局的宮位 → 上游字串；身宮上游寫「身宫」 */
+const upstreamPalace = (p: PatternPalaceRef): string => (p === "shen" ? "身宫" : PALACE_UPSTREAM[p]);
+const withStar = (template: string, star: StarId | undefined): string => (star === undefined ? template : template.replace("{star}", STARS[star].upstream));
+const upstreamConds = (cs: readonly MainCondition[] | undefined): string[] | undefined => cs?.map((x) => withStar(UPSTREAM_CONDITION[x.id], x.star));
+
+/** 主格局一筆 → baseline/upstream.ts patternsView 的 main 形狀 */
+function upstreamMain(e: MainPatternEntry): object {
+  const palaces = e.palaces.map(upstreamPalace);
+  if (e.kind === "main") {
+    return { name: withStar(UPSTREAM_MAIN_NAME[e.id], e.star), level: e.level, palaces, required: upstreamConds(e.required), bonus: upstreamConds(e.bonus), breaking: upstreamConds(e.breaking) };
+  }
+  const { table, no } = e.quanshu;
+  const name = QUANSHU_UPSTREAM_NAMES[table][no - 1];
+  if (name === undefined) throw new Error(`候選：${table} 第 ${no} 條沒有上游格名`);
+  return { name, level: e.level, palaces, quanshu: { table, no }, bonus: upstreamConds(e.bonus), breaking: upstreamConds(e.breaking) };
+}
+
+/** patterns 關卡（baseline/upstream.ts patternsView） */
 function upstreamPatterns(input: PatternsInput): unknown {
   const chart = runNatal(input.birth, UPSTREAM_DEFAULT_LEAP);
   const hits = detectQuanshu(chart);
   return {
+    main: detectMainPatterns(chart).map(upstreamMain),
     dinggui: hits.dinggui.map(upstreamGe("dinggui")),
     dingfu: hits.dingfu.map(upstreamGe("dingfu")),
     dingpin: hits.dingpin.map(upstreamGe("dingpin")),

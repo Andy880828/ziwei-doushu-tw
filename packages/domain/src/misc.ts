@@ -1,19 +1,22 @@
 // 亮度、四化、五行局、時間層、性別與陰陽男女。
 
-/** 亮度 7 級，由亮到暗。upstream 為上游輸出的字元（簡體）。 */
+/**
+ * 亮度 7 級，由亮到暗。upstream 為上游輸出的字元（簡體）。
+ * tone 是上游的粗分（BRIGHTNESS_TONES）：廟旺 bright、不陷 dim、其餘 normal（P1-7 依上游實測，natal@brightness 全量 0 不一致）。
+ */
 export const BRIGHTNESSES = [
-  { id: "miao", name: "廟", upstream: "庙" },
-  { id: "wang", name: "旺", upstream: "旺" },
-  { id: "de", name: "得", upstream: "得" },
-  { id: "li", name: "利", upstream: "利" },
-  { id: "ping", name: "平", upstream: "平" },
-  { id: "bu", name: "不", upstream: "不" },
-  { id: "xian", name: "陷", upstream: "陷" },
-] as const;
+  { id: "miao", name: "廟", upstream: "庙", tone: "bright" },
+  { id: "wang", name: "旺", upstream: "旺", tone: "bright" },
+  { id: "de", name: "得", upstream: "得", tone: "normal" },
+  { id: "li", name: "利", upstream: "利", tone: "normal" },
+  { id: "ping", name: "平", upstream: "平", tone: "normal" },
+  { id: "bu", name: "不", upstream: "不", tone: "dim" },
+  { id: "xian", name: "陷", upstream: "陷", tone: "dim" },
+] as const satisfies readonly { tone: "bright" | "normal" | "dim"; [k: string]: unknown }[];
 export type Brightness = (typeof BRIGHTNESSES)[number];
 export type BrightnessId = Brightness["id"];
 
-/** 上游的粗分亮度（bright／dim／normal）；與 7 級的對應規則屬 P1-7。 */
+/** 上游的粗分亮度（bright／dim／normal）；與 7 級的對應見 BRIGHTNESSES 的 tone。 */
 export const BRIGHTNESS_TONES = [
   { id: "bright", name: "亮", upstream: "bright" },
   { id: "dim", name: "暗", upstream: "dim" },

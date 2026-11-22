@@ -14,7 +14,7 @@
 - ✅ 下載 v4 資料集並校驗
 - ✅ 全量去重普查：全資料集有多少不重複的句子
 - ✅ 上游的 26 支回歸測試全綠，作為引擎的起始基準
-- ⬜ LiteLLM 實測：串流、tool use、`cache_control`，正常路徑與錯誤路徑各一次
+- ✅ LiteLLM 實測：串流、tool use、`cache_control`、thinking 往返，正常路徑與錯誤路徑
 - ⬜ Astryx 在 Vite + React 19 下能否正常建置與套用自訂主題
 - ⬜ AG-UI 最小迴圈：NestJS 送事件、`@ag-ui/client` 接收，含一次前端工具呼叫與一次中斷續跑
 - ✅ 本機 Docker 起 PostgreSQL 17 + pgvector

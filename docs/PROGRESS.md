@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：規劃完成、設計已與使用者逐項確認，repo 內只有文件與本機實驗資料庫的設定，尚無產品程式碼。v4 資料集已下載、校驗並做完全量去重普查。開發環境就緒（Node 26.13.1、Docker、實驗資料庫）。LiteLLM 實測在等使用者把金鑰與閘道網址填進 `.env`。
+- **交接狀態**：規劃完成、設計已與使用者逐項確認，repo 內只有文件與本機實驗資料庫的設定，尚無產品程式碼。v4 資料集已下載、校驗並做完全量去重普查。開發環境就緒（Node 26.13.1、Docker、實驗資料庫），LiteLLM 接法已實測可用。P0 剩 Astryx × Vite 與 AG-UI 最小迴圈兩個探針。
 - **驗證基準**：
   - v4 資料集：77 個年份檔 SHA256 全數通過；674,976 張盤、解壓 56,577,041,818 bytes，與 `MANIFEST.json` 完全相等。
   - 全量去重：442,420,554 行 → 996,321 行不重複。其中 961,187 行是同一個樣板句的變體（列出某宮同坐的星曜）；扣掉後剩 **35,134 行、1,907,349 字**。
@@ -15,10 +15,11 @@
   - 上游引擎（Node 26.13.1）：26 支回歸測試逐支執行，26 通過、0 失敗；`typecheck` 通過。上游的 `npm test` 用 `&&` 串接，一支失敗後面就不跑，量基準時要逐支執行並計數。
   - Node 內建 zstd 解 1990 年份：8,760 筆、742,012,341 bytes，與 MANIFEST 相等，耗時 2.3 秒。
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`；錯誤密碼會被拒絕。
+  - LiteLLM（`@anthropic-ai/sdk` 1.12.0，`claude-sonnet-5-5`）：9 項通過、0 失敗。串流首字 0.6 秒；一輪內平行呼叫 2 個工具且輸入符合 schema；同一段 14,302 token 的系統提示第二次全數命中快取；thinking 區塊原樣帶回後下一輪成功；401／403／400 各對應到 SDK 的型別化例外。
 - **下一步**：
-  1. 使用者把 LiteLLM 與 NVIDIA 的金鑰填進 `.env`（見「阻塞中」）。
-  2. LiteLLM 實測：串流、tool use、`cache_control`，正常與錯誤路徑。
-  3. Astryx × Vite 試接，以及 AG-UI 最小迴圈。
+  1. Astryx 在 Vite + React 19 下的試接。
+  2. AG-UI 最小迴圈：NestJS 送事件、`@ag-ui/client` 接收，含一次前端工具呼叫與一次中斷續跑。
+  3. 兩個探針都過了就進 P1（`packages/domain` 與引擎重寫）。
 - **動手前只要讀**：`AGENTS.md` 全文（短）；做資料相關工作時加讀 ARCHITECTURE.md 的「知識圖譜」一節。
 
 ## 進度
@@ -30,7 +31,7 @@
 | 全量去重普查 | ✅ 完成並驗證 | `data/derived/census/census.json`；數字見 §0 |
 | 上游測試基準 | ✅ 完成並驗證 | 26／26；計數器已用失敗案例驗過會紅 |
 | 本機 PostgreSQL 17 + pgvector | ✅ 完成並驗證 | `docker-compose.lab.yml`；Docker 資料目錄在 E: 槽 |
-| LiteLLM 實測 | ⬜ 未開始 | 等 `.env` 填好 |
+| LiteLLM 實測 | ✅ 完成並驗證 | 未覆蓋的項目列在「已知問題」 |
 | Astryx × Vite 試接 | ⬜ 未開始 | |
 | AG-UI 最小迴圈 | ⬜ 未開始 | |
 | auto-ontology 對照實驗 | ⬜ 未開始 | 等資料入庫 |
@@ -39,17 +40,15 @@
 
 需要使用者操作的事：
 
-1. **把金鑰填進 repo 根目錄的 `.env`**（已建立，不進版控；欄位說明在 `.env.example`）：
-   - `LLM_GATEWAY_URL`：LiteLLM 的根網址，不帶 `/v1`。必須是開發機連得到的位址；參照專案的正式網址是 Docker 內網位址，開發機未必連得到。
-   - `LLM_GATEWAY_KEY`：本專案專用的 virtual key。
-   - `NVIDIA_API_KEY`：`nvapi-` 開頭，auto-ontology 第一輪用。
-2. **決定這個 repo 自己的授權條款**。上游程式碼是 MIT，改寫後必須保留其版權聲明；新程式碼用什麼授權還沒決定。
+1. **決定這個 repo 自己的授權條款**。上游程式碼是 MIT，改寫後必須保留其版權聲明；新程式碼用什麼授權還沒決定。不擋目前的工作，公開前要定。
 
 ## 已知問題
 
 - **v4 資料集由上游未公開的引擎版本產生**（`MANIFEST.json` 的 `engineCommit` 指向他們的私有 repo，日期 2026-10-15）。開源 repo 的引擎之後還有更新。用開源引擎重算命盤去對資料集的斷語時，可能有少數盤對不上。影響範圍要等 P2 才量得出來。
 - **普查數字來自一次性的 Python 腳本**（保存在 `data/derived/census/census.py`，不在版控內）。P2 的 TS 管線必須重現 §0 的那組數字，兩個獨立實作互相驗證。
 - **入庫大小只有估計**：原樣一張表約 20–35 GB（PostgreSQL 逐值壓縮吃不到跨列重複）；正規化後的「盤↔句子」關聯有 4.4 億列。兩者都還沒實測。
+- **LiteLLM 實測沒有覆蓋到的**：串流中途取消、額度用盡與限流（429）的錯誤形狀、模型拒答時的實際行為、每位使用者的用量歸屬標頭。`eager_input_streaming` 與伺服器端 fallback 參數只確認閘道不擋（回 200），效果沒有量到——前者是因為測試的工具輸入太短，後者是因為沒有觸發拒答。這些要在 P3 做 agent 時補。
+- **NVIDIA 的金鑰已填入 `.env` 但還沒有被任何程式讀取**，要到 P2 接 auto-ontology 時才驗證它有效。
 - **影片來源沒有直接看過**。驗證流程的設計依據是原始英文演講「All Code Is Slop (Except Mine)」的兩篇文字整理，不是使用者指定的那支中文精華影片。
 
 ## 接手前必知
@@ -68,7 +67,8 @@
 - 健康內容全部保留，加免責聲明。
 - 知識來源：v4 資料集、古籍原文、倪師原話 1,848 條、17 集康奈爾筆記。
 - AI 可以指盤、切換時間層、反問使用者；不做校正時辰。
-- LiteLLM 的接法照 `C:\Users\Andy\Desktop\stockStudy\stock-analysis-app` 的 `backend/app/clients/llm/`：模型別名 `claude-opus-5-5`、`claude-haiku-5-5`，用途對應模型，額度帳本。那邊沒有用到 tool use。
+- LiteLLM 的接法照 `C:\Users\Andy\Desktop\stockStudy\stock-analysis-app` 的 `backend/app/clients/llm/`：用途對應模型、額度帳本、SDK 不重試。
+- **本專案的 key 只開放 `claude-sonnet-5-5` 與 `claude-haiku-5-5`**（沒有 opus，與參照專案不同）。解讀用 sonnet，輕量任務用 haiku；要換模型得先請使用者在 LiteLLM 調整這把 key 的允許清單。
 
 使用者偏好：決策用問答工具逐題問，每題附推薦選項。
 

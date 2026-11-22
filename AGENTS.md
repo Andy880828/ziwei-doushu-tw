@@ -55,6 +55,10 @@
 - SDK 的 `maxRetries` 設 0：重試會讓同一次呼叫計費多次而額度帳本只記一筆。是否重試由 LiteLLM 與上層決定。
 - 模型名稱是 LiteLLM 的別名，從設定取，不寫進程式碼字面值。金鑰不進版控。
 - 請求追蹤用回應標頭 `x-litellm-call-id`（經 LiteLLM 時 SDK 的 request id 是空的，參照專案已實測）。
+- **閘道的錯誤訊息不可原樣寫進 log 或回給前端。** 2026-11-22 實測：401 的訊息會帶出金鑰片段與金鑰雜湊。只取 HTTP 狀態、`error.type`、`error.code` 來分類。實測到的對應：金鑰無效是 401 `token_not_found_in_db`；模型不在這把 key 的允許清單是 403 `key_model_access_denied`；請求不合法是 400 `invalid_request_error`。
+- **串流回應沒有 `x-litellm-response-cost` 標頭**（非串流才有）。串流的花費要用回應裡的 `usage` 自己算，不可把缺標頭當成 0 元。
+- `claude-sonnet-5-5` 不接受強制的 `tool_choice`（`any`／指定工具都回 400）。要模型一定呼叫工具，用 `auto` 加提示詞，並在工具上設 `strict: true`。
+- 多輪工具呼叫時，上一輪回應的 `content` 要整個原樣放回 `messages`（包含 thinking 區塊），不可只取文字。
 - AI 的解讀必須以圖譜查到的單元為依據並帶出處；查不到就說查不到，不可自行補斷語。
 
 ## 帳號與個資

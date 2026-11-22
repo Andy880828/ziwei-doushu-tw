@@ -1,6 +1,6 @@
 // 引擎差分工具。上游引擎是基準答案，新引擎（候選）在「上游口徑」下必須逐筆相同。
 //
-//   pnpm baseline build                          用上游產生基準（約半小時；需要上游 clone）
+//   pnpm baseline build                          用上游產生基準（約一小時，patterns 佔約 31 分鐘；需要上游 clone）
 //   pnpm baseline diff --candidate <模組路徑>     全量驗收候選引擎（不需要上游，只讀 golden-manifest.json）
 //   pnpm baseline diff --candidate <…> --sample   快速模式（natal 每 97 筆取 1 筆）
 //   pnpm baseline diff --candidate <…> --suite calendar,natal@lunar   只驗指定的關卡
@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import { HASH_BYTES, diffPaths, digestOf, sampleOf } from "./canonical.ts";
-import { GATE_NAMES, PRIMARY_AS_OF, SUITES, SUITE_NAMES, parseGate, type AsOf, type HoroscopeInput, type SuiteContext, type SuiteName } from "./suites.ts";
+import { GATE_NAMES, PRIMARY_AS_OF, SUITES, SUITE_NAMES, parseGate, type AsOf, type HoroscopeInput, type LunarInput, type SuiteContext, type SuiteName } from "./suites.ts";
 import { FULL_VIEW, type WorkerInit, type WorkerReply, type WorkerTask } from "./protocol.ts";
 import { BASELINE_TZ, findLeapMonthRanges, findLunarMonths, identifyUpstream, resolveUpstreamDir, type UpstreamIdentity } from "./upstream.ts";
 
@@ -334,8 +334,8 @@ async function explainMismatches(mismatches: Mismatch[], candidatePool: Pool, ct
 async function selfTest(workers: number): Promise<void> {
   const base: DiffOptions = {
     candidatePath: SELF_CANDIDATE,
-    gates: ["calendar", "natal", "as-of", "true-solar", "horoscope"],
-    shardFilter: { calendar: ["1900", "2100"], natal: ["1984", "1990"], "as-of": ["2026-02-17"], "true-solar": ["0"], horoscope: ["0"] },
+    gates: ["calendar", "natal", "as-of", "true-solar", "horoscope", "patterns", "lunar-input"],
+    shardFilter: { calendar: ["1900", "2100"], natal: ["1984", "1990"], "as-of": ["2026-02-17"], "true-solar": ["0"], horoscope: ["0"], patterns: ["1990"], "lunar-input": ["2020", "edge"] },
     sample: true,
     workers,
     allowMissing: [],
@@ -375,6 +375,28 @@ async function selfTest(workers: number): Promise<void> {
     name: "流年四化少一顆：只紅 horoscope/0 裡流年 2000 的那些筆，欄位是 liuNian.transforms.忌",
     ok: !ji.ok && expected2000 > 0 && ji.mismatches.length === 1 && ji.mismatches[0]?.gate === "horoscope" && ji.mismatchedInputs === expected2000 && (ji.mismatches[0]?.explain.length === 1 && ji.mismatches[0].explain[0]!.startsWith("$.liuNian.transforms.忌")),
     detail: `不一致 ${ji.mismatchedInputs} 筆（預期 ${expected2000}）；欄位 ${ji.mismatches[0]?.explain.join("；") ?? "無"}`,
+  });
+
+  // 某個主格局永遠不命中：只紅 patterns 與 patterns@main，四張格表的視角與 lunar-input 不受影響，欄位指到 main
+  const patternGates = ["patterns", ...Object.keys(SUITES.patterns.views ?? {}).map((v) => `patterns@${v}`), "lunar-input"];
+  const never = await run("pattern-never:紫微入命", { gates: patternGates });
+  const neverRed = [...new Set(never.mismatches.map((m) => m.gate))].sort().join();
+  const neverFull = never.mismatches.find((m) => m.gate === "patterns");
+  checks.push({
+    name: "某格局永遠不命中：只紅 patterns 與 patterns@main，欄位是 main",
+    ok: !never.ok && neverRed === "patterns,patterns@main" && never.mismatchedInputs > 0 && (neverFull?.explain.some((l) => l.startsWith("$.main")) ?? false),
+    detail: `紅的關卡 ${neverRed || "無"}；不一致 ${never.mismatchedInputs} 筆；欄位 ${neverFull?.explain[0] ?? "無"}`,
+  });
+
+  // 2023 年的閏二月判成不存在：只紅 lunar-input，筆數恰為兩個分片裡年份 2023 的輸入數，第一筆只差 leapMonth
+  let expected2023 = 0;
+  for (const shard of ["2020", "edge"]) for (const input of SUITES["lunar-input"].inputs(shard, ctx)) if ((input as LunarInput).year === 2023) expected2023++;
+  const leap = await run("leap-missing:2023", { gates: patternGates });
+  const leapRed = [...new Set(leap.mismatches.map((m) => m.gate))].sort().join();
+  checks.push({
+    name: "閏月判成不存在：只紅 lunar-input 裡年份 2023 的那些筆，第一筆的欄位是 leapMonth",
+    ok: !leap.ok && leapRed === "lunar-input" && expected2023 > 0 && leap.mismatchedInputs === expected2023 && (leap.mismatches[0]?.explain[0]?.startsWith("$.leapMonth") ?? false),
+    detail: `紅的關卡 ${leapRed || "無"}；不一致 ${leap.mismatchedInputs} 筆（預期 ${expected2023}）；欄位 ${leap.mismatches[0]?.explain.join("；") ?? "無"}`,
   });
 
   const missing = await run("missing");

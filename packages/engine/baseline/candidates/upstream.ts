@@ -5,6 +5,13 @@
 import { resolveUpstreamDir, loadUpstreamAsCandidate } from "../upstream.ts";
 import type { NatalInput, BaselineCandidate } from "../suites.ts";
 
+interface LunarOut {
+  dayCount: number;
+  leapMonth: number;
+  valid: boolean;
+  solar: unknown;
+}
+
 // 載入上游之前先留住 worker 給候選引擎的那個時鐘（故意設錯的）：載入上游會把全域 Date 換成基準時間
 const ClockSeenByCandidate = Date;
 const up = await loadUpstreamAsCandidate(resolveUpstreamDir());
@@ -33,6 +40,22 @@ if (mutant.startsWith("star:")) {
     const out = up.horoscope(input) as { liuNian: { transforms: Record<string, string> } };
     if (input.target.year === year) delete out.liuNian.transforms["忌"];
     return out;
+  };
+} else if (mutant.startsWith("pattern-never:")) {
+  // 某個主格局永遠不命中：只從 detectPatterns 的清單拿掉，《全書》四張格表不動
+  const name = mutant.slice("pattern-never:".length);
+  candidate.patterns = (input) => {
+    const out = up.patterns(input) as { main: { name: string }[] };
+    return { ...out, main: out.main.filter((p) => p.name !== name) };
+  };
+} else if (mutant.startsWith("leap-missing:")) {
+  // 某一年的閏月判成不存在：那年的 leapMonth 變 0，閏月的日期全部不合法
+  const year = Number(mutant.slice("leap-missing:".length));
+  candidate["lunar-input"] = (input) => {
+    const out = up["lunar-input"](input) as LunarOut;
+    if (input.year !== year) return out;
+    const isThatLeap = input.isLeapMonth && input.month === out.leapMonth;
+    return { ...out, leapMonth: 0, ...(isThatLeap ? { dayCount: 0, valid: false, solar: null } : {}) };
   };
 } else if (mutant === "missing") {
   delete candidate["true-solar"];

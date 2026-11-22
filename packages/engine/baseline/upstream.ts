@@ -6,9 +6,10 @@
 // 否則今天產生的基準明年就對不上。
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { LUNAR_TABLE_MAX, LUNAR_TABLE_MIN, PRIMARY_AS_OF, fmtYmd, YEAR_MAX, YEAR_MIN, type AsOf, type AsOfInput, type CalendarInput, type HoroscopeInput, type NatalInput, type NatalLeapInput, type BaselineCandidate, type TrueSolarInput } from "./suites.ts";
+import { LUNAR_TABLE_MAX, LUNAR_TABLE_MIN, PRIMARY_AS_OF, fmtYmd, YEAR_MAX, YEAR_MIN, type AsOf, type AsOfInput, type CalendarInput, type HoroscopeInput, type LunarInput, type NatalInput, type PatternsInput, type NatalLeapInput, type BaselineCandidate, type TrueSolarInput } from "./suites.ts";
 
 export const BASELINE_TZ = "Asia/Taipei";
 const RealDate = Date;
@@ -86,6 +87,43 @@ interface UpstreamModules {
     getChildhoodDaXianPalace(chart: UpstreamChart, year?: number): { branch: number } | null;
     getDaXianStartYear(chart: UpstreamChart, index: number): number | null;
   };
+  patterns: { detectPatterns(chart: UpstreamChart): UpstreamPattern[] };
+  dinggui: { detectDingGui(chart: UpstreamChart): UpstreamGeHit[] };
+  dingfu: { detectDingFu(chart: UpstreamChart): UpstreamGeHit[] };
+  dingpin: { detectDingPin(chart: UpstreamChart): UpstreamGeHit[] };
+  dingza: { detectDingZa(chart: UpstreamChart, opts?: { age?: number }): UpstreamZaHit[] };
+  lunarSolar: {
+    lunarMonthDayCount(year: number, month: number, isLeapMonth?: boolean): number;
+    leapMonthOfLunarYear(year: number): number;
+    isValidLunarDate(year: number, month: number, day: number, isLeapMonth?: boolean): boolean;
+    lunarToSolar(year: number, month: number, day: number, isLeapMonth?: boolean): { year: number; month: number; day: number } | null;
+  };
+}
+/** 上游 patterns.ts 的 Pattern */
+interface UpstreamPattern {
+  name: string;
+  level: string;
+  description: string;
+  palaces: string[];
+  conditions?: { required: string[]; bonus?: string[]; breaking?: string[] };
+  source?: string;
+}
+/** 上游 patterns-ding{gui,fu,pin}.ts 的 Ding*Hit */
+interface UpstreamGeHit {
+  no: number;
+  name: string;
+  note: string;
+  status: string;
+}
+/** 上游 patterns-dingza.ts 的 DingZaHit */
+interface UpstreamZaHit extends UpstreamGeHit {
+  unit: string;
+  startAge?: number;
+  endAge?: number;
+  palaceBranch?: number;
+  palaceName?: string;
+  detail?: string;
+  why?: string;
 }
 /** 上游 sihua.ts 各層函式的回傳值（stemName 由 stemIndex 查表而來，不比） */
 interface StemLayer {
@@ -94,7 +132,24 @@ interface StemLayer {
   transforms: Record<string, string>;
 }
 
+/**
+ * 上游 patterns.ts 第一行是 import 'server-only'（Next 建置時才有這個套件，上游 clone 沒裝）。
+ * 照上游自己的回歸測試（scripts/regression/patterns-sihua-bonus.test.ts）的做法，把它解析成空模組。
+ * 只攔這一個名稱，其餘照常解析。module hooks 是每個執行緒各自註冊的，所以在載入上游的這一處註冊。
+ */
+let serverOnlyStubbed = false;
+function stubServerOnly(): void {
+  if (serverOnlyStubbed) return;
+  const STUB = "data:text/javascript,";
+  registerHooks({
+    resolve: (specifier, context, next) => (specifier === "server-only" ? { url: STUB, shortCircuit: true } : next(specifier, context)),
+    load: (url, context, next) => (url === STUB ? { format: "module", source: "", shortCircuit: true } : next(url, context)),
+  });
+  serverOnlyStubbed = true;
+}
+
 async function importUpstream(dir: string): Promise<UpstreamModules> {
+  stubServerOnly();
   const load = async (file: string): Promise<unknown> => import(pathToFileURL(join(dir, "lib/ziwei", file)).href);
   return {
     algorithm: await load("algorithm.ts"),
@@ -102,6 +157,12 @@ async function importUpstream(dir: string): Promise<UpstreamModules> {
     trueSolar: await load("true-solar-time.ts"),
     sihua: await load("sihua.ts"),
     yunxian: await load("yunxian-context.ts"),
+    patterns: await load("patterns.ts"),
+    dinggui: await load("patterns-dinggui.ts"),
+    dingfu: await load("patterns-dingfu.ts"),
+    dingpin: await load("patterns-dingpin.ts"),
+    dingza: await load("patterns-dingza.ts"),
+    lunarSolar: await load("lunar-solar.ts"),
   } as UpstreamModules;
 }
 
@@ -136,6 +197,61 @@ export function horoscopeView(up: Pick<UpstreamModules, "sihua" | "yunxian">, ch
     liuYue: { month: liuYue.month, ...stemLayer(liuYue) },
     liuRi: liuRi && stemLayer(liuRi),
     liuShi: liuRi && stemLayer(sihua.getLiuShiSiHua(liuRi.stemIndex, t.hour)),
+  };
+}
+
+/**
+ * patterns 關卡比的值：五個偵測器的結構化結果。每個值都由上游的偵測器算出（執行，非抄寫）；這裡只拿掉文字欄位。
+ *
+ * 拿掉的欄位與理由（都是知識單元的內容，要另外帶 license／source，不是引擎輸出）：
+ * - Pattern.description：上游作者自寫的格局解說（簡體）；
+ * - Pattern.source：出處標籤（《紫微斗数全书·…》《骨髓赋》等），由格局名決定；
+ * - Ding*Hit.note：《紫微斗數全書》卷一四張格表的原書注文（古籍，公有領域）；
+ * - DingZaHit.why：上游作者對讀法的說明；
+ * - DingZaHit.detail：由同一筆的 startAge／endAge／palaceName 與排序後的前一個大限組出的句子，資訊不多於其他欄位與盤。
+ * 保留的 conditions.required／bonus／breaking 是上游作者寫在偵測器裡的條件標籤（簡體短句），用來比「哪些條件成立」。
+ *
+ * 主格局裡被《全書》嚴格版取代的同名格（上游 detectQuanshuStrict），上游把 conditions.required 換成
+ * 「《全书》<表名>第<n>条：<注文>」。這裡把它還原成 quanshu: { table, no }，並斷言字串與注文完全對得上：
+ * 對不上就丟例外（基準會把它記成上游丟例外，build 會印出筆數），不會悄悄丟掉資訊。
+ * 陣列一律保留上游的順序（順序也是上游輸出的一部分）。
+ */
+const QUANSHU_TABLES = { 定贵局: "dinggui", 定富局: "dingfu", 定贫贱局: "dingpin" } as const;
+const QUANSHU_SOURCE = /^《紫微斗数全书·卷一·(定贵局|定富局|定贫贱局)》第(\d+)条$/;
+const geView = (h: UpstreamGeHit): { no: number; name: string; status: string } => ({ no: h.no, name: h.name, status: h.status });
+const zaView = (h: UpstreamZaHit): object => ({ no: h.no, name: h.name, status: h.status, unit: h.unit, startAge: h.startAge, endAge: h.endAge, palaceBranch: h.palaceBranch, palaceName: h.palaceName });
+export function patternsView(up: Pick<UpstreamModules, "patterns" | "dinggui" | "dingfu" | "dingpin" | "dingza">, chart: UpstreamChart, input: PatternsInput): unknown {
+  const hits = { dinggui: up.dinggui.detectDingGui(chart), dingfu: up.dingfu.detectDingFu(chart), dingpin: up.dingpin.detectDingPin(chart) };
+  const main = up.patterns.detectPatterns(chart).map((p) => {
+    const c = p.conditions;
+    const m = p.source === undefined ? null : QUANSHU_SOURCE.exec(p.source);
+    if (!m) return { name: p.name, level: p.level, palaces: p.palaces, required: c?.required, bonus: c?.bonus, breaking: c?.breaking };
+    const tableName = m[1] as keyof typeof QUANSHU_TABLES;
+    const table = QUANSHU_TABLES[tableName];
+    const no = Number(m[2]);
+    const hit = hits[table].find((h) => h.no === no);
+    const expected = hit && `《全书》${tableName}第${no}条：${hit.note}`;
+    if (!hit || !c || c.required.length !== 1 || c.required[0] !== expected) throw new Error(`patternsView：${p.name} 的 required 與《全書》${tableName}第 ${no} 條的注文對不上`);
+    return { name: p.name, level: p.level, palaces: p.palaces, quanshu: { table, no }, bonus: c.bonus, breaking: c.breaking };
+  });
+  return {
+    main,
+    dinggui: hits.dinggui.map(geView),
+    dingfu: hits.dingfu.map(geView),
+    dingpin: hits.dingpin.map(geView),
+    dingza: { all: up.dingza.detectDingZa(chart).map(zaView), atAge: up.dingza.detectDingZa(chart, { age: input.age }).map(zaView) },
+  };
+}
+
+/** lunar-input 關卡比的值：上游 lunar-solar.ts 四個匯出函式的結果（它們內部用 lunar-javascript 換算，這裡照實執行）。 */
+export function lunarInputView(up: Pick<UpstreamModules, "lunarSolar">, input: LunarInput): unknown {
+  const { year, month, isLeapMonth, day } = input;
+  const ls = up.lunarSolar;
+  return {
+    dayCount: ls.lunarMonthDayCount(year, month, isLeapMonth),
+    leapMonth: ls.leapMonthOfLunarYear(year),
+    valid: ls.isValidLunarDate(year, month, day, isLeapMonth),
+    solar: ls.lunarToSolar(year, month, day, isLeapMonth),
   };
 }
 
@@ -188,6 +304,9 @@ export async function loadUpstreamAsCandidate(dir: string): Promise<Required<Bas
       return { resolved: { year: resolved.year, month: resolved.month, day: resolved.day, hour: resolved.hour }, solar };
     },
     horoscope: (input: HoroscopeInput) => horoscopeView(up, chartOf(input.birth), input),
+    // 格局偵測器不讀盤裡與「現在」有關的欄位（currentAge 等），所以盤沿用 PRIMARY_AS_OF 排
+    patterns: (input: PatternsInput) => patternsView(up, chartOf(input.birth), input),
+    "lunar-input": (input: LunarInput) => lunarInputView(up, input),
   };
 }
 

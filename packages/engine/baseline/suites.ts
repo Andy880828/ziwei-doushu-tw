@@ -56,8 +56,26 @@ export interface HoroscopeInput {
   birth: NatalInput;
   target: HoroscopeTarget;
 }
+/**
+ * 格局偵測：一張本命盤（預設口徑）＋一個虛歲。
+ * age 只給定雜局（detectDingZa(chart, { age })）的「覆蓋該虛歲的運限」篩選用；其他偵測器只看盤。
+ */
+export interface PatternsInput {
+  birth: NatalInput;
+  age: number;
+}
+/**
+ * 農曆生日輸入：農曆年、月（1–12，閏月也填月份本身）、是否閏月、日。
+ * 刻意包含不存在的組合（沒有那個閏月、日超過該月天數、日為 0、範圍外年份、非整數）。
+ */
+export interface LunarInput {
+  year: number;
+  month: number;
+  isLeapMonth: boolean;
+  day: number;
+}
 
-export const SUITE_NAMES = ["calendar", "natal", "natal-wide", "natal-leap", "as-of", "true-solar", "horoscope"] as const;
+export const SUITE_NAMES = ["calendar", "natal", "natal-wide", "natal-leap", "as-of", "true-solar", "horoscope", "patterns", "lunar-input"] as const;
 export type SuiteName = (typeof SUITE_NAMES)[number];
 
 /** 枚舉輸入時需要、但只有上游算得出來的資料；產生基準時算好寫進 manifest，之後兩邊都讀 manifest。 */
@@ -396,7 +414,76 @@ const horoscope: SuiteDef = {
   },
 };
 
-export const SUITES: Readonly<Record<SuiteName, SuiteDef>> = { calendar, natal, "natal-wide": natalWide, "natal-leap": natalLeap, "as-of": asOf, "true-solar": trueSolar, horoscope };
+// ── patterns：五個格局偵測器（上游 patterns.ts 與 patterns-ding{gui,fu,pin,za}.ts）的結構化結果 ──
+// 母體與 natal 相同（1950–2026 每一天 × 12 時辰 × 2 性別，順序也相同），每筆另配一個固定種子的虛歲給雜局的年齡篩選。
+// 只比結構（格局名、等級、宮位、成立條件、序號、status、運限區間），不比描述文字、注文與說明：
+// 那些屬於知識單元（要帶 license／source），不是引擎輸出。取捨寫在 upstream.ts 的 patternsView。
+/** 雜局年齡篩選用的虛歲範圍：0 與超過最後一個大限的虛歲也要抽到（篩選結果應為空） */
+const PATTERNS_AGE_MIN = 0;
+const PATTERNS_AGE_MAX = 130;
+// 母體涵蓋度（2026-11-23 以上游 39c0abd3 全量實測）：五個偵測器裡每個可判定的格局都至少命中 566 次
+// （最少的是定貴局 17 貪火相逢）；命中 0 次的只有上游標為 unreachable、沒有判定函式的 6 條
+// （定貴局 7、10、21、27，定富局 1、4）。所以不需要母體以外的定向輸入。
+const PATTERNS_VIEWS: NonNullable<SuiteDef["views"]> = {
+  /** detectPatterns：主格局清單（含被《全書》三張格表嚴格版取代的同名格） */
+  main: (o) => (o !== null && typeof o === "object" ? (o as { main?: unknown }).main : undefined),
+  /** detectDingGui：《全書》定貴局 */
+  dinggui: (o) => (o !== null && typeof o === "object" ? (o as { dinggui?: unknown }).dinggui : undefined),
+  /** detectDingFu：《全書》定富局 */
+  dingfu: (o) => (o !== null && typeof o === "object" ? (o as { dingfu?: unknown }).dingfu : undefined),
+  /** detectDingPin：《全書》定貧賤局 */
+  dingpin: (o) => (o !== null && typeof o === "object" ? (o as { dingpin?: unknown }).dingpin : undefined),
+  /** detectDingZa：《全書》定雜局（運限格：全量，與指定虛歲的篩選結果） */
+  dingza: (o) => (o !== null && typeof o === "object" ? (o as { dingza?: unknown }).dingza : undefined),
+};
+const patterns: SuiteDef = {
+  name: "patterns",
+  sampleStride: 97,
+  shards: () => Array.from({ length: YEAR_MAX - YEAR_MIN + 1 }, (_, i) => String(YEAR_MIN + i)),
+  inputs: function* (shard) {
+    const rnd = mulberry32(20_261_124 + Number(shard));
+    const age = (): number => PATTERNS_AGE_MIN + Math.floor(rnd() * (PATTERNS_AGE_MAX - PATTERNS_AGE_MIN + 1));
+    const y = Number(shard);
+    for (const birth of natalOfDays(daysBetween(Date.UTC(y, 0, 1), Date.UTC(y, 11, 31)))) yield { birth, age: age() } satisfies PatternsInput;
+  },
+  label: (i) => `${fmtNatal((i as PatternsInput).birth)} 虛歲=${(i as PatternsInput).age}`,
+  views: PATTERNS_VIEWS,
+};
+
+// ── lunar-input：農曆生日輸入（上游 lunar-solar.ts：月天數、閏月、日期是否存在、農曆轉公曆）──
+// 年 × 月 × 是否閏月 × 日（0–31）全格點：所有存在的閏月、每個月 29／30 天的邊界、不存在的閏月與日都在裡面。
+// 年份刻意比上游受理的範圍（1900–2050）寬，範圍外應判為不存在。另有一個分片放非整數、NaN、負數等定向的不合法輸入。
+const LUNAR_GRID_MIN = 1895;
+const LUNAR_GRID_MAX = 2105;
+const LUNAR_GRID_DAY_MAX = 31;
+const LUNAR_EDGE = {
+  years: [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, 0, 1, 1000, 1899.5, 1900, 1984, 1984.5, 2023, 2050, 2050.5, 2051, 9999],
+  // 上游以負月份表示閏月（閏五月＝-5），但對外的介面是「月份＋isLeapMonth」：負月份要判為不存在
+  months: [Number.NaN, -10, -4, 0, 1, 1.5, 2, 4, 10, 12, 12.5, 13],
+  days: [Number.NaN, -1, 0, 0.5, 1, 15.5, 29, 30, 31, 32],
+} as const;
+const lunarInput: SuiteDef = {
+  name: "lunar-input",
+  sampleStride: 1,
+  shards: () => [...Array.from({ length: Math.floor(LUNAR_GRID_MAX / 10) - Math.floor(LUNAR_GRID_MIN / 10) + 1 }, (_, i) => String((Math.floor(LUNAR_GRID_MIN / 10) + i) * 10)), "edge"],
+  inputs: function* (shard) {
+    if (shard === "edge") {
+      for (const year of LUNAR_EDGE.years) for (const month of LUNAR_EDGE.months) for (const isLeapMonth of [false, true]) for (const day of LUNAR_EDGE.days) yield { year, month, isLeapMonth, day } satisfies LunarInput;
+      return;
+    }
+    const from = Math.max(Number(shard), LUNAR_GRID_MIN);
+    const to = Math.min(Number(shard) + 9, LUNAR_GRID_MAX);
+    for (let year = from; year <= to; year++) {
+      for (let month = 1; month <= 12; month++) for (const isLeapMonth of [false, true]) for (let day = 0; day <= LUNAR_GRID_DAY_MAX; day++) yield { year, month, isLeapMonth, day } satisfies LunarInput;
+    }
+  },
+  label: (i) => {
+    const v = i as LunarInput;
+    return `農曆${v.year}年${v.isLeapMonth ? "閏" : ""}${v.month}月${v.day}日`;
+  },
+};
+
+export const SUITES: Readonly<Record<SuiteName, SuiteDef>> = { calendar, natal, "natal-wide": natalWide, "natal-leap": natalLeap, "as-of": asOf, "true-solar": trueSolar, horoscope, patterns, "lunar-input": lunarInput };
 
 /** 所有關卡的名稱：每個項目本身，加上它的分層視角（項目@視角） */
 export const GATE_NAMES: readonly string[] = SUITE_NAMES.flatMap((name) => [name, ...Object.keys(SUITES[name].views ?? {}).map((v) => `${name}@${v}`)]);
@@ -444,4 +531,15 @@ export interface BaselineCandidate {
    * 形狀見 baseline/upstream.ts 的 HoroscopeView。與「現在」無關，所以不帶 asOf。
    */
   horoscope?(input: HoroscopeInput): unknown;
+  /**
+   * 格局：上游五個偵測器對同一張本命盤（預設口徑）的結構化結果，形狀見 baseline/upstream.ts 的 patternsView。
+   * 不含描述、注文、說明等文字欄位。與「現在」無關（上游偵測器不讀 currentAge），所以不帶 asOf。
+   */
+  patterns?(input: PatternsInput): unknown;
+  /**
+   * 農曆生日輸入：上游 lib/ziwei/lunar-solar.ts 四個函式的結果
+   * { dayCount: lunarMonthDayCount, leapMonth: leapMonthOfLunarYear(year), valid: isValidLunarDate, solar: lunarToSolar }。
+   * 不合法的輸入上游不丟例外，而是回 0／false／null。
+   */
+  "lunar-input"?(input: LunarInput): unknown;
 }

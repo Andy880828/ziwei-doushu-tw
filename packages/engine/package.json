@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "baseline": "node --import tsx baseline/cli.ts"
+    "baseline": "node --import tsx baseline/cli.ts",
+    "gen:calendar": "node --import tsx tools/gen-calendar-tables.ts"
+  },
+  "dependencies": {
+    "@ziwei/domain": "workspace:*"
   }
 }

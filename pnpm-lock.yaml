@@ -23,7 +23,11 @@ importers:
 
   packages/domain: {}
 
-  packages/engine: {}
+  packages/engine:
+    dependencies:
+      '@ziwei/domain':
+        specifier: workspace:*
+        version: link:../domain
 
 packages:
 

@@ -56,6 +56,23 @@ export const TIME_LAYERS = [
 export type TimeLayer = (typeof TIME_LAYERS)[number];
 export type TimeLayerId = TimeLayer["id"];
 
+/**
+ * 閏月出生者用哪個月排盤（流派分歧）。upstream 為上游設定值的原字串；上游預設是 split。
+ * - split：月中分界，初一到十五算本月、十六以後算下個月
+ * - next-month：一律算下個月
+ * - prev-month：一律算本月（閏月所閏的那個月）
+ * - origin-month：保留閏月
+ */
+export const LEAP_MONTH_POLICIES = [
+  { id: "split", name: "月中分界", upstream: "split" },
+  { id: "next-month", name: "算下個月", upstream: "next-month" },
+  { id: "prev-month", name: "算本月", upstream: "prev-month" },
+  { id: "origin-month", name: "保留閏月", upstream: "origin-month" },
+] as const;
+export type LeapMonthPolicyItem = (typeof LEAP_MONTH_POLICIES)[number];
+export type LeapMonthPolicy = LeapMonthPolicyItem["id"];
+export const DEFAULT_LEAP_MONTH_POLICY: LeapMonthPolicy = "split";
+
 export const GENDERS = [
   { id: "male", name: "男" },
   { id: "female", name: "女" },

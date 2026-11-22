@@ -1,0 +1,13 @@
+# 資料與資料庫 volume：體積大、可由管線重建，不進版控
+data/
+
+# 相依與建置產物
+node_modules/
+dist/
+coverage/
+
+# 機密：金鑰一律不進版控
+.env
+.env.*
+!.env.example
+.claude/.docs-sync-state.json

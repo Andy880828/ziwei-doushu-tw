@@ -3,9 +3,9 @@
 //
 // 目前完成：曆法層（calendar、natal@lunar）、骨架（natal@frame）、真太陽時（true-solar）。
 // natal 只回傳已完成的欄位（lunarInfo 與骨架）：完整的 natal 關卡在 P1-8 組裝完之前一定是不一致，這是預期的。
-import { DEFAULT_LEAP_MONTH_POLICY, branchIndex as branchIndexOfId, stemIndex as stemIndexOfId } from "@ziwei/domain";
+import { DEFAULT_LEAP_MONTH_POLICY, STARS, branchIndex as branchIndexOfId, stemIndex as stemIndexOfId } from "@ziwei/domain";
 import { branchIndexOf, calendarInfo, stemIndexOf, type CalendarInfo, type FourPillars } from "../../src/calendar/index.ts";
-import { computeFrame, type ChartFrame } from "../../src/chart/index.ts";
+import { computeFrame, majorUpstreamName, placeMajors, type ChartFrame } from "../../src/chart/index.ts";
 import { resolveBirthClock } from "../../src/time/index.ts";
 import type { BaselineCandidate, CalendarInput, NatalInput, TrueSolarInput } from "../suites.ts";
 
@@ -28,9 +28,16 @@ function upstreamLunarInfo(info: CalendarInfo): unknown {
   };
 }
 
-/** 上游 ZiweiChart 的骨架欄位（命宮身宮、五行局、命主身主、陰陽男女、十二宮的宮名與宮干） */
-function upstreamFrame(f: ChartFrame): Record<string, unknown> {
+/**
+ * 上游 ZiweiChart 的骨架欄位（命宮身宮、五行局、命主身主、陰陽男女、十二宮的宮名與宮干）
+ * 加上主星（紫微位置、各宮主星、空宮與借對宮）。
+ * 紫微定位用「真實農曆日」raw.day：預設的 split 口徑上游走 bySolar，iztro 直接取公曆日的農曆日，
+ * 不受閏月口徑夾日影響。其他口徑（byLunar）在 P1-8 處理。
+ */
+function upstreamFrame(f: ChartFrame, lunarDay: number): Record<string, unknown> {
+  const m = placeMajors(f, lunarDay);
   return {
+    ziweiPos: branchIndexOfId(f.palaces[m.ziweiOrder]!.branch.id),
     mingGongBranch: branchIndexOfId(f.mingBranch.id),
     shenGongBranch: branchIndexOfId(f.shenBranch.id),
     wuxingJu: f.wuxingJu.num,
@@ -38,13 +45,26 @@ function upstreamFrame(f: ChartFrame): Record<string, unknown> {
     mingZhu: f.mingZhu.upstream,
     shenZhu: f.shenZhu.upstream,
     yinYangGender: f.yinyangGender.upstream,
-    palaces: f.palaces.map((p) => ({
-      branch: branchIndexOfId(p.branch.id),
-      stem: stemIndexOfId(p.stem.id),
-      name: p.palace.upstream,
-      isMingGong: p.isMing,
-      isShenGong: p.isShen,
-    })),
+    palaces: f.palaces.map((p, order) => {
+      const mp = m.palaces[order]!;
+      const from = mp.borrowedFromOrder === undefined ? undefined : f.palaces[mp.borrowedFromOrder]!;
+      return {
+        branch: branchIndexOfId(p.branch.id),
+        stem: stemIndexOfId(p.stem.id),
+        name: p.palace.upstream,
+        isMingGong: p.isMing,
+        isShenGong: p.isShen,
+        stars: mp.majors.map((id) => ({ name: majorUpstreamName(id), type: STARS[id].category })),
+        isEmpty: mp.isEmpty,
+        ...(from && mp.borrowedFromOrder !== undefined
+          ? {
+              borrowedFromBranch: branchIndexOfId(from.branch.id),
+              borrowedFromName: from.palace.upstream,
+              borrowedStars: m.palaces[mp.borrowedFromOrder]!.majors.map(majorUpstreamName),
+            }
+          : {}),
+      };
+    }),
   };
 }
 
@@ -52,7 +72,7 @@ const candidate: BaselineCandidate = {
   calendar: (input: CalendarInput) => upstreamLunarInfo(calendarInfo(input, input.hour, UPSTREAM_DEFAULT_LEAP)),
   natal: (input: NatalInput) => {
     const info = calendarInfo(input, input.hour, UPSTREAM_DEFAULT_LEAP);
-    return { lunarInfo: upstreamLunarInfo(info), ...upstreamFrame(computeFrame(info, input.hour, input.gender)) };
+    return { lunarInfo: upstreamLunarInfo(info), ...upstreamFrame(computeFrame(info, input.hour, input.gender), info.lunar.raw.day) };
   },
   "true-solar": (input: TrueSolarInput) => {
     const { year, month, day, clockHour, clockMinute, longitude, utcOffsetMinutes, lateZishi } = input;

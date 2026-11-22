@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0 的探針全部做完。P1 起步：pnpm workspace 骨架與引擎的驗收工具（`packages/engine/baseline/`）已建好，基準已用上游產生，工具本身也驗過。P1-1（`packages/domain` 列舉與 vitest）、P1-2（曆法層與候選引擎）、P1-3（骨架）、P1-9（真太陽時）已完成。接下來照下方「P1 工作包」由主線派工。
+- **交接狀態**：P0 的探針全部做完。P1 起步：pnpm workspace 骨架與引擎的驗收工具（`packages/engine/baseline/`）已建好，基準已用上游產生，工具本身也驗過。P1-1（`packages/domain` 列舉與 vitest）、P1-2（曆法層與候選引擎）、P1-3（骨架）、P1-4（主星）、P1-9（真太陽時）已完成。接下來照下方「P1 工作包」由主線派工。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
   2. AI 指盤做成後端工具加共享狀態，不用 AG-UI 的前端工具。
@@ -23,7 +23,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：派 P1-4（主星）。目前四個關卡合跑：`calendar,natal@lunar,natal@frame,true-solar` 1,755,944 筆不一致 0；`pnpm test` 46/46。
+- **下一步**：派 P1-5（輔星煞星）。目前已過關卡合跑：`calendar,natal@lunar,natal@frame,natal@majors,true-solar` 1,755,944 筆不一致 0；`pnpm test` 55/55。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
 ## P1 工作包
@@ -43,11 +43,11 @@
 | P1-1 | ✅ 完成並驗證 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準。**未對照清單**：時間層與性別在清單裡沒有，是自訂值，P1-11 定輸出形狀時要重審時間層 | `packages/domain/**`、根目錄的測試設定 | typecheck 0 錯誤；`pnpm test` 14/14（70 星＝14＋28＋6＋22、12 宮、7 級亮度雙向對照）；刪掉天府的探針讓 2 個測試變紅並指出「天府」 |
 | P1-2 | ✅ 完成並驗證 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 主線全量重跑：1,555,944 筆、不一致 0、未覆蓋無；把閏月口徑換成 prev-month 的探針，有 22,176 筆變紅。`gen:calendar --check` 對 lunar-javascript 比 74,104 天 × 12 時辰，加上每個交節時刻的前一秒與當秒，0 筆不一致；產生器重跑逐位元組相同。**未驗**：另外三種閏月口徑要到 P1-8 的 `natal-leap` 才驗 |
 | P1-3 | ✅ 完成並驗證 | 骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。含預設閏月口徑（月中分界）對月份的影響 | `packages/engine/src/chart/**`、`<候選>` | `--suite natal@frame` → 主線全量 674,976 筆不一致 0；探針宮干差一位只紅在 `palaces[i].stem` |
-| P1-4 | ⬜ 未開始 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 不一致 0 |
-| P1-5 | ⬜ 未開始 | 十四顆輔星煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫），含上游對魁鉞的修正與吉煞分類 | 同上 | `--suite natal@aux` → 不一致 0 |
+| P1-4 | ✅ 完成並驗證 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 主線全量 674,976 筆不一致 0；探針天府軸差一位紅在 `palaces[i].majors` 等 |
+| P1-5 | 🔄 進行中 | 十四顆輔星煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫），含上游對魁鉞的修正與吉煞分類 | 同上 | `--suite natal@aux` → 不一致 0 |
 | P1-6 | ⬜ 未開始 | 其餘 56 顆雜曜，含上游對截空、副截、大耗、旬空、副旬的修正與補上的劫煞、龍德 | 同上 | `--suite natal@misc` → 不一致 0 |
 | P1-7 | ⬜ 未開始 | 亮度表、生年四化、大限（年齡區間與順逆） | 同上 | `--suite natal@brightness,natal@sihua,natal@decadal` → 不一致 0 |
-| P1-8 | ⬜ 未開始 | 組裝成整張盤（含各宮內星曜的順序、輸入的回顯）、三種非預設閏月口徑、虛歲與目前大限（「現在」是參數）。**先查**：非預設口徑下上游走 `byLunar`，年干可能取「換算後那天」的年，P1-3 目前一律用真實農曆年 | 同上 | `--suite natal,natal-wide,natal-leap,as-of` → 不一致 0 |
+| P1-8 | ⬜ 未開始 | 組裝成整張盤（含各宮內星曜的順序、輸入的回顯）、三種非預設閏月口徑、虛歲與目前大限（「現在」是參數）。**先查**：非預設口徑下上游走 `byLunar`，年干可能取「換算後那天」的年，P1-3 目前一律用真實農曆年；紫微定位同理，P1-4 一律用真實農曆日 `raw.day` | 同上 | `--suite natal,natal-wide,natal-leap,as-of` → 不一致 0 |
 | P1-9 | ✅ 完成並驗證 | 真太陽時：均時差、經度與時區修正、四種晚子時規則、換日。不依賴 P1-2 以後的包 | `packages/engine/src/time/**`、`<候選>` | `--suite true-solar` → 主線全量 200,000 筆不一致 0；三個探針（經度符號、子時邊界、next-day 不進位）各自紅在對應欄位。**未驗**：鐘點不合法丟錯與不存在日期只有單元測試，關卡沒覆蓋 |
 | P1-10 | ⬜ 未開始 | 整體驗收（主線自己做，不派工） | — | `pnpm baseline diff --candidate <候選>`（不帶 `--suite`、不帶 `--sample`）→ 不一致 0、未覆蓋「無」 |
 | P1-11 | ⬜ 未開始 | **先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |

@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0 的探針全部做完。P1 起步：pnpm workspace 骨架與引擎的驗收工具（`packages/engine/baseline/`）已建好，基準已用上游產生，工具本身也驗過。**還沒有任何產品程式碼。** 接下來照下方「P1 工作包」由主線派工。
+- **交接狀態**：P0 的探針全部做完。P1 起步：pnpm workspace 骨架與引擎的驗收工具（`packages/engine/baseline/`）已建好，基準已用上游產生，工具本身也驗過。P1-1（`packages/domain` 列舉與 vitest）已完成，P1-2（曆法層）派工中。接下來照下方「P1 工作包」由主線派工。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
   2. AI 指盤做成後端工具加共享狀態，不用 AG-UI 的前端工具。
@@ -41,7 +41,7 @@
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
 | P1-1 | ✅ 完成並驗證 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準。**未對照清單**：時間層與性別在清單裡沒有，是自訂值，P1-11 定輸出形狀時要重審時間層 | `packages/domain/**`、根目錄的測試設定 | typecheck 0 錯誤；`pnpm test` 14/14（70 星＝14＋28＋6＋22、12 宮、7 級亮度雙向對照）；刪掉天府的探針讓 2 個測試變紅並指出「天府」 |
-| P1-2 | ⬜ 未開始 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 不一致 0（880,968＋674,976 筆） |
+| P1-2 | 🔄 進行中 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 不一致 0（880,968＋674,976 筆） |
 | P1-3 | ⬜ 未開始 | 骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。含預設閏月口徑（月中分界）對月份的影響 | `packages/engine/src/chart/**`、`<候選>` | `--suite natal@frame` → 不一致 0 |
 | P1-4 | ⬜ 未開始 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 不一致 0 |
 | P1-5 | ⬜ 未開始 | 十四顆輔星煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫），含上游對魁鉞的修正與吉煞分類 | 同上 | `--suite natal@aux` → 不一致 0 |

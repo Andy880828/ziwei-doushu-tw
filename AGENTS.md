@@ -61,6 +61,19 @@
 - 多輪工具呼叫時，上一輪回應的 `content` 要整個原樣放回 `messages`（包含 thinking 區塊），不可只取文字。
 - AI 的解讀必須以圖譜查到的單元為依據並帶出處；查不到就說查不到，不可自行補斷語。
 
+## 前端（Astryx）
+
+以下都是 2026-11-22 在 Astryx 0.7.17、React 19.3、Vite 8.3、TypeScript 7.0 下實測到的。
+
+- **只用 pnpm。** 同一組套件用 npm 安裝時漏裝了 `tslib`，`astryx theme build` 直接失敗；pnpm 沒有這個問題。
+- 查元件 API 用 `pnpm exec astryx component <名稱> --dense`，查設定用 `pnpm exec astryx docs <主題>`。不要憑記憶寫 props。
+- 元件從各自的進入點 import（`@astryxdesign/core/Button`），不從套件根目錄。
+- 樣式走它的「Plain CSS」路徑：全域 CSS 引入 `reset.css` 與 `astryx.css` 即可，不需要 StyleX 的編譯外掛。自己畫的東西（命盤）用一般 CSS，顏色、間距、動畫時間一律取 Astryx 的 CSS 變數（`--color-*`、`--spacing-*`、`--duration-*`、`--ease-*`），不寫死數值。
+- 主題放 `src/themes/<slug>/`：`defineTheme({extends: neutralTheme, ...})` → `astryx theme build` → `astryx theme add`。產生的 `astryx-themes.ts` 不手改。**升級 Astryx 後每個自訂主題都要重建。**
+- `astryx init` 會在執行目錄寫入 `AGENTS.md`（一段有起訖標記的速查表）與 `GEMINI.md`。只在 `apps/web` 裡執行，不要在 repo 根目錄執行，否則會動到本檔；`GEMINI.md` 刪掉。
+- pnpm 預設會擋下 `@astryxdesign/core` 的安裝腳本。不放行也能建置與執行。
+- 主題指定的字型 Figtree 只有名稱、沒有載入，也不含中文。繁體中文字型要自己設定。
+
 ## 帳號與個資
 
 - 帳號是使用者名稱加密碼，不收 email，因此**沒有自助重設密碼**；重設由管理員執行。

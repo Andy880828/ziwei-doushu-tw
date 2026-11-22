@@ -38,14 +38,58 @@ export interface TrueSolarInput extends Ymd {
   utcOffsetMinutes: number | null;
   lateZishi: LateZishiRule;
 }
+/**
+ * 時間層的目標時間，用農曆表示（上游各層函式吃的就是農曆）。
+ * year 是流年的年序號（2026＝丙午年；上游 yunxian-context.ts 說明它是「农历流年」，與公曆年同一個數字）。
+ * 只會出現真的存在的農曆日期（月份大小與閏月取自 SuiteContext.lunarMonths）。
+ */
+export interface HoroscopeTarget {
+  year: number;
+  /** 農曆月 1–12（閏月也填月份本身，另以 isLeapMonth 標示） */
+  month: number;
+  isLeapMonth: boolean;
+  day: number;
+  /** 流時的時辰地支索引 0–11 */
+  hour: number;
+}
+export interface HoroscopeInput {
+  birth: NatalInput;
+  target: HoroscopeTarget;
+}
 
-export const SUITE_NAMES = ["calendar", "natal", "natal-wide", "natal-leap", "as-of", "true-solar"] as const;
+export const SUITE_NAMES = ["calendar", "natal", "natal-wide", "natal-leap", "as-of", "true-solar", "horoscope"] as const;
 export type SuiteName = (typeof SUITE_NAMES)[number];
 
 /** 枚舉輸入時需要、但只有上游算得出來的資料；產生基準時算好寫進 manifest，之後兩邊都讀 manifest。 */
 export interface SuiteContext {
   /** 1950–2026 之間所有落在農曆閏月的公曆日期區間（含頭尾） */
   leapMonthRanges: readonly (readonly [string, string])[];
+  /**
+   * 農曆 LUNAR_TABLE_MIN–LUNAR_TABLE_MAX 年每個月的天數，由上游的曆法掃出來（horoscope 的目標時間只從這裡取）。
+   * key 是農曆年；值是依序以空白分隔的「月:天數」，閏月的月份寫成負數（例：「… 2:29 -2:30 3:29 …」）。
+   */
+  lunarMonths: Readonly<Record<string, string>>;
+}
+/** lunarMonths 涵蓋的農曆年 */
+export const LUNAR_TABLE_MIN = 1950;
+export const LUNAR_TABLE_MAX = 2100;
+export interface LunarMonthEntry {
+  year: number;
+  month: number;
+  isLeapMonth: boolean;
+  days: number;
+}
+export function parseLunarMonths(ctx: SuiteContext): LunarMonthEntry[] {
+  const out: LunarMonthEntry[] = [];
+  for (let year = LUNAR_TABLE_MIN; year <= LUNAR_TABLE_MAX; year++) {
+    const row = ctx.lunarMonths[String(year)];
+    if (!row) throw new Error(`SuiteContext.lunarMonths 沒有農曆 ${year} 年；請重新執行 pnpm baseline build`);
+    for (const cell of row.split(" ")) {
+      const [m, d] = cell.split(":").map(Number) as [number, number];
+      out.push({ year, month: Math.abs(m), isLeapMonth: m < 0, days: d });
+    }
+  }
+  return out;
 }
 
 export interface SuiteDef {
@@ -305,7 +349,54 @@ const trueSolar: SuiteDef = {
   },
 };
 
-export const SUITES: Readonly<Record<SuiteName, SuiteDef>> = { calendar, natal, "natal-wide": natalWide, "natal-leap": natalLeap, "as-of": asOf, "true-solar": trueSolar };
+// ── horoscope：時間層（大限、童限、流年、流月、流日、流時）的天干與四化 ──
+// 一張盤配多個目標時間；同一張盤的目標連續出現，讓兩邊都可以只排一次盤。
+// 目標的年齡分布刻意壓在會出錯的地方：童限（虛歲 1–5）、第一個大限的交界、
+// 之後每個大限的交界（起限歲數 2–6，所以虛歲尾數 1–7 都是某個五行局的交界），以及閏月的上下半月。
+const HOROSCOPE_SHARDS = 10;
+const HOROSCOPE_BIRTHS_PER_SHARD = 1_000;
+const HOROSCOPE_TARGETS_PER_BIRTH = 20;
+const horoscope: SuiteDef = {
+  name: "horoscope",
+  sampleStride: 1,
+  shards: () => Array.from({ length: HOROSCOPE_SHARDS }, (_, i) => String(i)),
+  inputs: function* (shard, ctx) {
+    const months = parseLunarMonths(ctx);
+    const leaps = months.filter((m) => m.isLeapMonth);
+    const byYear = new Map<number, LunarMonthEntry[]>();
+    for (const m of months) byYear.set(m.year, [...(byYear.get(m.year) ?? []), m]);
+    const rnd = mulberry32(20_261_123 + Number(shard));
+    const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1));
+    const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T;
+    /** 上半月或下半月各半：閏月流月以初十五為界 */
+    const dayIn = (m: LunarMonthEntry): number => (rnd() < 0.5 ? int(1, 15) : int(16, m.days));
+    for (let b = 0; b < HOROSCOPE_BIRTHS_PER_SHARD; b++) {
+      const date = ymdOf(Date.UTC(YEAR_MIN, 0, 1) + Math.floor(rnd() * DOMAIN_DAYS) * DAY_MS);
+      const birth: NatalInput = { ...date, hour: int(0, 11), gender: pick(GENDERS) };
+      for (let n = 0; n < HOROSCOPE_TARGETS_PER_BIRTH; n++) {
+        const kind = rnd();
+        let entry: LunarMonthEntry | undefined;
+        if (kind < 0.2) {
+          // 閏月：取出生年以後的任一個閏月
+          entry = pick(leaps.filter((m) => m.year >= birth.year - 1));
+        } else {
+          // 虛歲（以公曆出生年粗估；農曆生年可能少一年，兩邊的交界都會被抽到）
+          const age = kind < 0.45 ? int(-1, 8) : kind < 0.75 ? int(0, 12) * 10 + int(1, 7) : int(-1, 130);
+          const year = Math.min(LUNAR_TABLE_MAX, Math.max(LUNAR_TABLE_MIN, birth.year + age - 1));
+          entry = pick(byYear.get(year) ?? []);
+        }
+        if (!entry) throw new Error(`horoscope 抽不到目標月份（出生 ${fmtNatal(birth)}）`);
+        yield { birth, target: { year: entry.year, month: entry.month, isLeapMonth: entry.isLeapMonth, day: dayIn(entry), hour: int(0, 11) } } satisfies HoroscopeInput;
+      }
+    }
+  },
+  label: (i) => {
+    const { birth, target: t } = i as HoroscopeInput;
+    return `${fmtNatal(birth)} 目標=農曆${t.year}年${t.isLeapMonth ? "閏" : ""}${t.month}月${t.day}日 時支${t.hour}`;
+  },
+};
+
+export const SUITES: Readonly<Record<SuiteName, SuiteDef>> = { calendar, natal, "natal-wide": natalWide, "natal-leap": natalLeap, "as-of": asOf, "true-solar": trueSolar, horoscope };
 
 /** 所有關卡的名稱：每個項目本身，加上它的分層視角（項目@視角） */
 export const GATE_NAMES: readonly string[] = SUITE_NAMES.flatMap((name) => [name, ...Object.keys(SUITES[name].views ?? {}).map((v) => `${name}@${v}`)]);
@@ -348,4 +439,9 @@ export interface BaselineCandidate {
   "as-of"?(input: AsOfInput): unknown;
   /** { resolved: {year, month, day, hour}, solar: 上游 calculateTrueSolarTime 的完整結果 } */
   "true-solar"?(input: TrueSolarInput): unknown;
+  /**
+   * 時間層：上游 lib/ziwei/sihua.ts 與 yunxian-context.ts 的各層函式對同一張本命盤（預設口徑）的結果。
+   * 形狀見 baseline/upstream.ts 的 HoroscopeView。與「現在」無關，所以不帶 asOf。
+   */
+  horoscope?(input: HoroscopeInput): unknown;
 }

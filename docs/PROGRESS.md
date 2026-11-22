@@ -50,7 +50,7 @@
 | P1-8 | ✅ 完成並驗證 | 組裝成整張盤（含各宮內星曜的順序、輸入的回顯）、三種非預設閏月口徑、虛歲與目前大限（「現在」是參數）。排盤用的年干支、月、日、時辰支只在 `src/chart/basis.ts` 決定。非預設口徑上游走 `byLunar`：日超過該月天數就夾到月底（之前各包只錯在日用了 `raw.day`）。宮內星序：主星、輔煞、雜曜 early、被搬動的魁鉞、雜曜 late | 同上 | `--suite natal,natal-wide,natal-leap,as-of` → 773,930 筆不一致 0；探針（星序調換只紅完整 `natal`；byLunar 日改回 `raw.day` 紅 `natal-leap`；虛歲偷讀時鐘紅 `as-of`）。未驗：閏十二月（資料表範圍內不存在，只有斷言守著） |
 | P1-9 | ✅ 完成並驗證 | 真太陽時：均時差、經度與時區修正、四種晚子時規則、換日。不依賴 P1-2 以後的包 | `packages/engine/src/time/**`、`<候選>` | `--suite true-solar` → 主線全量 200,000 筆不一致 0；三個探針（經度符號、子時邊界、next-day 不進位）各自紅在對應欄位。**未驗**：鐘點不合法丟錯與不存在日期只有單元測試，關卡沒覆蓋 |
 | P1-10 | ✅ 完成並驗證 | 整體驗收（主線自己做，不派工） | — | `pnpm baseline diff --candidate <候選>`（不帶 `--suite`、不帶 `--sample`）→ 主線 2026-11-23：1,854,898 筆輸入、121 個分片，不一致 0，未覆蓋無 |
-| P1-11 | ⬜ 未開始 | **先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
+| P1-11 | 🔄 進行中（a ✅ 關卡已加；b 實作中） | 拆兩段：a 加 `horoscope` 關卡並重建基準（200,000 筆；manifest +220／−0；self-test 7/7；探針 liunian-ji 只紅 horoscope/0）；b 實作。**先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
 | P1-12 | ⬜ 未開始 | **先加關卡**：格局偵測（上游 `patterns*.ts` 五個檔，約 2,500 行）。量大，派工前先依檔切成兩到三包 | 同上，實作在 `packages/engine/src/patterns/**` | 同上 |
 | P1-13 | ⬜ 未開始 | **先加關卡**：農曆生日輸入（農曆轉公曆、閏月是否存在的驗證） | 同上，實作在 `packages/engine/src/calendar/**` | 同上 |
 | P1-14 | ⬜ 未開始 | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test`；另外確認「上游口徑」設定下 P1-10 仍為 0 |
@@ -72,6 +72,7 @@
   - 還沒有關卡的行為：時間層（大限、流年、流月）、格局、農曆輸入、十二神、中國日光節約時間與鐘點換算、城市表。做之前要先加關卡（P1-11 到 P1-13）；十二神與中國日光節約時間還沒排進工作包。
   - `natal-wide`（1900–1949、2027–2100 年出生）是每 37 筆取 1 筆的抽樣；`natal-leap` 只涵蓋 1950–2026 年的閏月；`true-solar` 是固定種子的 20 萬筆抽樣。它們不能證明抽樣以外的輸入沒問題。
   - 浮點數只比到小數 9 位。
+  - `horoscope` 關卡的值由上游 `sihua.ts`／`yunxian-context.ts` 的函式算出，但**上游沒有呼叫端**（畫面只用目前大限與公曆年的流年干），哪個函式吃哪些參數是本關卡自己的接法（`upstream.ts` 的 `horoscopeView`）。它證明「與上游函式一致」，不證明「與上游畫面一致」。閏十二月在 1950–2100 不存在，跨年取次年干的分支沒有被驗到。
   - `natal-leap` 的 72 筆上游例外是**上游的錯誤**：origin-month 口徑下，閏月三十出生、而所閏的那個月只有 29 天（1952-07-21、1955-05-21、2017-08-21；3 天 × 12 時辰 × 2 性別）。lunar-lite 先用非閏月建日期，因此丟錯。新引擎在 `chartBasis` 這一處重現（`UpstreamOriginMonthDayError`），台灣設定組是否改成正常排盤，P1-14 要決定。
   - 基準綁在特定版本的上游與兩個套件上；這些版本的錯誤會被當成正確答案照抄。
 - **上游 clone 的工作目錄不乾淨**：`next-env.d.ts`、`package-lock.json`、`tsconfig.json` 被先前跑基準測試時的工具改過。引擎目錄 `lib/ziwei` 是乾淨的（產生基準時會檢查，不乾淨就拒絕）。實際安裝的 iztro 是 2.6.1，上游 `package.json` 寫的是 `^2.5.8`。

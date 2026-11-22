@@ -17,9 +17,9 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import { HASH_BYTES, diffPaths, digestOf, sampleOf } from "./canonical.ts";
-import { GATE_NAMES, PRIMARY_AS_OF, SUITES, SUITE_NAMES, parseGate, type AsOf, type SuiteContext, type SuiteName } from "./suites.ts";
+import { GATE_NAMES, PRIMARY_AS_OF, SUITES, SUITE_NAMES, parseGate, type AsOf, type HoroscopeInput, type SuiteContext, type SuiteName } from "./suites.ts";
 import { FULL_VIEW, type WorkerInit, type WorkerReply, type WorkerTask } from "./protocol.ts";
-import { BASELINE_TZ, findLeapMonthRanges, identifyUpstream, resolveUpstreamDir, type UpstreamIdentity } from "./upstream.ts";
+import { BASELINE_TZ, findLeapMonthRanges, findLunarMonths, identifyUpstream, resolveUpstreamDir, type UpstreamIdentity } from "./upstream.ts";
 
 const HERE = import.meta.dirname;
 const MANIFEST_PATH = join(HERE, "golden-manifest.json");
@@ -45,6 +45,8 @@ interface Manifest {
   timezone: string;
   asOf: AsOf;
   leapMonthRanges: [string, string][];
+  /** horoscope 的目標時間取自這張農曆月表（見 SuiteContext.lunarMonths）；舊版 manifest 沒有這個欄位 */
+  lunarMonths?: Record<string, string>;
   /** key 是關卡名稱：項目，或「項目@視角」 */
   gates: Record<string, GateGolden>;
 }
@@ -122,7 +124,8 @@ async function build(opts: { workers: number; suites: SuiteName[] }): Promise<vo
   }
   console.log(`上游 ${upstream.commit.slice(0, 8)}（lib/ziwei ${upstream.libZiweiTree.slice(0, 8)}），iztro ${upstream.iztro}，lunar-javascript ${upstream.lunarJavascript}，${opts.workers} 個 worker`);
   const leapMonthRanges = await findLeapMonthRanges(dir);
-  const ctx: SuiteContext = { leapMonthRanges };
+  const lunarMonths = await findLunarMonths(dir);
+  const ctx: SuiteContext = { leapMonthRanges, lunarMonths };
   const built: Record<string, GateGolden> = {};
 
   const pool = new Pool(opts.workers, { mode: "upstream", upstreamDir: dir, ctx });
@@ -167,7 +170,7 @@ async function build(opts: { workers: number; suites: SuiteName[] }): Promise<vo
   }
   const merged = { ...(partial && previous ? previous.gates : {}), ...built };
   const gates = Object.fromEntries(GATE_NAMES.filter((g) => g in merged).map((g) => [g, merged[g] as GateGolden]));
-  const manifest: Manifest = { schema: 1, upstream, timezone: BASELINE_TZ, asOf: PRIMARY_AS_OF, leapMonthRanges, gates };
+  const manifest: Manifest = { schema: 1, upstream, timezone: BASELINE_TZ, asOf: PRIMARY_AS_OF, leapMonthRanges, lunarMonths, gates };
   writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`基準已寫入 ${MANIFEST_PATH}（${Object.keys(gates).length} 個關卡）`);
 }
@@ -204,7 +207,7 @@ export interface DiffResult {
 
 export async function runDiff(opts: DiffOptions): Promise<DiffResult> {
   const manifest = readManifest();
-  const ctx: SuiteContext = { leapMonthRanges: manifest.leapMonthRanges };
+  const ctx: SuiteContext = { leapMonthRanges: manifest.leapMonthRanges, lunarMonths: manifest.lunarMonths ?? {} };
   const say = (line: string): void => {
     if (!opts.quiet) console.log(line);
   };
@@ -331,8 +334,8 @@ async function explainMismatches(mismatches: Mismatch[], candidatePool: Pool, ct
 async function selfTest(workers: number): Promise<void> {
   const base: DiffOptions = {
     candidatePath: SELF_CANDIDATE,
-    gates: ["calendar", "natal", "as-of", "true-solar"],
-    shardFilter: { calendar: ["1900", "2100"], natal: ["1984", "1990"], "as-of": ["2026-02-17"], "true-solar": ["0"] },
+    gates: ["calendar", "natal", "as-of", "true-solar", "horoscope"],
+    shardFilter: { calendar: ["1900", "2100"], natal: ["1984", "1990"], "as-of": ["2026-02-17"], "true-solar": ["0"], horoscope: ["0"] },
     sample: true,
     workers,
     allowMissing: [],
@@ -362,6 +365,18 @@ async function selfTest(workers: number): Promise<void> {
   const redGates = [...new Set(partial.mismatches.map((m) => m.gate))].sort().join();
   checks.push({ name: "分層關卡：只有曆法的引擎過得了 natal@lunar，過不了其他關卡", ok: !partial.ok && redGates === "natal,natal@frame,natal@majors", detail: `紅的關卡 ${redGates || "無"}` });
 
+  // 流年四化少一顆：只紅 horoscope，筆數恰為分片 0 裡流年＝2000 的輸入數，欄位指到 liuNian 的化忌
+  const manifest = readManifest();
+  const ctx: SuiteContext = { leapMonthRanges: manifest.leapMonthRanges, lunarMonths: manifest.lunarMonths ?? {} };
+  let expected2000 = 0;
+  for (const input of SUITES.horoscope.inputs("0", ctx)) if ((input as HoroscopeInput).target.year === 2000) expected2000++;
+  const ji = await run("liunian-ji:2000", { gates: ["horoscope"] });
+  checks.push({
+    name: "流年四化少一顆：只紅 horoscope/0 裡流年 2000 的那些筆，欄位是 liuNian.transforms.忌",
+    ok: !ji.ok && expected2000 > 0 && ji.mismatches.length === 1 && ji.mismatches[0]?.gate === "horoscope" && ji.mismatchedInputs === expected2000 && (ji.mismatches[0]?.explain.length === 1 && ji.mismatches[0].explain[0]!.startsWith("$.liuNian.transforms.忌")),
+    detail: `不一致 ${ji.mismatchedInputs} 筆（預期 ${expected2000}）；欄位 ${ji.mismatches[0]?.explain.join("；") ?? "無"}`,
+  });
+
   const missing = await run("missing");
   checks.push({ name: "少實作一個項目：差分失敗並列為未覆蓋", ok: !missing.ok && missing.missing.join() === "true-solar" && missing.mismatches.length === 0, detail: `未覆蓋 ${missing.missing.join() || "無"}` });
 
@@ -380,7 +395,7 @@ async function inventory(stride: number): Promise<void> {
   const { loadUpstreamAsCandidate } = await import("./upstream.ts");
   const dir = resolveUpstreamDir();
   const up = await loadUpstreamAsCandidate(dir);
-  const ctx: SuiteContext = { leapMonthRanges: [] };
+  const ctx: SuiteContext = { leapMonthRanges: [], lunarMonths: {} };
   const sets: Record<string, Set<string>> = {};
   const add = (key: string, value: unknown): void => {
     if (value !== undefined && value !== null) (sets[key] ??= new Set()).add(String(value));

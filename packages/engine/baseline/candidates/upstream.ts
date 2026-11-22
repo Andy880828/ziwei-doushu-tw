@@ -26,6 +26,14 @@ if (mutant.startsWith("star:")) {
 } else if (mutant === "lunar-only") {
   // 模擬「只做完曆法層」的引擎：natal 只回傳 lunarInfo，其餘欄位都還沒有
   candidate.natal = (input, asOf) => ({ lunarInfo: (up.natal(input, asOf) as { lunarInfo: unknown }).lunarInfo });
+} else if (mutant.startsWith("liunian-ji:")) {
+  // 流年四化少一顆：指定流年的流年化忌拿掉，其餘各層不動
+  const year = Number(mutant.slice("liunian-ji:".length));
+  candidate.horoscope = (input) => {
+    const out = up.horoscope(input) as { liuNian: { transforms: Record<string, string> } };
+    if (input.target.year === year) delete out.liuNian.transforms["忌"];
+    return out;
+  };
 } else if (mutant === "missing") {
   delete candidate["true-solar"];
 } else if (mutant !== "") {

@@ -22,7 +22,7 @@
 - 上游 clone 在 `E:\github_and_my_repo\ziwei-doushu`，**唯讀**：它是參照，也是新舊引擎差分的基準答案。不在裡面改檔、不對它 push（它的 `origin` 是原作者的 repo）。
 - `data/` 不進版控。原始壓縮檔在 `data/raw/v4/`，衍生物在 `data/derived/`。
 - **v4 壓縮檔用了 `zstd --long=27`。** 2026-11-22 實測：npm `fzstd` 在輸出約 128 MB 處開始解出壞位元組，而且不報錯。讀這批資料一律要：
-  1. 用 libzstd 系的解壓，窗口上限明確設成 27；
+  1. 用 libzstd 系的解壓（Node 22.15 以上的 `zlib.createZstdDecompress`、Python `zstandard`），窗口上限明確設成 27。libzstd 的預設上限正好是 27，實測不設也解得開；明確設定是為了不依賴預設值；
   2. 以嚴格 UTF-8 解碼（遇到無效位元組就失敗）；
   3. 對 `MANIFEST.json` 斷言每個年份的 `charts` 與 `rawBytes` 完全相等。
 - **56 GB 的解壓內容不落地成檔案。** 串流處理，或直接寫進 PostgreSQL。

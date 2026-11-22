@@ -20,7 +20,19 @@
 - **下一步**：
   1. AG-UI 最小迴圈：NestJS 送事件、`@ag-ui/client` 接收，含一次前端工具呼叫與一次中斷續跑。這是 P0 最後一個探針。
   2. 過了就進 P1：建 pnpm workspace，做 `packages/domain` 與引擎重寫。
-- **動手前只要讀**：`AGENTS.md` 全文（短）；做資料相關工作時加讀 ARCHITECTURE.md 的「知識圖譜」一節。
+- **動手前只要讀**：`AGENTS.md` 全文（短）；做 AG-UI 探針時加讀 ARCHITECTURE.md 的「AI 互動」一節；做資料相關工作時加讀「知識圖譜」一節。
+
+## AG-UI 探針要回答的問題
+
+P0 最後一項。先讀官方規格與 SDK 文件再寫，不憑記憶；探針做在暫存區，結論寫回本檔與 AGENTS.md。
+
+1. NestJS 用 SSE 送出事件，前端 `@ag-ui/client` 的 `HttpAgent` 收得到。
+2. 後端送出的每個事件都通過 AG-UI 1.0 官方的 JSON Schema（這會成為正式的契約測試）。
+3. Claude 的串流事件各對應到哪個 AG-UI 事件：文字、thinking、工具輸入的片段、工具結果。
+4. 前端工具：AI 呼叫「聚焦宮位」，在瀏覽器執行，結果帶回下一輪。
+5. 共享狀態：命盤、時間層、聚焦宮位用狀態快照與差異同步，前後端都能改。
+6. 反問：一輪以中斷結束、使用者回答後續跑，事件實際長什麼樣。
+7. 串流中途取消時，後端有沒有真的停止對 LiteLLM 的請求（LiteLLM 實測時沒覆蓋到）。
 
 ## 進度
 
@@ -71,7 +83,15 @@
 - LiteLLM 的接法照 `C:\Users\Andy\Desktop\stockStudy\stock-analysis-app` 的 `backend/app/clients/llm/`：用途對應模型、額度帳本、SDK 不重試。
 - **本專案的 key 只開放 `claude-sonnet-5-5` 與 `claude-haiku-5-5`**（沒有 opus，與參照專案不同）。解讀用 sonnet，輕量任務用 haiku；要換模型得先請使用者在 LiteLLM 調整這把 key 的允許清單。
 
-使用者偏好：決策用問答工具逐題問，每題附推薦選項。
+一次性探針的原始碼保存在 `data/derived/`（不進版控，換機器就沒有）：
+
+- `census/census.py`：全量去重普查。
+- `probes/llm-smoke/`：LiteLLM 實測腳本與輸出，可當 `packages/agent` 閘道的起點。
+- `probes/astryx-spike/`：Astryx 探針的頁面、樣式與主題原始碼，可當 `apps/web` 的起點。
+
+本機實驗資料庫的容器 `ziwei-lab-lab-postgres-1` 目前在跑，裡面還沒有資料。
+
+使用者偏好：決策用問答工具逐題問，每題附推薦選項。主線 context 太大就把進度寫回本檔、commit，換新 session。
 
 ## 快速上手
 

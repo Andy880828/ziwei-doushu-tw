@@ -104,3 +104,48 @@ export function resolveEffectiveLunarDate(v: Ymd, policy: LeapMonthPolicy): Effe
   if (!target) throw new RangeError(`閏月口徑 ${policy} 換算到的農曆月超出資料表：${year} 年 ${month} 月`);
   return { year, month, day: Math.min(raw.day, target.dayCount), isLeap, raw };
 }
+
+// ── 農曆生日輸入：月天數、閏月、日期是否存在、農曆 → 公曆 ──
+// 行為照抄上游 lib/ziwei/lunar-solar.ts；全部查月表，不做天文計算。異常輸入（NaN、非整數、範圍外）回 0／false／null，不丟例外。
+
+/**
+ * 農曆輸入受理的年份區間（含頭尾）。這是「上游口徑」的值（上游 LUNAR_YEAR_MIN／MAX＝1900／2050，
+ * 理由是它的 lunar-javascript 表在極端年份不可靠）；範圍外一律視為不存在。
+ * 資料表本身涵蓋到 1899–2101，台灣設定組（P1-14）若要放寬，改這兩個值並重建基準，不可在別處偷改。
+ */
+export const LUNAR_INPUT_YEAR_MIN = 1900;
+export const LUNAR_INPUT_YEAR_MAX = 2050;
+
+const isIntInRange = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+
+/** 受理範圍內的農曆月表資料；年份不合法、月份不是 1–12 的整數、或該年沒有這個（閏）月時回傳 undefined。 */
+function acceptedLunarMonth(year: number, month: number, isLeapMonth: boolean): LunarMonthEntry | undefined {
+  if (!isIntInRange(year, LUNAR_INPUT_YEAR_MIN, LUNAR_INPUT_YEAR_MAX) || !isIntInRange(month, 1, 12)) return undefined;
+  return lunarMonthOf(year, month, isLeapMonth);
+}
+
+/** 該農曆年該月的天數（29 或 30）；月份不存在（例如那年沒有閏四月）或輸入不合法回傳 null（上游回 0，換算放在候選檔）。 */
+export function lunarMonthDayCount(year: number, month: number, isLeapMonth = false): number | null {
+  return acceptedLunarMonth(year, month, isLeapMonth)?.dayCount ?? null;
+}
+
+/** 該農曆年的閏月月份（1–12）；沒有閏月或年份不在受理範圍回傳 null（上游回 0，換算放在候選檔）。 */
+export function leapMonthOfLunarYear(year: number): number | null {
+  if (!isIntInRange(year, LUNAR_INPUT_YEAR_MIN, LUNAR_INPUT_YEAR_MAX)) return null;
+  const leap = leapMonthOf(year);
+  return leap === undefined || leap === 0 ? null : leap;
+}
+
+/** 農曆日期是否真實存在（含閏月是否存在、當月是否有這一天）。 */
+export function isValidLunarDate(year: number, month: number, day: number, isLeapMonth = false): boolean {
+  if (!isIntInRange(day, 1, 30)) return false;
+  const dayCount = lunarMonthDayCount(year, month, isLeapMonth);
+  return dayCount !== null && day <= dayCount;
+}
+
+/** 農曆 → 公曆。輸入不合法一律回 null，絕不滾動到相鄰日期（會讓使用者排到一張錯盤還不知道）。 */
+export function lunarToSolar(year: number, month: number, day: number, isLeapMonth = false): Ymd | null {
+  if (!isValidLunarDate(year, month, day, isLeapMonth)) return null;
+  const entry = acceptedLunarMonth(year, month, isLeapMonth)!;
+  return civilFromDays(entry.firstDay + day - 1);
+}

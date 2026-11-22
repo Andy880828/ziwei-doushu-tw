@@ -12,7 +12,7 @@
 import type { GenderId, LeapMonthPolicy, StarId } from "@ziwei/domain";
 import { calendarInfo, solarToLunar, stemIndexOf, type CalendarInfo, type Ymd } from "../calendar/index.ts";
 import { placeAuxFromBasis, type AuxPlacement } from "./auxiliary.ts";
-import { chartBasis, type ChartBasis } from "./basis.ts";
+import { chartBasis, type ChartBasis, type ChartBasisOptions } from "./basis.ts";
 import { computeDecadal, type DecadalPlacement, type DecadalRange } from "./decadal.ts";
 import { computeFrame, type ChartFrame, type FramePalace } from "./frame.ts";
 import { placeMajors } from "./majors.ts";
@@ -56,11 +56,11 @@ export interface NatalChart {
   palaces: readonly NatalPalace[];
 }
 
-/** 排一張本命盤。 */
-export function natalChart(input: NatalChartInput): NatalChart {
+/** 排一張本命盤。options 是具名設定（不給＝上游口徑），不回顯在 input 裡。 */
+export function natalChart(input: NatalChartInput, options: ChartBasisOptions = {}): NatalChart {
   const { year, month, day, hourBranchIndex, gender, leapMonthPolicy } = input;
   const calendar = calendarInfo({ year, month, day }, hourBranchIndex, leapMonthPolicy);
-  const basis = chartBasis(calendar, hourBranchIndex);
+  const basis = chartBasis(calendar, hourBranchIndex, options);
   const frame = computeFrame(basis, gender);
   const majors = placeMajors(frame, basis.day);
   const aux = placeAuxFromBasis(basis);

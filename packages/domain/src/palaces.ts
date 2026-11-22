@@ -1,5 +1,5 @@
 // 十二宮宮名（順序為命宮起逆排的慣用順序）。
-// name 為「預設繁體名」；台灣慣用語屬於具名設定（P1-14），不改這裡。
+// name 為「預設繁體名」；台灣慣用語屬於具名設定，住在 profiles.ts 的 PALACE_NAMES，不改這裡。
 
 export const PALACES = [
   { id: "ming", name: "命宮", upstream: "命宫" },

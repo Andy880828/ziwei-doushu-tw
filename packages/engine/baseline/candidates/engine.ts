@@ -9,12 +9,15 @@ import { branchIndexOf, calendarInfo, isValidLunarDate, leapMonthOfLunarYear, lu
 import { brightnessUpstream, majorUpstreamName, natalAsOf, natalChart, sihuaUpstream, type NatalAsOf, type NatalChart, type SihuaMap } from "../../src/chart/index.ts";
 import { horoscope, type StemLayer } from "../../src/horoscope/index.ts";
 import { resolveBirthClock } from "../../src/time/index.ts";
+import { CHART_PROFILE_SETTINGS } from "../../src/config/index.ts";
 import { detectDingZa, detectMainPatterns, detectQuanshu, type DingZaHit, type MainCondition, type MainPatternEntry } from "../../src/patterns/index.ts";
 import { PALACES, type DingZaNo, type GeDef, type MainConditionId, type MainPatternId, type PalaceId, type PatternPalaceRef, type QuanshuTableId } from "@ziwei/domain";
 import type { AsOf, AsOfInput, BaselineCandidate, CalendarInput, HoroscopeInput, LunarInput, NatalInput, PatternsInput, TrueSolarInput } from "../suites.ts";
 
-/** 上游的預設閏月口徑（lib/ziwei/school-config.ts DEFAULT_LEAP_MONTH） */
+/** 上游的預設閏月口徑（lib/ziwei/school-config.ts DEFAULT_LEAP_MONTH）。兩個設定組的預設相同，不是設定組欄位（見 src/config/profiles.ts） */
 const UPSTREAM_DEFAULT_LEAP = DEFAULT_LEAP_MONTH_POLICY;
+/** 上游口徑＝upstream 設定組：閏日溢位處理與農曆受理年份都從這裡取，不在候選裡另寫一份 */
+const PROFILE = CHART_PROFILE_SETTINGS.upstream;
 
 const pillarNames = (p: FourPillars): [string, string, string, string] => [p.year, p.month, p.day, p.hour].map((s) => s.stem.upstream + s.branch.upstream) as [string, string, string, string];
 
@@ -38,7 +41,7 @@ function upstreamStar(id: StarId, branchIdx: number, sihua: SihuaMap): Record<st
 }
 
 const runNatal = (birth: NatalInput, policy: LeapMonthPolicy): NatalChart =>
-  natalChart({ year: birth.year, month: birth.month, day: birth.day, hourBranchIndex: birth.hour, gender: birth.gender, leapMonthPolicy: policy });
+  natalChart({ year: birth.year, month: birth.month, day: birth.day, hourBranchIndex: birth.hour, gender: birth.gender, leapMonthPolicy: policy }, { originMonthDayOverflow: PROFILE.originMonthDayOverflow });
 
 /** 上游 generateChart 的完整輸出形狀 */
 function upstreamChart(birth: NatalInput, policy: LeapMonthPolicy, asOf: AsOf): unknown {
@@ -334,12 +337,13 @@ const candidate: BaselineCandidate = {
   patterns: upstreamPatterns,
   "lunar-input": (input: LunarInput) => {
     const { year, month, isLeapMonth, day } = input;
+    const years = PROFILE.lunarInputYears;
     // 上游以 0 表示「不存在／不受理」；引擎回 null，只在這裡換成上游形狀
     return {
-      dayCount: lunarMonthDayCount(year, month, isLeapMonth) ?? 0,
-      leapMonth: leapMonthOfLunarYear(year) ?? 0,
-      valid: isValidLunarDate(year, month, day, isLeapMonth),
-      solar: lunarToSolar(year, month, day, isLeapMonth),
+      dayCount: lunarMonthDayCount(year, month, isLeapMonth, years) ?? 0,
+      leapMonth: leapMonthOfLunarYear(year, years) ?? 0,
+      valid: isValidLunarDate(year, month, day, isLeapMonth, years),
+      solar: lunarToSolar(year, month, day, isLeapMonth, years),
     };
   },
   horoscope: upstreamHoroscope,

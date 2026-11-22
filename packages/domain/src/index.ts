@@ -23,3 +23,4 @@ export const byUpstream = {
 export * from "./patterns-dingza.ts";
 export * from "./patterns.ts";
 export * from "./taiwan-cities.ts";
+export * from "./profiles.ts";

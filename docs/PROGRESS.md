@@ -23,7 +23,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：派 P1-1（`domain`）與 P1-2（曆法層）。兩包的檔案不重疊，但 P1-2 要用到 P1-1 的干支列舉，所以先做 P1-1。
+- **下一步**：P1-1 已完成。派 P1-2（曆法層），它要在 engine 加上 `"@ziwei/domain": "workspace:*"`，並使用 domain 的干支工具。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
 ## P1 工作包
@@ -40,7 +40,7 @@
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
-| P1-1 | ⬜ 未開始 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準 | `packages/domain/**`、根目錄的測試設定 | `pnpm -r typecheck`、`pnpm test`。測試要斷言清單裡每個值恰好對到一個列舉項，反向亦然（70 顆星、12 宮、7 級亮度） |
+| P1-1 | ✅ 完成並驗證 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準。**未對照清單**：時間層與性別在清單裡沒有，是自訂值，P1-11 定輸出形狀時要重審時間層 | `packages/domain/**`、根目錄的測試設定 | typecheck 0 錯誤；`pnpm test` 14/14（70 星＝14＋28＋6＋22、12 宮、7 級亮度雙向對照）；刪掉天府的探針讓 2 個測試變紅並指出「天府」 |
 | P1-2 | ⬜ 未開始 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 不一致 0（880,968＋674,976 筆） |
 | P1-3 | ⬜ 未開始 | 骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。含預設閏月口徑（月中分界）對月份的影響 | `packages/engine/src/chart/**`、`<候選>` | `--suite natal@frame` → 不一致 0 |
 | P1-4 | ⬜ 未開始 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 不一致 0 |

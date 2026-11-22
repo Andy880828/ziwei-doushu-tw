@@ -1,0 +1,74 @@
+// 亮度、四化、五行局、時間層、性別與陰陽男女。
+
+/** 亮度 7 級，由亮到暗。upstream 為上游輸出的字元（簡體）。 */
+export const BRIGHTNESSES = [
+  { id: "miao", name: "廟", upstream: "庙" },
+  { id: "wang", name: "旺", upstream: "旺" },
+  { id: "de", name: "得", upstream: "得" },
+  { id: "li", name: "利", upstream: "利" },
+  { id: "ping", name: "平", upstream: "平" },
+  { id: "bu", name: "不", upstream: "不" },
+  { id: "xian", name: "陷", upstream: "陷" },
+] as const;
+export type Brightness = (typeof BRIGHTNESSES)[number];
+export type BrightnessId = Brightness["id"];
+
+/** 上游的粗分亮度（bright／dim／normal）；與 7 級的對應規則屬 P1-7。 */
+export const BRIGHTNESS_TONES = [
+  { id: "bright", name: "亮", upstream: "bright" },
+  { id: "dim", name: "暗", upstream: "dim" },
+  { id: "normal", name: "平", upstream: "normal" },
+] as const;
+export type BrightnessTone = (typeof BRIGHTNESS_TONES)[number];
+export type BrightnessToneId = BrightnessTone["id"];
+
+/** 四化。上游以空字串表示「無四化」，不是列舉項（見 SIHUA_NONE_UPSTREAM）。 */
+export const SIHUA = [
+  { id: "lu", name: "祿", upstream: "禄" },
+  { id: "quan", name: "權", upstream: "权" },
+  { id: "ke", name: "科", upstream: "科" },
+  { id: "ji", name: "忌", upstream: "忌" },
+] as const;
+export type Sihua = (typeof SIHUA)[number];
+export type SihuaId = Sihua["id"];
+export const SIHUA_NONE_UPSTREAM = "";
+
+/** 五行局，num 為局數。 */
+export const WUXING_JU = [
+  { id: "water2", name: "水二局", upstream: "水二局", num: 2 },
+  { id: "wood3", name: "木三局", upstream: "木三局", num: 3 },
+  { id: "metal4", name: "金四局", upstream: "金四局", num: 4 },
+  { id: "earth5", name: "土五局", upstream: "土五局", num: 5 },
+  { id: "fire6", name: "火六局", upstream: "火六局", num: 6 },
+] as const;
+export type WuxingJu = (typeof WUXING_JU)[number];
+export type WuxingJuId = WuxingJu["id"];
+
+/** 時間層：本命盤與各層運限。上游沒有對應的輸出值，故無 upstream。 */
+export const TIME_LAYERS = [
+  { id: "natal", name: "本命" },
+  { id: "decadal", name: "大限" },
+  { id: "yearly", name: "流年" },
+  { id: "monthly", name: "流月" },
+  { id: "daily", name: "流日" },
+  { id: "hourly", name: "流時" },
+] as const;
+export type TimeLayer = (typeof TIME_LAYERS)[number];
+export type TimeLayerId = TimeLayer["id"];
+
+export const GENDERS = [
+  { id: "male", name: "男" },
+  { id: "female", name: "女" },
+] as const;
+export type Gender = (typeof GENDERS)[number];
+export type GenderId = Gender["id"];
+
+/** 陰陽男女（大限順逆的依據）：年干陰陽 × 性別。 */
+export const YINYANG_GENDERS = [
+  { id: "yangMale", name: "陽男", upstream: "阳男", yang: true, gender: "male" },
+  { id: "yangFemale", name: "陽女", upstream: "阳女", yang: true, gender: "female" },
+  { id: "yinMale", name: "陰男", upstream: "阴男", yang: false, gender: "male" },
+  { id: "yinFemale", name: "陰女", upstream: "阴女", yang: false, gender: "female" },
+] as const satisfies readonly { gender: GenderId; [k: string]: unknown }[];
+export type YinyangGender = (typeof YINYANG_GENDERS)[number];
+export type YinyangGenderId = YinyangGender["id"];

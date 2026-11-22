@@ -20,3 +20,5 @@ export const byUpstream = {
   wuxingJu: makeUpstreamLookup(WUXING_JU),
   yinyangGender: makeUpstreamLookup(YINYANG_GENDERS),
 };
+export * from "./patterns-dingza.ts";
+export * from "./patterns.ts";

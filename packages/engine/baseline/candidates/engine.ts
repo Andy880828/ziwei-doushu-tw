@@ -5,11 +5,14 @@
 // 虛歲與目前大限（as-of）、真太陽時（true-solar）、時間層（horoscope）。
 // 引擎的本命盤不含與「現在」有關的欄位；上游的 currentAge、currentDaXianIndex、isCurrentDaXian 由 natalAsOf 以差分工具給的 asOf 另算。
 import { DEFAULT_LEAP_MONTH_POLICY, SIHUA, STARS, type LeapMonthPolicy, type StarId, branchIndex as branchIndexOfId, stemIndex as stemIndexOfId } from "@ziwei/domain";
-import { branchIndexOf, calendarInfo, stemIndexOf, type CalendarInfo, type FourPillars } from "../../src/calendar/index.ts";
+import { branchIndexOf, calendarInfo, isValidLunarDate, leapMonthOfLunarYear, lunarMonthDayCount, lunarToSolar, stemIndexOf, type CalendarInfo, type FourPillars } from "../../src/calendar/index.ts";
 import { brightnessUpstream, majorUpstreamName, natalAsOf, natalChart, sihuaUpstream, type NatalAsOf, type NatalChart, type SihuaMap } from "../../src/chart/index.ts";
 import { horoscope, type StemLayer } from "../../src/horoscope/index.ts";
 import { resolveBirthClock } from "../../src/time/index.ts";
-import type { AsOf, AsOfInput, BaselineCandidate, CalendarInput, HoroscopeInput, NatalInput, TrueSolarInput } from "../suites.ts";
+import { detectQuanshu } from "../../src/patterns/index.ts";
+import { detectDingZa, type DingZaHit } from "../../src/patterns/dingza.ts";
+import type { DingZaNo, GeDef, QuanshuTableId } from "@ziwei/domain";
+import type { AsOf, AsOfInput, BaselineCandidate, CalendarInput, HoroscopeInput, LunarInput, NatalInput, PatternsInput, TrueSolarInput } from "../suites.ts";
 
 /** 上游的預設閏月口徑（lib/ziwei/school-config.ts DEFAULT_LEAP_MONTH） */
 const UPSTREAM_DEFAULT_LEAP = DEFAULT_LEAP_MONTH_POLICY;
@@ -113,7 +116,64 @@ function upstreamHoroscope(input: HoroscopeInput): unknown {
   };
 }
 
+/**
+ * 《全書》三張格表的上游格名（簡體，上游 patterns-ding{gui,fu,pin}.ts 的 name），依原書序號從 1 起排。
+ * 只用在差分的轉換；引擎與 domain 只有繁體名。
+ */
+const QUANSHU_UPSTREAM_NAMES: Readonly<Record<QuanshuTableId, readonly string[]>> = {
+  dinggui: ["日月夹命", "日出扶桑", "月落亥宫", "月生沧海", "辅弼拱主", "君臣庆会", "财印夹禄", "禄马佩印", "坐贵向贵", "马头带剑", "七杀朝斗", "日月并明", "明珠出海", "日月同临", "刑囚夹印", "科权禄拱", "贪火相逢", "武曲守垣", "府相朝垣", "紫府朝垣", "文星暗拱", "权禄生逢", "羊刃入庙", "巨机居卯", "明禄暗禄", "科明暗禄", "金舆扶驾"],
+  dingfu: ["财荫夹印", "日月夹财", "财禄夹马", "荫印拱身", "日月照璧", "金灿光辉"],
+  dingpin: ["生不逢时", "禄逢两杀", "马落空亡", "日月藏辉", "财与囚仇", "一生孤贫", "君子在野", "两重华盖"],
+};
+
+/** 一條命中的格 → 上游 Ding*Hit 去掉注文的形狀（baseline/upstream.ts geView） */
+const upstreamGe = (table: QuanshuTableId) => (g: GeDef): { no: number; name: string; status: string } => {
+  const name = QUANSHU_UPSTREAM_NAMES[table][g.no - 1];
+  if (name === undefined) throw new Error(`候選：${table} 第 ${g.no} 條沒有上游格名`);
+  return { no: g.no, name, status: g.status };
+};
+
+/** 上游〈定杂局〉的格名（簡體） */
+const UPSTREAM_ZA_NAME: Readonly<Record<DingZaNo, string>> = { 1: "风云际会", 2: "锦上添花", 3: "禄衰马困", 4: "衣锦还乡", 5: "步数无依", 6: "水上驾星", 7: "吉凶相伴", 8: "枯木逢春" };
+/** 上游雜局的 unit 字串 */
+const UPSTREAM_ZA_UNIT = { decadal: "大限", yearly: "流年" } as const;
+
+/** 一條雜局命中 → 上游 DingZaHit 去掉注文的形狀 */
+const upstreamZa = (h: DingZaHit): object => ({
+  no: h.no,
+  name: UPSTREAM_ZA_NAME[h.no],
+  status: h.status,
+  unit: UPSTREAM_ZA_UNIT[h.unit],
+  startAge: h.startAge,
+  endAge: h.endAge,
+  palaceBranch: h.branchIndex,
+  palaceName: h.palace.upstream,
+});
+
+/** patterns 關卡（baseline/upstream.ts patternsView）。main 尚未實作（P1-12d），不放鍵。 */
+function upstreamPatterns(input: PatternsInput): unknown {
+  const chart = runNatal(input.birth, UPSTREAM_DEFAULT_LEAP);
+  const hits = detectQuanshu(chart);
+  return {
+    dinggui: hits.dinggui.map(upstreamGe("dinggui")),
+    dingfu: hits.dingfu.map(upstreamGe("dingfu")),
+    dingpin: hits.dingpin.map(upstreamGe("dingpin")),
+    dingza: { all: detectDingZa(chart).map(upstreamZa), atAge: detectDingZa(chart, { age: input.age }).map(upstreamZa) },
+  };
+}
+
 const candidate: BaselineCandidate = {
+  patterns: upstreamPatterns,
+  "lunar-input": (input: LunarInput) => {
+    const { year, month, isLeapMonth, day } = input;
+    // 上游以 0 表示「不存在／不受理」；引擎回 null，只在這裡換成上游形狀
+    return {
+      dayCount: lunarMonthDayCount(year, month, isLeapMonth) ?? 0,
+      leapMonth: leapMonthOfLunarYear(year) ?? 0,
+      valid: isValidLunarDate(year, month, day, isLeapMonth),
+      solar: lunarToSolar(year, month, day, isLeapMonth),
+    };
+  },
   horoscope: upstreamHoroscope,
   calendar: (input: CalendarInput) => upstreamLunarInfo(calendarInfo(input, input.hour, UPSTREAM_DEFAULT_LEAP)),
   natal: (input, asOf) => upstreamChart(input, UPSTREAM_DEFAULT_LEAP, asOf),

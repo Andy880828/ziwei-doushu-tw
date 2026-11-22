@@ -23,7 +23,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：實作 P1-12b／12c（可平行）→ 12d，P1-13b，最後 P1-14。`patterns`、`lunar-input` 關卡已建好；目前全量差分既有 2,054,898 筆不一致 0，這兩個關卡列為未覆蓋；`pnpm test` 115/115。整套 `pnpm baseline build` 約一小時（格局佔一半）。
+- **下一步**：P1-12d（主格局 42 個偵測器與嚴格版合併），再 P1-14。目前既有關卡 2,054,898 筆、格局四張表與農曆輸入 840,864 筆不一致 0；只剩 `patterns@main` 未實作；`pnpm test` 173/173。整套 `pnpm baseline build` 約一小時（格局佔一半）。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
 ## P1 工作包
@@ -51,8 +51,8 @@
 | P1-9 | ✅ 完成並驗證 | 真太陽時：均時差、經度與時區修正、四種晚子時規則、換日。不依賴 P1-2 以後的包 | `packages/engine/src/time/**`、`<候選>` | `--suite true-solar` → 主線全量 200,000 筆不一致 0；三個探針（經度符號、子時邊界、next-day 不進位）各自紅在對應欄位。**未驗**：鐘點不合法丟錯與不存在日期只有單元測試，關卡沒覆蓋 |
 | P1-10 | ✅ 完成並驗證 | 整體驗收（主線自己做，不派工） | — | `pnpm baseline diff --candidate <候選>`（不帶 `--suite`、不帶 `--sample`）→ 主線 2026-11-23：1,854,898 筆輸入、121 個分片，不一致 0，未覆蓋無 |
 | P1-11 | ✅ 完成並驗證 | 拆兩段：a 加 `horoscope` 關卡並重建基準（200,000 筆；manifest +220／−0；self-test 7/7；探針 liunian-ji 只紅 horoscope/0）；b 實作：`--suite horoscope` 200,000 筆不一致 0，探針（童限偏移、閏月下半月）全量各自紅在對應欄位。domain 的 `TIME_LAYERS` 沒有童限，等 P3 有消費端時再決定要不要加。**先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
-| P1-12 | 🔄 進行中（b–d：實作） | a ✅ 加 `patterns` 關卡（natal 全母體 674,976 筆、77 片；manifest +2959／−0；self-test 9/9；探針 pattern-never 只紅 `patterns@main`）。每個可判定格局至少命中 566 次；命中 0 的只有上游標 unreachable 的 6 條。實作切三包：**b** 定貴、定富、定貧賤三張格表（`patterns@dinggui,dingfu,dingpin`）；**c** 定雜局（`patterns@dingza`，與 b 可平行）；**d** 主格局 42 個偵測器與嚴格版合併（`patterns@main`，依賴 b）。格局名稱與條件標籤的上游簡體字串只放 `<候選>` 的轉換 | `packages/engine/src/patterns/**`、`packages/domain/**`（格局列舉）、`<候選>` | 各包 `--suite` 對應視角不一致 0；d 完成後 `--suite patterns` 不一致 0 |
-| P1-13 | 🔄 進行中（b：實作） | a ✅ 加 `lunar-input` 關卡（1895–2105 × 月 × 閏 × 日 0–31 全格點加 3,840 筆異常值，165,888 筆、23 片；探針 leap-missing:2023 只紅 1,008 筆）。b：用 calendar 的月表實作，上游口徑下 1900–2050 以外一律不存在 | `packages/engine/src/calendar/**`、`<候選>` | `--suite lunar-input` 不一致 0 |
+| P1-12 | 🔄 進行中（d：主格局） | a ✅ 加 `patterns` 關卡（natal 全母體 674,976 筆、77 片；manifest +2959／−0；self-test 9/9；探針 pattern-never 只紅 `patterns@main`）。每個可判定格局至少命中 566 次；命中 0 的只有上游標 unreachable 的 6 條。b ✅ 定貴 27／定富 6／定貧賤 8 條（探針君子在野門檻只紅 `@dingpin` 12,250 筆＝該格命中數）；c ✅ 定雜局 8 格（探針只紅 `@dingza`）；主線併進 `<候選>` 後 `--suite patterns@dinggui,dingfu,dingpin,dingza,lunar-input` 840,864 筆不一致 0。**d** 主格局 42 個偵測器與嚴格版合併（`patterns@main`，依賴 b）。格局名稱與條件標籤的上游簡體字串只放 `<候選>` 的轉換 | `packages/engine/src/patterns/**`、`packages/domain/**`（格局列舉）、`<候選>` | 各包 `--suite` 對應視角不一致 0；d 完成後 `--suite patterns` 不一致 0 |
+| P1-13 | ✅ 完成並驗證 | a 加 `lunar-input` 關卡（1895–2105 × 月 × 閏 × 日 0–31 全格點加 3,840 筆異常值，165,888 筆、23 片；探針 leap-missing:2023 只紅 1,008 筆）。b 實作：只查月表，受理年份為具名常數 1900–2050（上游口徑）；查不到時引擎回 null、候選才換成上游的 0。`--suite lunar-input` 165,888 筆不一致 0；探針閏月天數取非閏月紅 57,864 筆於 `dayCount` | `packages/engine/src/calendar/**`、`<候選>` | `--suite lunar-input` 不一致 0 |
 | P1-14 | ⬜ 未開始 | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test`；另外確認「上游口徑」設定下 P1-10 仍為 0 |
 
 相依：P1-1 → P1-2 → P1-3 → P1-4 → P1-5、P1-6 → P1-7 → P1-8 → P1-10。P1-9 只需要 P1-1。P1-11 到 P1-14 在 P1-8 之後。

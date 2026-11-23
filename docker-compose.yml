@@ -1,0 +1,25 @@
+# 產品資料庫（開發機）：帳號、session、AI 額度帳本、命盤輸入、對話紀錄。
+# 跟 docker-compose.lab.yml 的實驗庫分開：這裡放的是個資，實驗庫可以整個砍掉重來，這個不行。
+# schema 由 apps/api 的 migration 管理（pnpm db:migrate），不在這裡建表。
+name: ziwei-app
+
+services:
+  app-postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_USER: ziwei
+      POSTGRES_PASSWORD: ${APP_PG_PASSWORD:?請在 .env 設定 APP_PG_PASSWORD}
+      POSTGRES_DB: ziwei
+    ports:
+      # 只綁本機；54329 是實驗庫，5432 留給通往 homelab 正式庫的 SSH tunnel
+      - "127.0.0.1:54330:5432"
+    volumes:
+      - app-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ziwei -d ziwei"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  app-pgdata:

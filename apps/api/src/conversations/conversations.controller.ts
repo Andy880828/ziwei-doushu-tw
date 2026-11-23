@@ -1,0 +1,60 @@
+// 對話的讀取與刪除 API。寫入由 P3-3 的 AG-UI 端點經 conversations.repo.ts 進行，這裡不開放。
+// 別人的對話回 404，理由同 charts.controller.ts。
+import { Controller, Delete, Get, HttpCode, Inject, Param, Query } from "@nestjs/common";
+import { z } from "zod";
+import type { UserRow } from "../accounts/users.repo.ts";
+import type { Db } from "../db/pool.ts";
+import { CurrentUser } from "../http/auth.guard.ts";
+import { notFound, parseInput } from "../http/errors.ts";
+import { DB, LOGGER } from "../http/tokens.ts";
+import type { Logger } from "../logging/logger.ts";
+import { deleteAllConversations, deleteConversation, getConversation, listConversations, type ConversationSummary } from "./conversations.repo.ts";
+
+const idParam = z.uuid({ message: "不是合法的 id" });
+const filterSchema = z.strictObject({ chartId: z.uuid({ message: "不是合法的 id" }).optional() });
+
+function view(c: ConversationSummary): { id: string; chartId: string; title: string | null; messageCount: number; createdAt: string; updatedAt: string } {
+  return { id: c.id, chartId: c.chartId, title: c.title, messageCount: c.messageCount, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString() };
+}
+
+@Controller("conversations")
+export class ConversationsController {
+  private readonly log: Logger;
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(LOGGER) logger: Logger,
+  ) {
+    this.log = logger.child("conversations");
+  }
+
+  /** 列出對話；?chartId= 只列那張命盤的。 */
+  @Get()
+  async list(@CurrentUser() user: UserRow, @Query() query: unknown): Promise<{ conversations: ReturnType<typeof view>[] }> {
+    const { chartId } = parseInput(filterSchema, query);
+    return { conversations: (await listConversations(this.db, user.id, chartId)).map(view) };
+  }
+
+  @Get(":id")
+  async get(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<{ conversation: ReturnType<typeof view> & { messages: unknown[] } }> {
+    const conv = await getConversation(this.db, user.id, parseInput(idParam, rawId, "id"));
+    if (!conv) throw notFound("這個對話");
+    return { conversation: { ...view(conv), messages: conv.messages } };
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  async remove(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<void> {
+    const id = parseInput(idParam, rawId, "id");
+    if (!(await deleteConversation(this.db, user.id, id))) throw notFound("這個對話");
+    this.log.info("刪除對話", { userId: user.id, conversationId: id });
+  }
+
+  /** 清空對話（命盤保留）；?chartId= 只清那張命盤的。 */
+  @Delete()
+  async clear(@CurrentUser() user: UserRow, @Query() query: unknown): Promise<{ deleted: number }> {
+    const { chartId } = parseInput(filterSchema, query);
+    const deleted = await deleteAllConversations(this.db, user.id, chartId);
+    this.log.info("清空對話", { userId: user.id, deleted, byChart: chartId !== undefined });
+    return { deleted };
+  }
+}

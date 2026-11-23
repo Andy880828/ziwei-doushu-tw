@@ -9,7 +9,9 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "baseline": "pnpm --filter @ziwei/engine baseline",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:migrate": "pnpm --filter @ziwei/api db:migrate",
+    "api": "pnpm --filter @ziwei/api start"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

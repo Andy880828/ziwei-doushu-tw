@@ -1,0 +1,72 @@
+// 組裝 NestJS 應用：注入 token、全域守衛、錯誤格式、request id 與 access log。
+import "reflect-metadata";
+import { randomUUID } from "node:crypto";
+import { Module, type DynamicModule } from "@nestjs/common";
+import { APP_GUARD, NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { NextFunction, Request, Response } from "express";
+import { AdminController } from "./accounts/admin.controller.ts";
+import { AuthController, type RateLimits } from "./auth/auth.controller.ts";
+import { ChartsController } from "./charts/charts.controller.ts";
+import { ConversationsController } from "./conversations/conversations.controller.ts";
+import type { Db } from "./db/pool.ts";
+import { AuthGuard } from "./http/auth.guard.ts";
+import { ApiExceptionFilter, routeOf } from "./http/errors.ts";
+import { RateLimiter } from "./http/rate-limit.ts";
+import { DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
+import { NestLoggerAdapter, requestContext, type Logger } from "./logging/logger.ts";
+
+const MINUTE = 60_000;
+
+export function defaultRateLimits(): RateLimits {
+  return {
+    // 同一個名稱 15 分鐘內登入失敗 10 次就先擋（不論帳號存在與否，回應都一樣）
+    loginByName: new RateLimiter({ limit: 10, windowMs: 15 * MINUTE }),
+    // 同一個 IP 15 分鐘內登入失敗 30 次（擋換名稱猜）
+    loginByIp: new RateLimiter({ limit: 30, windowMs: 15 * MINUTE }),
+    // 同一個 IP 一小時內最多註冊 10 次
+    registerByIp: new RateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
+  };
+}
+
+@Module({})
+class ApiModule {
+  static create(db: Db, log: Logger, limits: RateLimits): DynamicModule {
+    return {
+      module: ApiModule,
+      controllers: [AuthController, AdminController, ChartsController, ConversationsController],
+      providers: [
+        { provide: DB, useValue: db },
+        { provide: LOGGER, useValue: log },
+        { provide: RATE_LIMITS, useValue: limits },
+        { provide: APP_GUARD, useClass: AuthGuard },
+      ],
+    };
+  }
+}
+
+export async function createApp(db: Db, log: Logger, limits: RateLimits = defaultRateLimits()): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule.create(db, log, limits), {
+    logger: new NestLoggerAdapter(log),
+    bodyParser: false,
+  });
+  const http = log.child("http");
+  // request id：每個請求一個，放進回應標頭與這個請求期間的每一行 log
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = randomUUID();
+    res.setHeader("X-Request-Id", requestId);
+    const started = performance.now();
+    res.on("finish", () => {
+      requestContext.run({ requestId }, () =>
+        http.info("request", { method: req.method, route: routeOf(req), status: res.statusCode, durationMs: Math.round(performance.now() - started) }),
+      );
+    });
+    requestContext.run({ requestId }, next);
+  });
+  // body parser 自己掛，才能讓它的錯誤（JSON 壞掉、太大）也走統一的錯誤格式
+  app.useBodyParser("json", { limit: "256kb" });
+  app.useGlobalFilters(new ApiExceptionFilter(log.child("http")));
+  app.set("trust proxy", false);
+  app.disable("x-powered-by");
+  return app;
+}

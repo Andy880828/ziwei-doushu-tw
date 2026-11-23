@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // NestJS 的裝飾器是舊式（experimental）裝飾器。執行期用 tsx（esbuild），它不支援 emitDecoratorMetadata，
+    // 所以建構子注入一律寫明 @Inject(token)，不依賴型別中繼資料。
+    "experimentalDecorators": true
+  },
+  "include": ["src", "test"]
+}

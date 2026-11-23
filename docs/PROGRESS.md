@@ -70,7 +70,7 @@
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
-| P3-1 | 🔄 進行中 | `apps/api`（NestJS）骨架。內容：帳號（使用者名稱＋密碼，雜湊用 argon2id）、session、管理員核可、AI 額度帳本（新帳號額度 0）、命盤與對話的保存，以及三種刪除（單筆、清空、刪除帳號時連帶刪掉全部資料）。用 migration 管 schema。不含 AI | `apps/api/**`、`docker-compose.yml`、`.env.example`、`pnpm-lock.yaml` | API 實打的正常與錯誤路徑都有測試；刪除帳號後 SQL 查不到該使用者的任何資料；沒核可的帳號額度是 0 |
+| P3-1 | ✅ 完成並驗證 | `apps/api`（NestJS 12.4.2，12.6.0 才發布 4 天所以沒用；`pnpm api`、`pnpm db:migrate`）。資料庫用 `pg` 直連，migration 是自寫的原生 SQL，錯誤保留 SQLSTATE。密碼用 argon2id；session 存 PostgreSQL，資料庫只存 token 的 SHA-256；登入失敗的回應一致。額度單位是美元，帳本只能新增，由 trigger 擋下修改與刪除；`aiEligibility()` 有 6 種狀態，未核可、沒有帳本、資料庫錯誤三者分得開。命盤只存出生輸入。刪除帳號靠外鍵 cascade，帳本全刪。存取別人的資源回 404 | `apps/api/**`、`docker-compose.yml` | 主線：`apps/api` 43/43（全部實打 HTTP）；自己實打註冊、重複 409、驗證 400 有欄位、未登入 401、登入失敗回應一致、未核可帳號的額度是 `not-approved`、刪除帳號後 SQL 0 列、log 沒有密碼。探針（拿掉帳本外鍵、sessions 改成 NO ACTION、log 印出密碼）各自紅在該表或該項。**未覆蓋**：log 輪替、多程序共用的速率限制、CSRF 只靠 SameSite=Lax、zod 預設的英文錯誤訊息、5 個發布不滿兩週的間接相依 |
 | P3-2 | ⬜ 未開始 | `packages/agent`：LiteLLM 呼叫（官方 SDK、`maxRetries` 0、錯誤分類）、用量與花費換算寫進額度帳本、agent 迴圈、Claude 串流轉成 AG-UI 事件（從 P0 探針移植） | `packages/agent/**` | 契約測試兩道都過（官方 JSON Schema、`verifyEvents`）；注入兩種錯誤各自紅在正確的事件 |
 | P3-3 | ⬜ 未開始 | AG-UI 端點：共享狀態驗證、指盤工具、反問中斷、取消；沒核可的帳號呼叫 AI 會被拒絕，而且一個 LLM 請求都不送出；系統提示要帶健康聲明 | `apps/api/**`、`packages/agent/**` | 照 AGENTS.md「AG-UI」一節逐條實測，包括中斷、續跑、取消、斷線 |
 | P3-4 | ⬜ 未開始 | 排盤 API（`chartFromBirth`，匿名可用）、圖譜內容查詢 API（不需核可）、倪師層開關（一個設定值） | `apps/api/**` | 關閉倪師層後，回應裡沒有 NC 單元；排盤 API 的錯誤路徑用結構化結果回報 |

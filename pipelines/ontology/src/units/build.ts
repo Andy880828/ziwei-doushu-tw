@@ -1,4 +1,5 @@
-// `units build`：從 v4_norm（唯讀）建出 schema kg 的單元表。整個 schema 在同一個 transaction 內重建，重跑結果相同。
+// `units build`：從 v4_norm（唯讀）建出 schema kg 的單元表。只重建自己擁有的表（schema.ts 的 OWN_TABLES），
+// 同一個 transaction 內完成，重跑結果相同。下游表（kg.rules 等）保留；它們引用的單元若換了內容就整張移除並報錯（downstream.ts）。
 import { toTraditional } from "@ziwei/zh";
 import { connect } from "../db.ts";
 import { copyText, COPY_NULL, startCopy } from "../copy.ts";
@@ -9,7 +10,20 @@ import { familyKey, LINE_KINDS, lineKind, renderVerdict, type LineKind, type Ren
 import { detectNc, finalNc, NC_BLOCK_IDS, NC_BLOCKS, ncBlockOpener, type NcBlockId, type NcClass } from "./nc.ts";
 import { loadResidualDetector, type ResidualDetector } from "./residual.ts";
 import { META, runScan, type MetaCode, type ScanResult } from "./scan.ts";
-import { KG, kgDdl } from "./schema.ts";
+import { KG, kgDdl, OWN_TABLES } from "./schema.ts";
+import { reconcileDownstream, snapshotDownstream } from "./downstream.ts";
+import { runStructRules, structBase } from "./struct-rules.ts";
+
+const STRUCT_STAT_NOTES: Readonly<Record<string, string>> = {
+  struct_rule_readings: "結構規則兩趟掃描的讀本數。",
+  struct_anchor_rows: "structure_anchors 列數。",
+  struct_anchor_topics: "有錨點的（結構單元, 主題）數。",
+  struct_topics_with_deps: "範圍內有依附對象的（結構單元, 主題）數；必須等於 struct_anchor_topics（每個出現過的組合都要有錨點）。",
+  gloss_trigger_lines: "gloss_triggers 列數（會觸發術語的行）。",
+  gloss_upper_bound_lines: "由資料求得的觸發上界不是空的行數（其中只看過帶出術語的才寫進 gloss_triggers）。",
+  gloss_lines_mapped: "gloss_lines 列數（主題, 術語序列）。",
+  gloss_max_terms: "全量觀察到的〔词义〕最多術語數；等於 GLOSS_MAX_TERMS。",
+};
 import { readSourceLines, readSources, type SourceLine, type SourceRow } from "./source-lines.ts";
 import { fill, templatize, type Slot, type Templated } from "./template.ts";
 
@@ -22,7 +36,7 @@ export interface BuildOptions {
 /** 殘留簡體的例外：繁體結果裡確認可以保留的字（字元 → 理由）。目前沒有；有新增要附理由與出現位置。 */
 export const RESIDUAL_EXCEPTIONS: Readonly<Record<string, string>> = {};
 
-const META_OF_KIND: Readonly<Record<LineKind, MetaCode>> = {
+export const META_OF_KIND: Readonly<Record<LineKind, MetaCode>> = {
   blank: META.blank, h1: META.h1, h2: META.h2, h3: META.h3, hr: META.hr, glossary: META.glossary,
   quote_intro: META.quote, colon_intro: META.intro, subheading: META.intro, text: META.dep,
 };
@@ -152,8 +166,16 @@ export async function runUnitsBuild(o: BuildOptions): Promise<number> {
     log("INFO", "units-build", `樣板化完成：${templates.length} 個樣板（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`);
 
     if (NC_BLOCK_IDS.length !== 1) throw new Error("scan 目前只追蹤一種 NC 區塊；新增區塊要先擴充 scan 的 inBlock");
-    const scan: ScanResult = await runScan({ norm: o.norm, ...scanInputs(entries) }, o.years, o.workers);
+    const inputs = scanInputs(entries);
+    const scan: ScanResult = await runScan({ kind: "units-scan", norm: o.norm, ...inputs }, o.years, o.workers);
     log("INFO", "units-build", `讀本掃描完成：${scan.readings} 份讀本、${scan.years} 年（${scan.seconds.toFixed(0)} 秒）`);
+
+    // 結構單元的出現規則（依附錨點、〔词义〕觸發）：另外兩趟全量掃描
+    const depIds = new Set<number>();
+    for (const m of scan.deps.values()) for (const d of m.keys()) depIds.add(d);
+    const structs = entries.filter((e) => e.klass === "structure").map((e) => ({ id: e.line.id, kind: e.kind, text: e.line.text }));
+    const sr = await runStructRules(structBase(o.norm, inputs.meta, structs, [...depIds]), o.years, o.workers);
+    log("INFO", "units-build", `結構規則：錨點 ${sr.anchors.length} 列、觸發行 ${sr.triggers.size}、〔词义〕對照 ${sr.glossLines.length}`);
 
     const zh = cachedTraditional();
     const det = await loadResidualDetector();
@@ -178,9 +200,11 @@ export async function runUnitsBuild(o: BuildOptions): Promise<number> {
       fallbackTotal += scan.fallback[e.line.id]!;
     }
 
+    let downstream: Awaited<ReturnType<typeof reconcileDownstream>> | null = null;
     await client.query("BEGIN");
     try {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ziwei-kg-units-build'))");
+      const downstreamFks = await snapshotDownstream(client, OWN_TABLES);
       await client.query(kgDdl(o.norm));
       for (const s of sources) {
         await client.query(
@@ -262,6 +286,25 @@ export async function runUnitsBuild(o: BuildOptions): Promise<number> {
         throw err;
       }
 
+      const wa = startCopy(client, `COPY ${KG}.structure_anchors (structure_id, topic, dep_id) FROM STDIN`);
+      try {
+        for (const [sid, topic, d] of sr.anchors) await wa.write([sid, topic, d].join("\t"));
+        await wa.end();
+      } catch (err) {
+        await wa.abort();
+        throw err;
+      }
+      const wg = startCopy(client, `COPY ${KG}.gloss_triggers (unit_id, terms) FROM STDIN`);
+      try {
+        for (const id of [...sr.triggers.keys()].sort((a, b) => a - b)) await wg.write([id, copyText(pgTextArray(sr.triggers.get(id)!))].join("\t"));
+        await wg.end();
+      } catch (err) {
+        await wg.abort();
+        throw err;
+      }
+      for (const [uid, topic, terms] of sr.glossLines) await client.query(`INSERT INTO ${KG}.gloss_lines (topic, terms, unit_id) VALUES ($1, $2, $3)`, [topic, terms, uid]);
+      for (const [k, v] of Object.entries(sr.stats)) stat(k, v, STRUCT_STAT_NOTES[k] ?? "");
+
       stat("readings_scanned", scan.readings, "掃描的讀本數（盤×主題）。");
       stat("years_scanned", scan.years, "掃描的年份數。");
       stat("structure_without_deps", noDeps, "沒有任何依附對象的結構單元數；必須是 0。");
@@ -275,15 +318,21 @@ export async function runUnitsBuild(o: BuildOptions): Promise<number> {
       stat("residual_simplified", residual.length, "繁體結果中殘留的簡體專用字（扣除 RESIDUAL_EXCEPTIONS）；必須是 0。");
       stat("residual_detector_size", det.simplifiedOnlySize, "殘留偵測用的「簡體才有」字元數（空跑防護）。");
       for (const [k, [v, note]] of stats) await client.query(`INSERT INTO ${KG}.build_stats (key, value, note) VALUES ($1, $2, $3)`, [k, v, note]);
+      downstream = await reconcileDownstream(client, downstreamFks);
       await client.query("COMMIT");
     } catch (e) {
       await client.query("ROLLBACK").catch(() => {});
       throw e;
     }
+    if (downstream) {
+      log("INFO", "units-build", `下游表：外鍵 ${downstream.kept.length > 0 ? `已對新表重建（${downstream.kept.map((t) => `kg.${t}`).join("、")}）` : "沒有需要保留的"}`);
+      for (const m of downstream.messages) log("ERROR", "units-build", m);
+    }
     for (const h of residual.slice(0, 50)) log("WARN", "units-build", `殘留簡體「${h.char}」在 ${h.where}：…${h.context}…`);
     for (const [k, [v]] of stats) log("INFO", "units-build", `${k} = ${v}`);
     log("INFO", "units-build", `完成（${((Date.now() - t0) / 1000).toFixed(0)} 秒）`);
-    return 0;
+    // 單元表本身已寫入；有下游失效就以 1 結束，讓呼叫端（人或腳本）看得到要重跑什麼
+    return downstream && downstream.invalidated.length > 0 ? 1 : 0;
   } catch (e) {
     log("ERROR", "units-build", describeError(e));
     return 1;

@@ -1,6 +1,7 @@
 // P2-4 在實驗庫 schema `kg` 新增的表（DDL 與 COMMENT）。只新增，不改 P2-3 的既有表。
-// 注意：`units build` 會 DROP SCHEMA kg CASCADE 整個重建，這些表會一起消失；重建後重跑
-// `sources import` 與 `sources load-drafts` 即可（草稿本身存在 data/derived/sources/，不必重付費）。
+// `units build` 只重建它自己的表，這些表會保留。kg.nc_free_variants 引用 kg.units／templates：
+// 被引用的單元換了內容（或倪師類別改判）時，units build 會移除它並報錯，要重跑 `sources load-drafts`
+// （草稿本身存在 data/derived/sources/，不必重付費；見 units/downstream.ts）。
 import { NC_CLASSES } from "../units/nc.ts";
 import { KG } from "../units/schema.ts";
 import { CORNELL_KINDS } from "./cornell.ts";

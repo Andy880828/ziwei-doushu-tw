@@ -16,9 +16,9 @@ import { describeError, log } from "../log.ts";
 import { KG } from "../units/schema.ts";
 import { countBits, wordsFor } from "./bitset.ts";
 import { classifyFailure } from "./failures.ts";
-import { MAX_TERMS, type LearnResult } from "./learn.ts";
+import { MAX_TERMS, isNegLit, litCol, type LearnResult } from "./learn.ts";
 import { rulesDdl } from "./schema.ts";
-import { buildFactSpace, lineSlots, relationOf, type FactSpace } from "./space.ts";
+import { buildFactSpace, lineSlots, literalName, parseLiteral, relationOf, type FactSpace } from "./space.ts";
 import { CHUNK_COLS, colViews, runTasks, type HoldoutSide, type LearnOutput, type LearnTask, type ScanPartial, type ScanTask, type SharedInit } from "./workers.ts";
 
 const MOD = "induce";
@@ -192,7 +192,7 @@ export async function runInduce(opt: InduceOptions): Promise<number> {
 
   // ── 寫表 ──
   const unitById = new Map(corpus.units.map((u, i) => [u.id, i]));
-  const counts = { always: 0, conj: 0, dnf: 0, none: 0, slot: 0, all: 0, suspicious: 0, selfCheckBad: 0, unstable: 0, holdoutOneSide: 0, holdoutNa: 0 };
+  const counts = { always: 0, conj: 0, dnf: 0, none: 0, slot: 0, all: 0, suspicious: 0, selfCheckBad: 0, unstable: 0, holdoutOneSide: 0, holdoutNa: 0, withNegation: 0, negationRound: 0 };
   const rowsDigest = createHash("sha256");
   const db = await connect("ontology-induce-write");
   try {
@@ -221,7 +221,7 @@ export async function runInduce(opt: InduceOptions): Promise<number> {
             : fail("too_many_terms", { termsSoFar: res.termsSoFar, uncovered: res.uncovered, maxTerms: MAX_TERMS });
         } else {
           if (!r.check || r.check.fp !== 0 || r.check.fn !== 0) counts.selfCheckBad++;
-          const names = res.terms.map((term) => term.map((c) => FACT_NAMES[space.colFact[c]!]!));
+          const names = res.terms.map((term) => term.map((l) => literalName(FACT_NAMES[space.colFact[litCol(l)]!]!, isNegLit(l))));
           const h = r.holdout;
           const bad = (x: HoldoutSide): boolean => x.fp !== 0 || x.fn !== 0;
           if (h && bad(h.aToB) && bad(h.bToA)) {
@@ -233,6 +233,8 @@ export async function runInduce(opt: InduceOptions): Promise<number> {
             else if (h && (bad(h.aToB) || bad(h.bToA))) counts.holdoutOneSide++;
             counts[res.status]++;
             counts[res.tier]++;
+            if (names.some((t) => t.some((x) => parseLiteral(x).negated))) counts.withNegation++;
+            if (res.negated) counts.negationRound++;
             const unrelated = [...new Set(names.flat().filter((nm) => relationOf(nm, slotsOf[ci]!, topic.palace as PalaceId) === "unrelated"))].sort();
             if (unrelated.length > 0) counts.suspicious++;
             const atoms = names.reduce((s2, x) => s2 + x.length, 0);
@@ -265,6 +267,8 @@ export async function runInduce(opt: InduceOptions): Promise<number> {
       ["holdout_na", counts.holdoutNa, "保留為規則、但其中一半沒有正例而無法留出驗證的"],
       ["rules_with_unrelated_facts", counts.suspicious, "含與行內星宮、主題宮位都無關的事實的規則"],
       ["max_terms", MAX_TERMS, "析取項數上限"],
+      ["rules_with_negation", counts.withNegation, "含否定事實（!事實名稱）的規則（不含降為 none 的）"],
+      ["rules_from_negation_round", counts.negationRound, "在允許否定的那一輪找到、而且比只用正向事實好（項數較少或原本歸納不出）的規則"],
     ];
     for (const [k2, v, note] of stats) await db.query(`INSERT INTO ${KG}.induce_stats (key, value, note) VALUES ($1, $2, $3)`, [k2, v, note]);
     await db.query("COMMIT");
@@ -275,7 +279,7 @@ export async function runInduce(opt: InduceOptions): Promise<number> {
     await db.end();
   }
   const slow = [...results.values()].sort((a, b) => b.ms - a.ms).slice(0, 5).map((r) => `${r.unitId}/${TOPICS[r.topic]!.id} ${(r.ms / 1000).toFixed(1)}s`);
-  log("INFO", MOD, `寫入 kg.rules ${learnTasks.length} 列：always ${counts.always}、conj ${counts.conj}、dnf ${counts.dnf}、none ${counts.none}（其中留出不穩 ${counts.unstable}）；單邊留出有誤差 ${counts.holdoutOneSide}、無法留出 ${counts.holdoutNa}；slot ${counts.slot}、all ${counts.all}；含無關事實 ${counts.suspicious}`);
+  log("INFO", MOD, `寫入 kg.rules ${learnTasks.length} 列：always ${counts.always}、conj ${counts.conj}、dnf ${counts.dnf}、none ${counts.none}（其中留出不穩 ${counts.unstable}）；單邊留出有誤差 ${counts.holdoutOneSide}、無法留出 ${counts.holdoutNa}；slot ${counts.slot}、all ${counts.all}；含無關事實 ${counts.suspicious}；含否定 ${counts.withNegation}（否定輪採用 ${counts.negationRound}）`);
   log("INFO", MOD, `最慢的 5 對：${slow.join("、")}`);
   log("INFO", MOD, `列內容摘要 sha256 ${rowsDigest.digest("hex")}（重跑應相同）`);
   log("INFO", MOD, `總耗時 ${((Date.now() - t0) / 1000).toFixed(0)} 秒（scan ${((tScan - t0) / 1000).toFixed(0)}、learn ${((tLearn - tScan) / 1000).toFixed(0)}、寫入 ${((Date.now() - tLearn) / 1000).toFixed(0)}）`);

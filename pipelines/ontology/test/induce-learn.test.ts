@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { bitsetOf, countBits, firstBit, fullBits, popcount32, WorkSet } from "../src/induce/bitset.ts";
 import { MAX_TERMS, evaluate, learn, type LearnInput } from "../src/induce/learn.ts";
-import { factTokens, lineSlots, relationOf } from "../src/induce/space.ts";
+import { factTokens, lineSlots, literalName, parseLiteral, relationOf } from "../src/induce/space.ts";
 
 /** n 盤、欄由述詞產生 */
 function input(n: number, preds: ((i: number) => boolean)[], pos: (i: number) => boolean, rank?: number[]): LearnInput {
@@ -37,7 +37,7 @@ describe("learn", () => {
 
   it("全集 → always", () => {
     const r = learn(input(n, [a, b], () => true));
-    expect(r).toEqual({ status: "always", terms: [[]], tier: "slot" });
+    expect(r).toEqual({ status: "always", terms: [[]], tier: "slot", negated: false });
   });
 
   it("合取：a∧b，不多帶 c", () => {
@@ -92,8 +92,63 @@ describe("learn", () => {
     const k = MAX_TERMS + 1;
     const preds = Array.from({ length: k + 1 }, (_, j) => (i: number): boolean => i === j);
     const inp = input(k + 1, preds, (i) => i < k);
-    const r = learn(inp);
+    const r = learn({ ...inp, negation: false });
     expect(r).toMatchObject({ status: "none", reason: "too_many_terms", termsSoFar: MAX_TERMS });
+    // 允許否定時，同一題是「不是最後那一盤」的單一合取：否定讓歸納不出變成有規則
+    expect(learn(inp)).toMatchObject({ status: "conj", terms: [[~k]], negated: true });
+  });
+});
+
+describe("否定事實（P2-3d2）", () => {
+  const n = 240;
+  const a = (i: number): boolean => i % 2 === 0;
+  const b = (i: number): boolean => i % 3 === 0;
+  const c = (i: number): boolean => i % 5 === 0;
+  const target = (i: number): boolean => a(i) && !b(i) && !c(i);
+
+  it("正向事實拼不出時用否定：a ∧ ¬b ∧ ¬c 是單一合取，誤判漏判 0", () => {
+    const inp = input(n, [a, b, c], target);
+    const r = learn(inp);
+    expect(r.status).toBe("conj");
+    if (r.status !== "conj") return;
+    expect(r.negated).toBe(true);
+    expect([...r.terms[0]!].sort((x, y) => x - y)).toEqual([~2, ~1, 0].sort((x, y) => x - y));
+    expect(evaluate(inp, r.terms)).toEqual({ fp: 0, fn: 0 });
+  });
+
+  it("關掉否定時同一題歸納不出或是析取（對照組，證明上一題真的靠否定）", () => {
+    const r = learn({ ...input(n, [a, b, c], target), negation: false });
+    expect(r.status === "conj").toBe(false);
+  });
+
+  it("正向優先：有一欄正向事實恰好等於「沒有 b」時，用正向那欄，不用否定", () => {
+    const notB = (i: number): boolean => !b(i);
+    const inp = input(n, [a, b, notB], (i) => a(i) && !b(i));
+    const r = learn(inp);
+    expect(r.status).toBe("conj");
+    if (r.status !== "conj") return;
+    expect(r.negated).toBe(false);
+    expect(r.terms[0]!.every((l) => l >= 0)).toBe(true);
+  });
+
+  it("否定只用 rank ≤ 1 的事實：b、c 是無關事實（rank 2）時不准否定", () => {
+    const r = learn(input(n, [a, b, c], target, [0, 2, 2]));
+    expect(r.status === "conj" && r.negated).toBe(false);
+  });
+
+  it("否定能讓析取項數變少才採用：可用正向單一合取的題目不會帶出否定", () => {
+    const r = learn(input(n, [a, b, c], (i) => a(i) && b(i)));
+    expect(r.status === "conj" && r.negated).toBe(false);
+  });
+
+  it("規則文字的名稱：「!」前綴、雙重否定擋下、相關性看去掉前綴的事實", () => {
+    expect(literalName("p.ming.star.ziwei", true)).toBe("!p.ming.star.ziwei");
+    expect(parseLiteral("!p.ming.star.ziwei")).toEqual({ fact: "p.ming.star.ziwei", negated: true });
+    expect(parseLiteral("p.ming.star.ziwei")).toEqual({ fact: "p.ming.star.ziwei", negated: false });
+    expect(() => parseLiteral("!!p.ming.star.ziwei")).toThrow();
+    expect(() => parseLiteral("!")).toThrow();
+    expect(relationOf("!t.career.sf.star.ziwei", lineSlots("化禄"), "guanlu")).toBe("context");
+    expect(relationOf("!p.guanlu.star.tianliang", lineSlots("天梁化科入官禄"), "guanlu")).toBe("slot");
   });
 });
 

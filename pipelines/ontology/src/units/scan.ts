@@ -19,6 +19,8 @@ export type MetaCode = (typeof META)[keyof typeof META];
 export const ID_SPACE = 1 << 22;
 
 export interface ScanInput {
+  /** worker 的身分標記：本檔被別的 worker import 時（例：依附規則的掃描），不可搶它們的訊息 */
+  kind: "units-scan";
   norm: string;
   meta: Uint8Array;
   opener: Uint8Array;
@@ -276,7 +278,9 @@ export async function runScan(input: ScanInput, years: readonly number[], worker
   return res;
 }
 
-if (!isMainThread) {
+// 只有 runScan 開的 worker 才處理訊息。別的 worker 若 import 本檔（為了 scopeOf、parseIntArray），
+// 不加這道判斷會多掛一個 message handler，把別人的工作當成年份來掃（P2-3d1 實測踩過）。
+if (!isMainThread && (workerData as Partial<ScanInput> | null)?.kind === "units-scan") {
   const port = parentPort!;
   const input = workerData as ScanInput;
   port.on("message", (y: number) => {

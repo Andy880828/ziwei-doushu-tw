@@ -81,6 +81,17 @@ export class WorkSet {
     }
     return c;
   }
+  /** |this − col|（否定事實：這些盤沒有 col） */
+  countAndNot(col: Int32Array): number {
+    let c = 0;
+    const b = this.bits, a = this.active;
+    for (let i = 0; i < this.len; i++) {
+      const w = a[i]!;
+      const x = b[w]! & ~col[w]!;
+      if (x !== 0) c += popcount32(x);
+    }
+    return c;
+  }
   /** this ∩ col 是否為空 */
   disjoint(col: Int32Array): boolean {
     const b = this.bits, a = this.active;
@@ -110,6 +121,10 @@ export class WorkSet {
       if (x !== 0) a[k++] = w;
     }
     this.len = k;
+  }
+  /** this −= col（與 minus 相同，名稱對應 andWith，給否定事實用） */
+  andNotWith(col: Int32Array): void {
+    this.minus(col);
   }
   /** this −= other（other 是完整的位元陣列） */
   minus(other: Int32Array): void {

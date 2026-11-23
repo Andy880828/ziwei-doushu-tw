@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { toTraditional } from "@ziwei/zh";
 import { connect } from "../db.ts";
 import { describeError, log } from "../log.ts";
-import { classifyLines, RESIDUAL_EXCEPTIONS } from "./build.ts";
-import { UNIT_CLASSES, type UnitClass } from "./classify.ts";
+import os from "node:os";
+import { classifyLines, META_OF_KIND, RESIDUAL_EXCEPTIONS } from "./build.ts";
+import { UNIT_CLASSES, type LineKind, type UnitClass } from "./classify.ts";
+import { structBase, verifyStructRules } from "./struct-rules.ts";
 import { detectNc, finalNc, NC_BLOCK_IDS, NC_BLOCKS, type NcBlockId, type NcClass } from "./nc.ts";
 import { loadResidualDetector } from "./residual.ts";
 import { KG } from "./schema.ts";
@@ -228,12 +230,48 @@ export async function runUnitsVerify(o: { norm: string }): Promise<number> {
     add("結構單元每次出現時範圍內都有依附對象", st.get("structure_orphan_occurrences") === 0 && st.get("readings_scanned")! > 0,
       `孤兒出現 ${st.get("structure_orphan_occurrences")} 次（掃描 ${st.get("readings_scanned")} 份讀本）`);
 
-    // ── 8. 冪等用的內容摘要 ──
+    // ── 8. 結構單元的出現規則（兩個方向，全量重算） ──
+    {
+      const meta = new Uint8Array(lines.reduce((m, l) => Math.max(m, l.id), 0) + 1);
+      for (const u of units) meta[u.id] = META_OF_KIND[u.kind as LineKind];
+      const depIds = new Set<number>();
+      await copyRows(client, `SELECT DISTINCT dep_id FROM ${KG}.unit_deps`, (f) => void depIds.add(Number(f[0])));
+      const structs = units.filter((u) => u.klass === "structure").map((u) => ({ id: u.id, kind: u.kind, text: u.textS! }));
+      const base = structBase(o.norm, meta, structs, [...depIds]);
+      const anchors: [number, string, number][] = [];
+      await copyRows(client, `SELECT structure_id, topic, dep_id FROM ${KG}.structure_anchors`, (f) => void anchors.push([Number(f[0]), f[1]!, Number(f[2])]));
+      const triggers = new Map<number, string[]>();
+      await copyRows(client, `SELECT unit_id, array_to_json(terms) FROM ${KG}.gloss_triggers`, (f) => void triggers.set(Number(f[0]), JSON.parse(f[1]!) as string[]));
+      const glossLines: [number, string, string[]][] = [];
+      await copyRows(client, `SELECT unit_id, topic, array_to_json(terms) FROM ${KG}.gloss_lines`, (f) => void glossLines.push([Number(f[0]), f[1]!, JSON.parse(f[2]!) as string[]]));
+      add("結構規則空跑防護", anchors.length > 0 && triggers.size > 0 && glossLines.length > 0 && base.anchorUnits.length > 0 && base.glossUnits.length > 0,
+        `錨點 ${anchors.length}、觸發行 ${triggers.size}、〔词义〕對照 ${glossLines.length}；依附型結構 ${base.anchorUnits.length}、〔词义〕${base.glossUnits.length}`);
+      const years = (await client.query<{ y: number }>(`SELECT DISTINCT y FROM ${o.norm}.charts ORDER BY 1`)).rows.map((r) => r.y);
+      const sv = await verifyStructRules(base, { anchors, triggers, glossLines }, years, Math.max(1, Math.floor(os.availableParallelism() / 2)));
+      for (const e of sv.examples) log("WARN", "units-verify", `結構規則反例：${e}`);
+      const kinds = [["anchor", "依附錨點（標題、引言、小標、分隔線）"], ["gloss", "〔词义〕首次出現的術語"]] as const;
+      for (const [kind, label] of kinds) {
+        const xs = sv.perUnit.filter((u) => u.kind === kind);
+        const fp = xs.filter((u) => u.fp > 0), fn = xs.filter((u) => u.fn > 0), never = xs.filter((u) => u.seen === 0);
+        const list = (ys: typeof xs, f: "fp" | "fn"): string[] => ys.map((u) => `#${u.id}（${u[f]} 次）`);
+        add(`結構規則 ${label}：反方向（規則說出現、實際沒有）`, fp.length === 0 && xs.length > 0, `${xs.length} 個單元，有反例 ${fp.length} 個${sample(list(fp, "fp"))}`);
+        add(`結構規則 ${label}：正方向（實際出現、規則說沒有）`, fn.length === 0 && never.length === 0, `${xs.length} 個單元，有反例 ${fn.length} 個${sample(list(fn, "fn"))}；從沒出現 ${never.length} 個`);
+      }
+      add("〔词义〕都接在段落之後、推得出的術語序列都有對應行", sv.glossWithoutRun === 0 && sv.glossUnknown === 0, `前面不是段落 ${sv.glossWithoutRun} 次、查無對應行 ${sv.glossUnknown} 次（掃描 ${sv.readings} 份讀本）`);
+    }
+
+    // ── 9. 冪等用的內容摘要 ──
     const digest = createHash("sha256");
+    // 摘要範圍固定在 P2-3c 的 6 張表（數字可與歷次報告比對）；結構規則表另算一個摘要
     for (const tbl of ["sources", "nc_blocks", "templates", "units", "unit_deps", "build_stats"]) {
       await copyRows(client, `SELECT * FROM ${KG}.${tbl} ORDER BY 1, 2`, (f) => digest.update(JSON.stringify(f)));
     }
     log("INFO", "units-verify", `kg 內容摘要 sha256 = ${digest.digest("hex")}`);
+    const digest2 = createHash("sha256");
+    for (const [tbl, order] of [["structure_anchors", "1, 2, 3"], ["gloss_triggers", "1"], ["gloss_lines", "1, 2"]] as const) {
+      await copyRows(client, `SELECT * FROM ${KG}.${tbl} ORDER BY ${order}`, (f) => digest2.update(JSON.stringify(f)));
+    }
+    log("INFO", "units-verify", `結構規則摘要 sha256 = ${digest2.digest("hex")}`);
 
     const failed = checks.filter((c) => !c.ok);
     log(failed.length ? "ERROR" : "INFO", "units-verify", `${checks.length - failed.length}/${checks.length} 項通過（${((Date.now() - t0) / 1000).toFixed(0)} 秒）`);

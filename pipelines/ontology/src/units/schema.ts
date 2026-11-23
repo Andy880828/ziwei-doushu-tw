@@ -1,9 +1,15 @@
-// 實驗庫 schema `kg` 的 DDL 與 COMMENT（單元表）。`units build` 每次整個重建（DROP SCHEMA … CASCADE 後重建，同一個 transaction）。
+// 實驗庫 schema `kg` 的 DDL 與 COMMENT（單元表）。`units build` 每次重建 OWN_TABLES 這幾張表（同一個 transaction），
+// 不動 schema 裡別的指令建的表；下游表的外鍵與身分比對見 downstream.ts。
 import { LINE_KINDS, LINE_KIND_IDS, UNIT_CLASSES } from "./classify.ts";
 import { NC_CLASSES } from "./nc.ts";
 import { SLOT_KIND_IDS, SLOT_KINDS } from "./template.ts";
+import { GLOSS_MAX_TERMS } from "./struct-rules.ts";
+import { TOPICS } from "@ziwei/domain";
 
 export const KG = "kg";
+
+/** units build 擁有、每次整張重建的表。kg 裡其他的表（rules、source_units…）屬於別的指令，units build 不可以刪。 */
+export const OWN_TABLES = ["sources", "nc_blocks", "templates", "units", "unit_deps", "build_stats", "structure_anchors", "gloss_triggers", "gloss_lines"] as const;
 
 function lit(s: string): string {
   return `'${s.replaceAll("'", "''")}'`;
@@ -17,9 +23,9 @@ export function kgDdl(norm: string): string {
   const kindDoc = LINE_KIND_IDS.map((id) => `${id}＝${LINE_KINDS[id].label}`).join("；");
   const slotDoc = SLOT_KIND_IDS.map((id) => `{${id}}＝${SLOT_KINDS[id].label}`).join("、");
   return `
-DROP SCHEMA IF EXISTS ${k} CASCADE;
-CREATE SCHEMA ${k};
-COMMENT ON SCHEMA ${k} IS ${lit(`知識圖譜的單元表（P2-3c）。由 \`pnpm --filter @ziwei/ontology-pipeline v4 units build\` 從 ${norm} 整個重建，不手改；驗證用 \`units verify\`。每一列都帶 license 與 source_id。`)};
+CREATE SCHEMA IF NOT EXISTS ${k};
+COMMENT ON SCHEMA ${k} IS ${lit(`知識圖譜的實驗庫。單元表（${OWN_TABLES.join("、")}）由 \`pnpm --filter @ziwei/ontology-pipeline units:build\` 從 ${norm} 重建，不手改，驗證用 \`units:verify\`；其餘的表屬於別的指令（rules：induce；source_units 等：sources/main.ts），units build 不刪它們。每一列都帶 license 與 source_id。`)};
+DROP TABLE IF EXISTS ${OWN_TABLES.map((t) => `${k}.${t}`).join(", ")} CASCADE;
 
 CREATE TABLE ${k}.sources (
   id smallint PRIMARY KEY,
@@ -121,6 +127,32 @@ CREATE TABLE ${k}.unit_deps (
 COMMENT ON TABLE ${k}.unit_deps IS ${lit("結構單元的依附：結構單元只在它依附的單元至少出現一個時才出現。依據是全量讀本中的共現：dep_id 出現在 structure_id 的作用範圍內（範圍規則見 units/scan.ts 的 scopeOf：標題到下一個同級或更高級標題；引言、小標往後到段落結束；〔词义〕往前到段落開頭；> 引言／附註取所在標題段的前後；段落內沒有可依附的行時退到標題範圍）。只依附渲染或內容單元，不依附其他結構單元。")};
 ${c("unit_deps", "readings", "兩者在同一讀本、且 dep 在範圍內的讀本數（同一讀本只算一次）。")}
 CREATE INDEX unit_deps_dep ON ${k}.unit_deps (dep_id);
+
+CREATE TABLE ${k}.structure_anchors (
+  structure_id integer NOT NULL,
+  topic text NOT NULL CHECK (topic IN (${inList(TOPICS.map((t) => t.id))})),
+  dep_id integer NOT NULL,
+  PRIMARY KEY (structure_id, topic, dep_id),
+  FOREIGN KEY (structure_id, dep_id) REFERENCES ${k}.unit_deps (structure_id, dep_id) ON DELETE CASCADE
+);
+COMMENT ON TABLE ${k}.structure_anchors IS ${lit("結構單元（〔词义〕以外：標題、引言、小標、分隔線）的出現規則（P2-3d2，units/struct-rules.ts）：結構單元在主題 topic 的讀本出現 ⇔ 讀本裡出現它在該主題的某個錨點 dep_id，而且錨點在它的範圍內（範圍同 unit_deps）。錨點＝依附對象中，該主題讀本裡每次出現都落在這個結構單元範圍內的行。兩個方向都由 units verify 對全量讀本重算。")};
+${c("structure_anchors", "dep_id", "錨點：unit_deps 裡的依附對象（刪掉依附關係，錨點跟著刪）。")}
+CREATE INDEX structure_anchors_dep ON ${k}.structure_anchors (dep_id, topic);
+
+CREATE TABLE ${k}.gloss_triggers (
+  unit_id integer PRIMARY KEY REFERENCES ${k}.units (id),
+  terms text[] NOT NULL CHECK (cardinality(terms) > 0)
+);
+COMMENT ON TABLE ${k}.gloss_triggers IS ${lit(`〔词义〕名詞解釋的觸發（P2-3d2，units/struct-rules.ts）：這一行出現在段落裡時會帶出哪些術語、依什麼順序。〔词义〕的規則：段落（連續的依附行）各行的 terms 依行序串起，扣掉同一讀本前面〔词义〕已解釋過的術語，取前 ${GLOSS_MAX_TERMS} 個；不是空的，段後就接 gloss_lines 裡（主題, 術語序列）對應的那一行，否則不接。terms 是由全量讀本求出的上界（每次出現時，段後〔词义〕的術語加上先前已解釋的術語的交集；〔词义〕列滿 ${GLOSS_MAX_TERMS} 個的段落不參與）。沒有列的行不觸發任何術語。`)};
+${c("gloss_triggers", "terms", "觸發的術語（〔词义〕裡「術語：解釋」的術語部分），依在〔词义〕裡出現的順序。")}
+
+CREATE TABLE ${k}.gloss_lines (
+  topic text NOT NULL CHECK (topic IN (${inList(TOPICS.map((t) => t.id))})),
+  terms text[] NOT NULL CHECK (cardinality(terms) BETWEEN 1 AND ${GLOSS_MAX_TERMS}),
+  unit_id integer NOT NULL REFERENCES ${k}.units (id),
+  PRIMARY KEY (topic, terms)
+);
+COMMENT ON TABLE ${k}.gloss_lines IS ${lit("（主題, 術語序列）→〔词义〕行。同一組術語在不同主題的解釋文字可能不同（例：「耗」「桃花」「官印」各有幾種寫法），所以鍵含主題。全量實測一個鍵只對到一行。")};
 
 CREATE TABLE ${k}.build_stats (
   key text PRIMARY KEY,

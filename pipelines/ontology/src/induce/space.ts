@@ -36,6 +36,32 @@ export function buildFactSpace(): FactSpace {
   return { colFact: Int32Array.from(cols), factCol, colTopic: Int8Array.from(topics) };
 }
 
+// ── 規則文字的名稱（kg.rules.dnf 的元素） ──
+
+/**
+ * 否定的前綴：kg.rules.dnf 的元素是事實名稱字串，「!p.ming.star.ziwei」表示「命宮沒有紫微」。
+ * 唯一決定點：induce 寫入、induce:verify 求值、相關性判斷都經過這裡。
+ */
+export const NEGATION_PREFIX = "!";
+
+export interface Literal {
+  fact: string;
+  negated: boolean;
+}
+
+export function parseLiteral(name: string): Literal {
+  if (name.startsWith(NEGATION_PREFIX)) {
+    const fact = name.slice(NEGATION_PREFIX.length);
+    if (fact === "" || fact.startsWith(NEGATION_PREFIX)) throw new Error(`規則文字不合法（雙重否定或空名稱）：${name}`);
+    return { fact, negated: true };
+  }
+  return { fact: name, negated: false };
+}
+
+export function literalName(fact: string, negated: boolean): string {
+  return negated ? NEGATION_PREFIX + fact : fact;
+}
+
 // ── 相關性（過擬合防護） ──
 
 const STAR_RE = new RegExp(alternation(STAR_LIST.map((s) => s.upstream).sort((a, b) => b.length - a.length)), "gu");
@@ -93,7 +119,7 @@ export type Relation = "slot" | "context" | "unrelated";
  * - unrelated：兩者皆非，例：「天梁化科入官禄」被歸成「贪狼在父母化权∧官禄天梁」裡的「贪狼在父母化权」。
  */
 export function relationOf(name: string, slots: LineSlots, topicPalace: PalaceId): Relation {
-  const tok = factTokens(name);
+  const tok = factTokens(parseLiteral(name).fact);
   for (const s of slots.stars) if (tok.has(s)) return "slot";
   for (const p of slots.palaces) if (tok.has(p)) return "slot";
   for (const b of slots.branches) if (tok.has(b)) return "slot";

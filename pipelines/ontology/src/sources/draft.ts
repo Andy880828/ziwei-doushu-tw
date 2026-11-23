@@ -1,5 +1,5 @@
-// 經 LiteLLM 起草 mixed 行的去倪師版本。結果先寫進 data/derived/sources/ 的 jsonl（付過錢的東西不放只會被
-// `units build` 整個 DROP 的 schema 裡），再由 load-drafts 寫進 kg.nc_free_variants。
+// 經 LiteLLM 起草 mixed 行的去倪師版本。結果先寫進 data/derived/sources/ 的 jsonl（付過錢的東西不只放在
+// 可重建的實驗庫裡：kg.nc_free_variants 在單元換了內容時會被 units build 移除），再由 load-drafts 寫進 kg.nc_free_variants。
 //
 // 對象：kg.units 裡 nc = mixed 的內容與結構單元（逐行），以及 mixed 渲染單元所屬的樣板（樣板層級，不存渲染後的文字）。
 // 可以重跑：已有合格草稿（同一份原文雜湊、同一版提示詞）的對象會跳過；不合格的帶著問題清單再送一次，最多 MAX_ATTEMPTS 次。

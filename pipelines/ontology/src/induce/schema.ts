@@ -1,6 +1,6 @@
 // kg.rules／kg.induce_stats 的 DDL 與 COMMENT（P2-3d1：內容單元的出現條件）。
-// 只動這兩張表，不碰 kg 既有的表。注意：`units build` 會 DROP SCHEMA kg CASCADE 整個重建，
-// 這兩張表會跟著消失；單元 id 是 v4_norm.lines.id，重建後不變，重跑 `induce` 即可。
+// 只動這兩張表，不碰 kg 既有的表。`units build` 只重建它自己的表，這兩張會保留；
+// 重建後它會檢查 kg.rules 引用的單元是否仍是同一行，不是就移除這兩張表並報錯要求重跑 induce（units/downstream.ts）。
 import { TOPICS } from "@ziwei/domain";
 import { KG } from "../units/schema.ts";
 import { FAIL_CLASSES } from "./failures.ts";
@@ -44,12 +44,12 @@ CREATE TABLE ${k}.rules (
   CHECK ((status = 'none') = (fail_class IS NOT NULL)),
   CHECK (status = 'none' OR (induce_fp = 0 AND induce_fn = 0))
 );
-COMMENT ON TABLE ${k}.rules IS ${lit(`內容單元（${k}.units.klass = 'content'）在各主題讀本中出現的條件，一個（單元, 主題）一列。由 \`pnpm --filter @ziwei/ontology-pipeline induce\` 在全量 674,976 盤上歸納後整表重建（不手改），\`induce:verify\` 逐盤重算並寫入 verified_*。規則是事實名稱的 DNF：dnf 為 [[事實, …], …]，外層是「或」、內層是「且」；[[]]＝該主題每盤都出現。事實名稱見 @ziwei/knowledge 的 vocabulary.ts，存名稱不存 id（id 會隨字典改變）。單宮主題角色（t.<主題>.self 等）只是 p.<宮> 的別名，不用。注意：units build 會 DROP SCHEMA ${k} CASCADE，這張表會跟著消失，要重跑 induce。`)};
+COMMENT ON TABLE ${k}.rules IS ${lit(`內容單元（${k}.units.klass = 'content'）在各主題讀本中出現的條件，一個（單元, 主題）一列。由 \`pnpm --filter @ziwei/ontology-pipeline induce\` 在全量 674,976 盤上歸納後整表重建（不手改），\`induce:verify\` 逐盤重算並寫入 verified_*。規則是事實名稱的 DNF：dnf 為 [[文字, …], …]，外層是「或」、內層是「且」；[[]]＝該主題每盤都出現。文字是事實名稱，前綴「!」表示否定（例：!p.ming.star.ziwei＝命宮沒有紫微；induce/space.ts 的 NEGATION_PREFIX）。否定只在正向事實只拼得出析取或歸納不出、而且用了否定項數變少時才用。事實名稱見 @ziwei/knowledge 的 vocabulary.ts，存名稱不存 id（id 會隨字典改變）。單宮主題角色（t.<主題>.self 等）只是 p.<宮> 的別名，不用。units build 重建單元表時保留這張表；若它引用的單元換了內容（例：v4_norm 重新入庫使行 id 位移），units build 會移除這張表並報錯，要重跑 induce。`)};
 ${c("rules", "unit_id", `內容單元 id（${k}.units.id＝v4_norm.lines.id）。`)}
 ${c("rules", "topic", "主題 id（@ziwei/domain 的 TOPICS）。同一單元在不同主題各自歸納。")}
 ${c("rules", "status", "always＝該主題每盤都有；conj＝單一合取；dnf＝多項析取；none＝歸納不出（看 fail_class）。")}
 ${c("rules", "tier", "規則用到的候選層：slot＝只用「提到行內星宮或主題宮位」的事實就找到；all＝要用到全部事實。none 時為 NULL。")}
-${c("rules", "dnf", "規則本體：事實名稱的 DNF（jsonb 二維陣列）。none 時為 NULL。")}
+${c("rules", "dnf", "規則本體：文字的 DNF（jsonb 二維陣列）；文字＝事實名稱，或「!」加事實名稱（否定）。none 時為 NULL。")}
 ${c("rules", "terms", `析取項數（always 記 1、none 記 0）。上限 ${MAX_TERMS}（induce/learn.ts 的 MAX_TERMS），超過算歸納不出。`)}
 ${c("rules", "atoms", "全部項的事實數合計。")}
 ${c("rules", "support", "全量中該主題讀本含這個單元的盤數（同一讀本出現多次只算一次）。")}

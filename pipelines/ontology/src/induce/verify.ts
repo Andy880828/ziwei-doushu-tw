@@ -1,5 +1,5 @@
 // `induce-verify`：獨立重算 kg.rules 每條規則在全量上的誤判與漏判，寫回 verified_*，印出驗收數字。
-// 不重用歸納的共享事實欄：worker 逐盤重新排盤、重抽事實（verify-year.ts），規則以名稱經 factId 換成 id。
+// 不重用歸納的共享事實欄：worker 逐盤重新排盤、重抽事實（verify-year.ts），規則以名稱經 factId 換成 id（否定文字「!名稱」換成 ~id）。
 // 失敗條件（回傳非 0）：任何規則誤判或漏判不為 0；讀本裡出現的（主題, 內容單元）在 kg.rules 沒有列；
 // 重數的出現盤數與 support 不同；盤數、讀本數、出現次數與 induce_stats 不同。
 import { createHash } from "node:crypto";
@@ -10,6 +10,7 @@ import { describeError, log } from "../log.ts";
 import { KG } from "../units/schema.ts";
 import { FAIL_CLASSES } from "./failures.ts";
 import { readCorpus } from "./run.ts";
+import { parseLiteral } from "./space.ts";
 import type { VerifyInit, VerifyPartial } from "./verify-year.ts";
 import { runTasks, type SharedInit, type VerifyTask } from "./workers.ts";
 
@@ -59,7 +60,12 @@ export async function runInduceVerify(opt: InduceVerifyOptions): Promise<number>
       if (r.dnf) {
         ruled[ti]!.push(i);
         for (const term of r.dnf) {
-          for (const nm of term) atoms.push(factId(nm));
+          // 否定文字存成 ~id（負數），verify-year 依正負號求值
+          for (const nm of term) {
+            const lit = parseLiteral(nm);
+            const id = factId(lit.fact);
+            atoms.push(lit.negated ? ~id : id);
+          }
           atomOff.push(atoms.length);
         }
       }

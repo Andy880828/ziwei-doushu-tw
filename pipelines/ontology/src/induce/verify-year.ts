@@ -44,6 +44,7 @@ export interface VerifyInit {
   termOff: Int32Array;
   /** 項 → 在 atoms 的起點；長度＝項數＋1 */
   atomOff: Int32Array;
+  /** 事實 id；否定文字存成 ~id（負數）：該事實不成立才算真 */
   atoms: Int32Array;
   /** 列 → 內容序（反查出現與否） */
   rowContent: Int32Array;
@@ -123,7 +124,8 @@ export async function verifyYear(init: VerifyInit, norm: string, y: number): Pro
         for (let t = init.termOff[r]!; t < init.termOff[r + 1]! && !pred; t++) {
           let ok = true;
           for (let j = init.atomOff[t]!; j < init.atomOff[t + 1]!; j++) {
-            if (stamp[init.atoms[j]!] !== epoch) {
+            const a = init.atoms[j]!;
+            if ((stamp[a < 0 ? ~a : a] === epoch) === (a < 0)) {
               ok = false;
               break;
             }

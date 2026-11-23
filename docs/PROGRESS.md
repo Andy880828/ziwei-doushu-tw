@@ -55,7 +55,7 @@
 | P2-3e | ⬜ 未開始 | 編譯圖譜檔，加上 `packages/knowledge` 的載入、查詢與倪師層開關 | `packages/knowledge/src/**`、`packages/knowledge/test/**` | 單主題查詢 p99 < 1 ms（PRD「檢索速度」以單一主題計，含事實抽取、不含排盤）；關閉倪師層後 NC 單元 0、區塊標題不殘留；圖譜檔 < 15 MB |
 | P2-3f | ⬜ 未開始 | 全量驗證關卡：逐讀本比對「推出的集合＝實際集合」，渲染單元逐字相等，按年份平行 | `pipelines/ontology/src/verify-kg.ts` | 8,774,688 讀本全部相等；探針（改一條規則、拿掉一個事實）各自變紅 |
 | P2-4 | 🔄 進行中 | 匯入古籍原文、倪師原話、17 集康奈爾筆記（上游 `docs/tianji-ziwei/`），逐筆標授權；v4 裡 1,318 行 `mixed` 的去倪師版本（LLM 起草、人工審）：其中 898 行屬渲染單元，要在樣板層級做（87 個樣板），其餘是 380 行內容、40 行結構，版本本身要通過同一個 NC 偵測器。繁體原文不可經過 `@ziwei/zh` | 依 P2-3c 的單元 schema | 每個單元都有 `license` 與 `source`；關閉倪師層後查詢結果沒有 NC 單元 |
-| P2-5 | 🔄 進行中 | 對照實驗：NVIDIA auto-ontology 對兩種形狀各跑一次，先用官方預設模型，再換 Claude（經 LiteLLM）。只產報告，不進產品路徑 | `pipelines/ontology/experiments/**` | 4 次執行（2 形狀 × 2 模型）的產出與比較寫進報告；結論摘要回寫 ARCHITECTURE 的決策表 |
+| P2-5 | ✅ 完成並驗證 | NVIDIA auto-ontology（固定在 `c447003f`，Apache-2.0）的對照實驗：v4_raw 與 v4_norm 各跑一次 NIM 預設與 Claude（Claude 經 LiteLLM 的 OpenAI 相容端點，這是使用者同意的例外；嵌入與 rerank 四次都用 NIM），共四次，每次都完整跑完。工具的儲存放在獨立容器，連線用的 role 只有 SELECT，做完都已刪除。腳本在 `pipelines/ontology/experiments/auto-ontology/`，工具原始碼、venv 與產出不進版控 | `pipelines/ontology/experiments/**` | 主線檢查過 role 與容器都已刪除、金鑰只從環境讀、轉送器只記錄錯誤的 type 與 code。結論已回寫 ARCHITECTURE 的決策表：產出是欄位語意層，對產品路徑沒有幫助。Claude 實際花費約 US$0.55；NIM 的金額與剩餘額度從 API 查不到。0 次 429。每種組合只跑一次 |
 
 相依：P2-3b 與 P2-3c 可以平行（`packages/knowledge` 骨架與 pipelines 的相依由主線先建好，兩包都不改 `pnpm-lock.yaml`）→ P2-3d → P2-3e → P2-3f。P2-3c → P2-4。P2-2 → P2-5。
 

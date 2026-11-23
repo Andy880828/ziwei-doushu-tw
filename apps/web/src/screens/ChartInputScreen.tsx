@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {ComponentProps} from 'react';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
@@ -22,6 +22,8 @@ import {branchName, clockLabel, lunarDayName, lunarMonthName, utcOffsetLabel} fr
 import {useChartSession} from '../chart-session';
 import {buildBirthInput, buildRequest, fixErrors, INITIAL_FORM, invalidErrors} from '../input/birth-form';
 import type {BirthFormState, FieldErrors, FormField} from '../input/birth-form';
+import {leapCheckbox, lunarDayHint} from '../input/lunar-year';
+import {useLunarYear} from '../input/use-lunar-year';
 import {useRouter} from '../router';
 
 type TimeValue = Parameters<NonNullable<ComponentProps<typeof TimeInput>['onChange']>>[0] & string;
@@ -134,6 +136,14 @@ export function ChartInputScreen() {
     return s ? {status: s} : {};
   };
   const isLunar = form.dateCalendar === 'lunar';
+  const lunarYear = useLunarYear(form);
+  const leap = leapCheckbox(lunarYear, form);
+  const dayHint = lunarDayHint(lunarYear, form);
+  // 查到的答案與目前的勾選矛盾（換了年份或月份）：取消勾選，不留一個送出必錯的狀態
+  const mustClearLeap = leap.mustClear && form.isLeapMonth;
+  useEffect(() => {
+    if (mustClearLeap) setForm((f) => (f.isLeapMonth ? {...f, isLeapMonth: false} : f));
+  }, [mustClearLeap]);
 
   return (
     <div className="page input-page">
@@ -246,6 +256,7 @@ export function ChartInputScreen() {
                     value={form.day === null ? null : String(form.day)}
                     onChange={(v) => update({day: v === null ? null : Number(v)}, ['date'])}
                     placeholder="選擇日期"
+                    {...(dayHint ? {status: {type: 'error' as const, message: dayHint}} : {})}
                   />
                 ) : (
                   <NumberInput
@@ -262,7 +273,8 @@ export function ChartInputScreen() {
               {isLunar && (
                 <CheckboxInput
                   label="閏月"
-                  description="這一年有沒有閏這個月，送出後由排盤確認；沒有的話會請你修正。"
+                  description={leap.description}
+                  isDisabled={leap.isDisabled}
                   value={form.isLeapMonth}
                   onChange={(v) => update({isLeapMonth: v}, ['date'])}
                 />

@@ -9,6 +9,7 @@ import { AdminController } from "./accounts/admin.controller.ts";
 import { AgentController } from "./agent/agent.controller.ts";
 import type { AgentRuntimeResult } from "./agent/runtime.ts";
 import { AuthController, type RateLimits } from "./auth/auth.controller.ts";
+import { CalendarController } from "./calendar/calendar.controller.ts";
 import { ChartComputeController } from "./charts/compute.controller.ts";
 import { computeChart, type ComputeChart } from "./charts/chart-dto.ts";
 import { ChartsController } from "./charts/charts.controller.ts";
@@ -41,7 +42,7 @@ class ApiModule {
   static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult, compute: ComputeChart): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [AuthController, AdminController, ChartComputeController, ChartsController, ConversationsController, AgentController],
+      controllers: [AuthController, AdminController, ChartComputeController, CalendarController, ChartsController, ConversationsController, AgentController],
       providers: [
         { provide: DB, useValue: db },
         { provide: LOGGER, useValue: log },

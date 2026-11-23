@@ -4,8 +4,8 @@
 //   - 預設 `/api`（同源）。開發時 Vite 把 `/api/*` 代理到 127.0.0.1:3100 並去掉 `/api` 前綴（見 vite.config.ts）；
 //     正式部署時由反向代理做同樣的事。
 //   - 建置時設 VITE_API_BASE_URL 可以改成別的位置（例如 https://api.example.com）。跨網域時後端要另外開 CORS，目前沒有。
-import {computeChartResponseSchema} from '@ziwei/contracts';
-import type {ComputeChartRequest, ComputeChartResponse} from '@ziwei/contracts';
+import {computeChartResponseSchema, lunarYearResponseSchema} from '@ziwei/contracts';
+import type {ComputeChartRequest, ComputeChartResponse, LunarYearQuery, LunarYearResponse} from '@ziwei/contracts';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '');
 
@@ -52,20 +52,28 @@ function fieldsOf(body: unknown): ApiFieldError[] {
   );
 }
 
-/** POST /charts/compute。signal 用來在使用者重送時取消上一筆。 */
-export async function computeChart(
-  request: ComputeChartRequest,
-  options: {signal?: AbortSignal; fetchImpl?: FetchLike} = {},
-): Promise<ApiOutcome<ComputeChartResponse>> {
-  const doFetch: FetchLike = options.fetchImpl ?? ((input, init) => fetch(input, init));
+interface CallOptions {
+  signal?: AbortSignal;
+  fetchImpl?: FetchLike;
+}
+
+/** 只要有 safeParse 就行：web 不直接依賴 zod，schema 都來自 @ziwei/contracts */
+interface Parser<T> {
+  safeParse(input: unknown): {success: true; data: T} | {success: false; error: {issues: unknown}};
+}
+
+/** 共用的呼叫與分類：網路、429、5xx、400、回應形狀（用契約的 schema 驗）。 */
+async function callApi<T>(
+  path: string,
+  init: RequestInit,
+  schema: Parser<T>,
+  label: string,
+  options: CallOptions,
+): Promise<ApiOutcome<T>> {
+  const doFetch: FetchLike = options.fetchImpl ?? ((input, i) => fetch(input, i));
   let res: Response;
   try {
-    res = await doFetch(`${API_BASE}/charts/compute`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(request),
-      ...(options.signal ? {signal: options.signal} : {}),
-    });
+    res = await doFetch(`${API_BASE}${path}`, {...init, ...(options.signal ? {signal: options.signal} : {})});
   } catch (err) {
     // 使用者自己取消的不算斷線，交給呼叫端忽略
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
@@ -84,11 +92,31 @@ export async function computeChart(
   if (res.status === 400) return {kind: 'invalid', fields: fieldsOf(body)};
   if (res.status !== 200) return {kind: 'bad-response', status: res.status};
 
-  // 跨信任邊界：用契約的 schema 驗形狀，驗不過就當成版本不一致，不把半懂的資料畫上盤
-  const parsed = computeChartResponseSchema.safeParse(body);
+  // 跨信任邊界：用契約的 schema 驗形狀，驗不過就當成版本不一致，不把半懂的資料畫上畫面
+  const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    console.error('排盤 API 回應不符合 @ziwei/contracts 的 schema', parsed.error.issues);
+    console.error(`${label} 回應不符合 @ziwei/contracts 的 schema`, parsed.error.issues);
     return {kind: 'bad-response', status: res.status};
   }
   return {kind: 'response', response: parsed.data};
+}
+
+/** POST /charts/compute。signal 用來在使用者重送時取消上一筆。 */
+export function computeChart(request: ComputeChartRequest, options: CallOptions = {}): Promise<ApiOutcome<ComputeChartResponse>> {
+  return callApi(
+    '/charts/compute',
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)},
+    computeChartResponseSchema,
+    '排盤 API',
+    options,
+  );
+}
+
+/** GET /calendar/lunar-years/:year。民國年的換算在後端做（query 的 era）；前端把使用者填的年份原樣送去。 */
+export function fetchLunarYear(year: number, query: LunarYearQuery, options: CallOptions = {}): Promise<ApiOutcome<LunarYearResponse>> {
+  const params = new URLSearchParams();
+  if (query.profile !== undefined) params.set('profile', query.profile);
+  if (query.era !== undefined) params.set('era', query.era);
+  const qs = params.toString();
+  return callApi(`/calendar/lunar-years/${year}${qs ? `?${qs}` : ''}`, {method: 'GET'}, lunarYearResponseSchema, '曆法 API', options);
 }

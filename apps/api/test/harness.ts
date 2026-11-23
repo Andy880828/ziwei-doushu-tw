@@ -99,7 +99,7 @@ export async function startApi(extraEnv: NodeJS.ProcessEnv = {}, entry = "src/ma
   const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", entry], { cwd: API_DIR, env: apiEnv(dbConfig, extraEnv) });
   let output = "";
   const baseUrl = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`API 20 秒內沒有啟動。輸出：\n${output}`)), 20_000);
+    const timer = setTimeout(() => reject(new Error(`API 60 秒內沒有啟動（機器忙碌時 tsx 冷啟動可超過 20 秒）。輸出：\n${output}`)), 60_000);
     const onData = (d: Buffer): void => {
       output += d.toString("utf8");
       const m = /ZIWEI_API_READY ([\d.]+):(\d+)/.exec(output);

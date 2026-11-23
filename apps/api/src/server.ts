@@ -20,6 +20,8 @@ export async function startServer(overrides: AppOverrides = {}): Promise<void> {
     const agent = loadAgentRuntime(process.env, root.child("agent"));
     if (agent.kind === "unconfigured") log.warn("AI 閘道沒有設定，AI 端點會回 503 ai_unavailable", { reason: agent.reason });
     const app = await createApp(db, root, agent, overrides);
+    // createApp 預設不信任代理；在反向代理後面時由 APP_TRUST_PROXY 打開（見 config.ts）
+    app.set("trust proxy", cfg.trustProxy);
     app.enableShutdownHooks();
     await app.listen(cfg.port, cfg.host);
     // APP_PORT=0 時由系統挑埠；log 與就緒行寫實際的埠。測試工具以 ZIWEI_API_READY 這一行判斷啟動完成

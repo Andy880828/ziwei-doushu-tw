@@ -12,7 +12,10 @@
     "test": "vitest run && pnpm --filter @ziwei/web test",
     "db:migrate": "pnpm --filter @ziwei/api db:migrate",
     "api": "pnpm --filter @ziwei/api start",
-    "web": "pnpm --filter @ziwei/web dev"
+    "web": "pnpm --filter @ziwei/web dev",
+    "deploy:local:up": "docker compose -f deploy/compose.yml --env-file .env up -d --build --wait",
+    "deploy:local:down": "docker compose -f deploy/compose.yml --env-file .env down",
+    "deploy:local:admin": "docker compose -f deploy/compose.yml --env-file .env exec -T api node dist/cli.mjs create-admin"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

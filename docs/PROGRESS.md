@@ -25,7 +25,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）、P4-5（畫面修整）、P5-1（本機部署打包）平行進行；P3-4b 要等 P2-3e。
+- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）、P4-5（畫面修整）、P5-1b（串流整段湧出）平行進行；P3-4b 要等 P2-3e。
 - **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -98,7 +98,8 @@
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
-| P5-1 | 🔄 進行中 | 本機部署打包：api 與 web 的映像、反向代理（SSE 不緩衝）、`deploy/compose.yml`（資料庫 volume 與開發用的分開）、migration、健康檢查、一鍵指令；預留圖譜檔的掛載點 | `deploy/**`、Dockerfile、`.dockerignore` | compose 起來後全部服務健康；Playwright 對容器走完整流程，SSE 第一個字的時間有量；down 再 up 之後資料還在；映像裡沒有 `.env`、`data/`、`pipelines/` |
+| P5-1 | ✅ 完成並驗證 | 檔案：`deploy/Dockerfile`（多階段，target 為 api 與 web，都以非 root 執行）、`deploy/compose.yml`、`deploy/caddy/Caddyfile`；白名單式的 `.dockerignore`。api 先用 esbuild 打包，映像裡沒有 dev 相依；打包偵測器會擋下沒登記的檔案與死條目。Caddy 同時負責靜態檔與代理，SSE 不緩衝。apps/api 只加了 `APP_TRUST_PROXY`：放在代理後面卻不設的話，速率限制會變成全站共用一個額度。指令：`pnpm deploy:local:up｜down｜admin`。`KNOWLEDGE_GRAPH_PATH` 只預留，api 還沒讀 | `deploy/**`、`.dockerignore`、`apps/api/src/{config,server}.ts` | agent 實測（主線在 P5-2 重建時再驗一次）：compose 全部 healthy；down 再 up 資料還在；映像裡沒有 `.env`、`pipelines`、`.git`；api 440 MB、web 103 MB，api 啟動約 3.5 秒；容器內完整流程花 US$0.094。主線確認 apps/api 97 項過。**發現的問題**：AI 文字是整段一次出現，同一輪 63 個文字事件在 1 ms 內全部到達；直連 api 也一樣，代理沒有緩衝。已另開 P5-1b 追查 |
+| P5-1b | 🔄 進行中 | 追查 AI 文字整段一次湧出的根因，可能在閘道、SDK 串流或 apps/api 的寫出，修好後量第一個字的時間與逐段到達的情形 | `packages/agent/**`、`apps/api/src/agent/**` | 文字事件逐段到達（量時間分佈）；P0 探針當時是逐段到達，要拿來對照 |
 | P5-2 | ⬜ 未開始 | 端到端驗收：Playwright 走主要流程並截圖錄影；個資的三種刪除、健康聲明出現在兩處、倪師層關閉後服務正常、來源標註出現在對外頁面 | `e2e/**` | PRD 成功標準逐條對到證據 |
 
 ## 阻塞中

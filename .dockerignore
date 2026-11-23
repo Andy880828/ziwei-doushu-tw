@@ -1,0 +1,37 @@
+# 建置 context 採白名單：預設全部排除，只放回映像建置要用的檔案。
+# 這樣 .env、data/、pipelines/、.git、各處的 node_modules 與 dist 一開始就進不了 context，
+# 不靠「記得把新的機密檔加進黑名單」。新增 workspace 套件時要在這裡加一行，否則建置會找不到它。
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+
+!apps/api/package.json
+!apps/api/tsconfig.json
+!apps/api/src/
+
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/index.html
+!apps/web/vite.config.ts
+!apps/web/vitest.config.ts
+!apps/web/src/
+!apps/web/test/
+!apps/web/public/
+
+!packages/*/package.json
+!packages/*/tsconfig.json
+!packages/*/src/
+!packages/agent/spec/
+!packages/engine/LICENSES/
+
+!deploy/api/
+!deploy/caddy/
+
+# 白名單目錄底下也可能有不該進來的東西
+**/node_modules
+**/dist
+**/.env
+**/.env.*

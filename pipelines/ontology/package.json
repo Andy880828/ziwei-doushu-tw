@@ -6,7 +6,9 @@
   "description": "離線管線：v4 資料集入庫（原樣與正規化）與驗證。執行期程式不可 import 本套件。",
   "scripts": {
     "typecheck": "tsc -p .",
-    "v4": "node --import tsx src/cli.ts"
+    "v4": "node --import tsx src/cli.ts",
+    "units:build": "node --import tsx src/cli.ts units-build",
+    "units:verify": "node --import tsx src/cli.ts units-verify"
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*",

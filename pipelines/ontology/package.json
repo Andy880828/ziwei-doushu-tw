@@ -10,7 +10,11 @@
     "units:build": "node --import tsx src/cli.ts units-build",
     "units:verify": "node --import tsx src/cli.ts units-verify",
     "induce": "node --max-old-space-size=8192 --import tsx src/cli.ts induce",
-    "induce:verify": "node --import tsx src/cli.ts induce-verify"
+    "induce:verify": "node --import tsx src/cli.ts induce-verify",
+    "render:induce": "node --max-old-space-size=12288 --import tsx src/cli.ts render-induce",
+    "render:verify": "node --max-old-space-size=8192 --import tsx src/cli.ts render-verify",
+    "select:induce": "node --max-old-space-size=8192 --import tsx src/cli.ts select-induce",
+    "select:verify": "node --max-old-space-size=8192 --import tsx src/cli.ts select-verify"
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*",

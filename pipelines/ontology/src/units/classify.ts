@@ -92,7 +92,8 @@ export function renderVerdict(v: TemplateVariation): RenderVerdict {
 }
 
 const STAR_RUN = String.raw`\{S\*?\}(?:\{H\})?(?:（\{B\}）|\[\{B\}\]|\[闲\]|（闲）)?`;
-const STAR_LIST_RE = new RegExp(`${STAR_RUN}(?:[、，,/／+＋]${STAR_RUN})*`, "gu");
+/** 家族鍵的星曜串列區段（渲染產生器 induce/render-common.ts 也用它切槽位） */
+export const STAR_LIST_RE = new RegExp(`${STAR_RUN}(?:[、，,/／+＋]${STAR_RUN})*`, "gu");
 
 /** 家族鍵：把「星＋四化＋亮度」的串列收成 {STARS}，同一種句型的各種星數變體歸成一族。只供彙總與報告。 */
 export function familyKey(template: string): string {

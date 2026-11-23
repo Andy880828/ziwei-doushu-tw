@@ -6,6 +6,9 @@
 //   pnpm --filter @ziwei/ontology-pipeline v4 units-verify [--suffix …]                 驗證 kg 的單元表
 //   pnpm --filter @ziwei/ontology-pipeline v4 induce [--workers 16] [--suffix …]        全量歸納內容單元的出現條件，重建 kg.rules（P2-3d1）
 //   pnpm --filter @ziwei/ontology-pipeline v4 induce-verify [--workers 16] [--suffix …] 逐盤重算 kg.rules 的誤判與漏判
+//   pnpm --filter @ziwei/ontology-pipeline v4 render-induce [--workers 16]              建渲染產生器（出現條件＋槽位算法），重建 kg.render_generators（P2-3d2b）
+//   pnpm --filter @ziwei/ontology-pipeline v4 render-verify [--workers 16] [--out f]    全量用正式渲染器逐字比對渲染行
+//   pnpm --filter @ziwei/ontology-pipeline v4 select-induce|select-verify [--probe-cap sid:主題:K]  選句規則（清單上限與次序）
 // --manifest 讓探針可以拿一份改過預期值的 MANIFEST 證明斷言會擋；正式入庫用預設的 data/raw/v4/MANIFEST.json。
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -20,6 +23,9 @@ import { runUnitsBuild } from "./units/build.ts";
 import { runUnitsVerify } from "./units/verify.ts";
 import { runInduce } from "./induce/run.ts";
 import { runInduceVerify } from "./induce/verify.ts";
+import { runRenderInduce } from "./induce/render-run.ts";
+import { runRenderVerify } from "./induce/render-verify.ts";
+import { runSelectInduce, runSelectVerify } from "./induce/select-run.ts";
 
 interface Args {
   cmd: string;
@@ -29,7 +35,7 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const [cmd = "", ...rest] = argv;
   const flags = new Map<string, string>();
-  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every"]);
+  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every", "out", "probe-cap"]);
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (!a.startsWith("--")) throw new Error(`無法解析的參數：${a}`);
@@ -127,8 +133,16 @@ async function main(): Promise<number> {
     case "induce-verify":
       if (flags.has("years")) throw new Error("induce-verify 一律驗全部年份，不接受 --years");
       return runInduceVerify({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
+    case "render-induce":
+      return runRenderInduce({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
+    case "render-verify":
+      return runRenderVerify({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers"), out: flags.get("out") });
+    case "select-induce":
+      return runSelectInduce({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
+    case "select-verify":
+      return runSelectVerify({ norm: schemas.norm, probeCap: flags.get("probe-cap") });
     default:
-      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify）`);
+      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify、render-induce、render-verify、select-induce、select-verify）`);
   }
 }
 

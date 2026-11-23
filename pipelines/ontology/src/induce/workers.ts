@@ -15,6 +15,7 @@ import { bitsetOf, complement, countBits } from "./bitset.ts";
 import { evaluate, learn, type LearnResult } from "./learn.ts";
 import { buildFactSpace, factTokens, type FactSpace } from "./space.ts";
 import { parseIntArray, verifyYear, type VerifyInit, type VerifyPartial } from "./verify-year.ts";
+import { renderVerifyYear, type RenderVerifyInit } from "./render-verify-year.ts";
 
 /** 每個共享記憶體區塊放幾欄（一欄 84 KB，1024 欄約 86 MB）。 */
 export const CHUNK_COLS = 1024;
@@ -32,6 +33,8 @@ export interface SharedInit {
   /** learn 用：留出驗證的分組（holdoutSide(k) = 0 的盤＝1，見 run.ts），見 runLearnTask */
   holdout?: Int32Array;
   verify?: VerifyInit;
+  /** render-verify 用（P2-3d2b） */
+  renderVerify?: RenderVerifyInit;
 }
 
 export interface ScanTask {
@@ -59,6 +62,10 @@ export interface LearnTask {
   positives: Int32Array;
   slotTokens: string[];
   topicPalace: string;
+  /** 只在這些盤上歸納（渲染槽位的 switch：在「產生器出現的盤」裡分辨值）；省略＝全量 */
+  universe?: Int32Array;
+  /** false＝不做留出驗證（switch 用；它的宇集是產生器出現的盤，不是全量） */
+  holdout?: boolean;
 }
 export interface LearnOutput {
   topic: number;
@@ -89,7 +96,12 @@ export interface VerifyTask {
   y: number;
 }
 
-export type Task = ScanTask | LearnTask | VerifyTask;
+export interface RenderVerifyTask {
+  kind: "render-verify";
+  y: number;
+}
+
+export type Task = ScanTask | LearnTask | VerifyTask | RenderVerifyTask;
 
 export function colViews(init: Pick<SharedInit, "chunks" | "words">, ncols: number): Int32Array[] {
   return Array.from({ length: ncols }, (_, c) => new Int32Array(init.chunks[Math.floor(c / CHUNK_COLS)]!, (c % CHUNK_COLS) * init.words * 4, init.words));
@@ -191,11 +203,12 @@ function runLearnTask(init: SharedInit, t: LearnTask): LearnOutput {
   }
   const t0 = performance.now();
   const positives = bitsetOf(init.n, t.positives);
-  const result = learn({ n: init.n, cols: v, topicCols, rank, positives });
+  const universe = t.universe ? bitsetOf(init.n, t.universe) : undefined;
+  const result = learn({ n: init.n, cols: v, topicCols, rank, positives, ...(universe ? { universe } : {}) });
   const ms = performance.now() - t0;
-  const check = result.status === "none" ? null : evaluate({ n: init.n, cols: v, positives }, result.terms);
+  const check = result.status === "none" ? null : evaluate({ n: init.n, cols: v, positives, ...(universe ? { universe } : {}) }, result.terms);
   let holdout: HoldoutResult | null = null;
-  if (result.status === "conj" || result.status === "dnf") {
+  if (t.holdout !== false && !universe && (result.status === "conj" || result.status === "dnf")) {
     const ha = init.holdout!;
     const hb = complement(ha, init.n);
     const side = (train: Int32Array, test: Int32Array): HoldoutSide | null => {
@@ -225,6 +238,7 @@ if (!isMainThread) {
     const run = async (): Promise<unknown> => {
       if (task.kind === "scan") return runScanTask(init, task);
       if (task.kind === "learn") return runLearnTask(init, task);
+      if (task.kind === "render-verify") return renderVerifyYear(init.renderVerify!, init.norm, task.y);
       return verifyYear(init.verify!, init.norm, task.y);
     };
     run().then(

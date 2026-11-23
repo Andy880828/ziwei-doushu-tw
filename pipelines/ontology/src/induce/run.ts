@@ -91,7 +91,7 @@ export interface Labels {
   occurrences: number;
 }
 
-function allocShared(n: number, ncols: number): { words: number; chunks: SharedArrayBuffer[] } {
+export function allocShared(n: number, ncols: number): { words: number; chunks: SharedArrayBuffer[] } {
   const words = wordsFor(n);
   const chunks: SharedArrayBuffer[] = [];
   for (let c = 0; c < ncols; c += CHUNK_COLS) chunks.push(new SharedArrayBuffer(Math.min(CHUNK_COLS, ncols - c) * words * 4));
@@ -99,7 +99,7 @@ function allocShared(n: number, ncols: number): { words: number; chunks: SharedA
 }
 
 /** 每個主題可用、且在全量上不是常數的欄（全 0 或全 1 的欄不可能有鑑別力）。 */
-function topicColumns(space: FactSpace, views: Int32Array[], n: number): { topicCols: Int32Array[]; constant: number } {
+export function topicColumns(space: FactSpace, views: Int32Array[], n: number): { topicCols: Int32Array[]; constant: number } {
   const ok = new Uint8Array(views.length);
   let constant = 0;
   for (let c = 0; c < views.length; c++) {

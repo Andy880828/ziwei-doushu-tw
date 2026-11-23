@@ -6,8 +6,8 @@
 //   - 圖譜工具（P2-3e）還沒接上：現在 AI 只能根據命盤結構回答，提示裡要明講。圖譜接上時改這裡與工具清單。
 //   - 台灣用語、繁體中文。
 
-/** 健康聲明。畫面（P3-5 前端）要顯示同一句；前端接上時把這個常數搬到兩邊共用的套件，不要各寫一份。 */
-export const HEALTH_DISCLAIMER = "僅供參考、非醫療建議";
+// 健康聲明的唯一一份在 @ziwei/contracts（前端畫面也從那裡 import）。
+import { HEALTH_DISCLAIMER } from "@ziwei/contracts";
 
 export interface SystemPromptInput {
   /** 今天的日期（台灣時間，YYYY-MM-DD），由後端換算好 */

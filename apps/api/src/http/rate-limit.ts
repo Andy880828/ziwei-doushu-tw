@@ -1,8 +1,18 @@
-// 固定窗口的失敗次數計數器（記憶體內）。用在登入與註冊。
+// 固定窗口的次數計數器（記憶體內）。用在登入與註冊（只算失敗）、匿名排盤（每次都算）。
 //
 // 已知限制：只在單一程序內有效，重啟就歸零，多個 API 程序之間不共享。
 // 目前部署是單一程序（docs/ARCHITECTURE.md「部署拓撲」）；重評觸發條件：API 跑超過一個程序時，
 // 改存 PostgreSQL（例如以 key 為主鍵的 UPSERT），不另引 Redis。
+import type { Request } from "express";
+import { ApiError } from "./errors.ts";
+
+/** 被擋下時的回應（429＋Retry-After）。登入、註冊、匿名排盤共用。 */
+export const tooMany = (seconds: number): ApiError =>
+  new ApiError(429, "too_many_attempts", `嘗試次數太多，請 ${seconds} 秒後再試`, undefined, { "Retry-After": String(seconds) });
+
+/** 速率限制用的來源 IP（trust proxy 關著，就是連線的對端位址） */
+export const clientIp = (req: Request): string => req.ip ?? req.socket.remoteAddress ?? "unknown";
+
 export interface RateLimitRule {
   /** 窗口內最多幾次 */
   limit: number;

@@ -49,6 +49,7 @@ PostgreSQL 17
 ```
 packages/domain      列舉與型別的唯一決定點
 packages/zh          簡轉繁的唯一決定點（不依賴其他套件）
+packages/contracts   API 契約：BirthInput、命盤 DTO、共用常數；前後端都從這裡取
       ▲
 packages/engine      排盤（純函式）
       ▲
@@ -59,7 +60,7 @@ packages/agent       Claude 迴圈、工具、Claude 串流 → AG-UI 事件
 apps/api             NestJS：帳號、額度、命盤、對話、AG-UI 端點
 ```
 
-`apps/web` 只依賴 `packages/domain` 與 API 的契約型別。`pipelines/` 是離線工具，執行期程式不 import 它，只讀它產出的編譯檔。
+`apps/web` 只依賴 `packages/domain` 與 `packages/contracts`（API 的契約型別）。`pipelines/` 是離線工具，執行期程式不 import 它，只讀它產出的編譯檔。
 
 不可違反的規則：
 

@@ -13,7 +13,7 @@ import type { Db } from "../db/pool.ts";
 import { pgErrorCode } from "../db/pool.ts";
 import { CurrentUser, Public, type AuthedRequest } from "../http/auth.guard.ts";
 import { ApiError, parseInput } from "../http/errors.ts";
-import type { RateLimiter } from "../http/rate-limit.ts";
+import { clientIp, tooMany, type RateLimiter } from "../http/rate-limit.ts";
 import { DB, LOGGER, RATE_LIMITS } from "../http/tokens.ts";
 import type { Logger } from "../logging/logger.ts";
 import { aiEligibility } from "../quota/ledger.ts";
@@ -25,6 +25,8 @@ export interface RateLimits {
   loginByName: RateLimiter;
   loginByIp: RateLimiter;
   registerByIp: RateLimiter;
+  /** 匿名排盤（POST /charts/compute）：同一個 IP 每個窗口最多幾次，每次請求都算 */
+  computeByIp: RateLimiter;
 }
 
 export const passwordSchema = z
@@ -48,10 +50,6 @@ export function publicUser(u: UserRow): { id: string; username: string; role: st
 }
 
 const INVALID_CREDENTIALS = (): ApiError => new ApiError(401, "invalid_credentials", "使用者名稱或密碼不正確");
-const tooMany = (seconds: number): ApiError =>
-  new ApiError(429, "too_many_attempts", `嘗試次數太多，請 ${seconds} 秒後再試`, undefined, { "Retry-After": String(seconds) });
-
-const clientIp = (req: AuthedRequest): string => req.ip ?? req.socket.remoteAddress ?? "unknown";
 
 @Controller()
 export class AuthController {

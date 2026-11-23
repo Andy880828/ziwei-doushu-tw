@@ -9,13 +9,15 @@ import { AdminController } from "./accounts/admin.controller.ts";
 import { AgentController } from "./agent/agent.controller.ts";
 import type { AgentRuntimeResult } from "./agent/runtime.ts";
 import { AuthController, type RateLimits } from "./auth/auth.controller.ts";
+import { ChartComputeController } from "./charts/compute.controller.ts";
+import { computeChart, type ComputeChart } from "./charts/chart-dto.ts";
 import { ChartsController } from "./charts/charts.controller.ts";
 import { ConversationsController } from "./conversations/conversations.controller.ts";
 import type { Db } from "./db/pool.ts";
 import { AuthGuard } from "./http/auth.guard.ts";
 import { ApiExceptionFilter, routeOf } from "./http/errors.ts";
 import { RateLimiter } from "./http/rate-limit.ts";
-import { AGENT_RUNTIME, DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
+import { AGENT_RUNTIME, CHART_COMPUTE, DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
 import { NestLoggerAdapter, requestContext, type Logger } from "./logging/logger.ts";
 
 const MINUTE = 60_000;
@@ -28,28 +30,39 @@ export function defaultRateLimits(): RateLimits {
     loginByIp: new RateLimiter({ limit: 30, windowMs: 15 * MINUTE }),
     // 同一個 IP 一小時內最多註冊 10 次
     registerByIp: new RateLimiter({ limit: 10, windowMs: 60 * MINUTE }),
+    // 匿名排盤：同一個 IP 每分鐘 60 次。一般使用（改輸入、切設定組、換 asOf）一分鐘遠低於這個數；
+    // 擋的是批量爬盤。排一張盤是毫秒級的純計算，這個上限不是為了保護 CPU。
+    computeByIp: new RateLimiter({ limit: 60, windowMs: MINUTE }),
   };
 }
 
 @Module({})
 class ApiModule {
-  static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult): DynamicModule {
+  static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult, compute: ComputeChart): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [AuthController, AdminController, ChartsController, ConversationsController, AgentController],
+      controllers: [AuthController, AdminController, ChartComputeController, ChartsController, ConversationsController, AgentController],
       providers: [
         { provide: DB, useValue: db },
         { provide: LOGGER, useValue: log },
         { provide: RATE_LIMITS, useValue: limits },
         { provide: AGENT_RUNTIME, useValue: agent },
+        { provide: CHART_COMPUTE, useValue: compute },
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     };
   }
 }
 
-export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, limits: RateLimits = defaultRateLimits()): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(ApiModule.create(db, log, limits, agent), {
+export interface AppOverrides {
+  limits?: RateLimits;
+  /** 排盤管線；只有測試的故障注入入口（test/fault-entry.ts）會換掉 */
+  computeChart?: ComputeChart;
+}
+
+export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
+  const module = ApiModule.create(db, log, overrides.limits ?? defaultRateLimits(), agent, overrides.computeChart ?? computeChart);
+  const app = await NestFactory.create<NestExpressApplication>(module, {
     logger: new NestLoggerAdapter(log),
     bodyParser: false,
   });

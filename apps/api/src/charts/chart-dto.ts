@@ -1,0 +1,159 @@
+// 引擎輸出 → 命盤 DTO（@ziwei/contracts 的 ComputeChartResponse）。純函式：不讀時鐘、不做 IO。
+//
+// 這裡只「搬運」引擎已經算好的值、換成 domain 的 id，不新增任何安星、四化、亮度或運限規則：
+//   - 宮位、星曜落宮、主星、空宮借對宮、大限區間：NatalChart.palaces
+//   - 星的分組：主星＝palace.majors；輔煞星＝引擎 aux 的星；其餘＝引擎 misc 的雜曜
+//   - 上游亮度：引擎 brightnessOf（按最終落宮的地支查）；v4 亮度：@ziwei/knowledge 的 V4_TONE_TABLE／V4_LEVEL_TABLE
+//   - 生年四化：NatalChart.sihua
+//   - 宮名慣用語：引擎的設定組（CHART_PROFILE_SETTINGS[profile].palaceNaming）
+//   - 時間層：引擎 natalAsOf（虛歲）與 horoscope（大限、童限、流年），兩者都經過 baseline 差分驗證
+// 與引擎輸出的一致性由 test/chart-dto.test.ts 以 1,000 組固定種子的輸入守住。
+import type { ChartDto, ChartStarDto, ComputeChartResponse, TimeLayersDto } from "@ziwei/contracts";
+import { BRANCHES, SIHUA, STEMS, branchIndex, type BranchId, type ChartProfileId, type Sexagenary, type StarId, type StemId } from "@ziwei/domain";
+import {
+  CALENDAR_RANGE,
+  CHART_PROFILE_SETTINGS,
+  brightnessOf,
+  chartFromBirth,
+  daysFromCivil,
+  horoscope,
+  natalAsOf,
+  solarToLunar,
+  type BirthInput,
+  type ChartFromBirthResult,
+  type NatalChart,
+  type StemLayer,
+  type Ymd,
+} from "@ziwei/engine";
+import { V4_LEVEL_TABLE, V4_TONE_TABLE } from "@ziwei/knowledge";
+import { fixFieldOf } from "./birth-input.ts";
+
+type ChartResult = Extract<ChartFromBirthResult, { kind: "chart" }>;
+type Transforms = Extract<TimeLayersDto, { kind: "resolved" }>["yearly"]["transforms"];
+
+const branchIdAt = (i: number): BranchId => BRANCHES[i]!.id;
+const pillar = (p: Sexagenary): { stem: StemId; branch: BranchId } => ({ stem: p.stem.id, branch: p.branch.id });
+
+/** v4 亮度：沒有這顆星的表回 null；表裡這一格是 null（v4 沒出現過）回 "unobserved" */
+function v4BrightnessOf(star: StarId, branchIdx: number): ChartStarDto["brightnessV4"] {
+  const toneRow = V4_TONE_TABLE[star];
+  const levelRow = V4_LEVEL_TABLE[star];
+  if (toneRow === undefined && levelRow === undefined) return null;
+  return { tone: toneRow?.[branchIdx] ?? "unobserved", level: levelRow?.[branchIdx] ?? "unobserved" };
+}
+
+export function toChartDto(r: ChartResult): ChartDto {
+  const c = r.chart;
+  const star = (id: StarId, branchIdx: number): ChartStarDto => ({
+    id,
+    brightnessUpstream: brightnessOf(id, branchIdx)?.id ?? null,
+    brightnessV4: v4BrightnessOf(id, branchIdx),
+    natalSihua: c.sihua[id] ?? null,
+  });
+  return {
+    profile: r.profile,
+    palaceNaming: CHART_PROFILE_SETTINGS[r.profile].palaceNaming,
+    birth: {
+      solarDate: { year: r.birthDate.year, month: r.birthDate.month, day: r.birthDate.day },
+      chartDate: { year: c.input.year, month: c.input.month, day: c.input.day },
+      hourBranch: branchIdAt(c.input.hourBranchIndex),
+      lunarDate: { year: c.calendar.lunar.raw.year, month: c.calendar.lunar.raw.month, day: c.calendar.lunar.raw.day, isLeapMonth: c.calendar.lunar.raw.isLeap },
+      clock:
+        r.clock === undefined
+          ? null
+          : { utcOffsetMinutes: r.clock.reading.offsetMinutes, overlap: r.clock.overlap ?? null, trueSolarTime: { hour: r.clock.solar.hour, minute: r.clock.solar.minute } },
+    },
+    wuxingJu: c.frame.wuxingJu.id,
+    mingZhu: c.frame.mingZhu.id,
+    shenZhu: c.frame.shenZhu.id,
+    yinyangGender: c.frame.yinyangGender.id,
+    fourPillars: {
+      solarTerm: { year: pillar(c.calendar.solarTermPillars.year), month: pillar(c.calendar.solarTermPillars.month), day: pillar(c.calendar.solarTermPillars.day), hour: pillar(c.calendar.solarTermPillars.hour) },
+      lunar: { year: pillar(c.calendar.lunarPillars.year), month: pillar(c.calendar.lunarPillars.month), day: pillar(c.calendar.lunarPillars.day), hour: pillar(c.calendar.lunarPillars.hour) },
+    },
+    palaces: c.palaces.map((p) => {
+      const b = branchIndex(p.branch.id);
+      const isAux = (id: StarId): boolean => Object.hasOwn(c.aux.order, id);
+      const majors = new Set<StarId>(p.majors);
+      return {
+        branch: p.branch.id,
+        stem: p.stem.id,
+        palace: p.palace.id,
+        isMing: p.isMing,
+        isShen: p.isShen,
+        majorStars: p.stars.filter((id) => majors.has(id)).map((id) => star(id, b)),
+        auxStars: p.stars.filter((id) => !majors.has(id) && isAux(id)).map((id) => star(id, b)),
+        miscStars: p.stars.filter((id) => !majors.has(id) && !isAux(id)).map((id) => star(id, b)),
+        isEmpty: p.isEmpty,
+        borrowedFromBranch: p.borrowedFromOrder === undefined ? null : c.palaces[p.borrowedFromOrder]!.branch.id,
+        decadal: { startAge: p.decadal.startAge, endAge: p.decadal.endAge },
+      };
+    }),
+  };
+}
+
+/** asOf 字串（已通過 contracts 的格式檢查）→ Ymd；超出曆法資料表範圍回 null（呼叫端回 400 指向 asOf） */
+export function asOfInRange(s: string): Ymd | null {
+  const [year, month, day] = s.split("-").map(Number) as [number, number, number];
+  const n = daysFromCivil(year, month, day);
+  if (n < daysFromCivil(...CALENDAR_RANGE.first) || n > daysFromCivil(...CALENDAR_RANGE.last)) return null;
+  return { year, month, day };
+}
+
+export function toTimeLayers(c: NatalChart, asOf: Ymd | undefined): TimeLayersDto {
+  if (asOf === undefined) return { kind: "needs-as-of", field: "asOf" };
+  const lunar = solarToLunar(asOf);
+  const now = natalAsOf(c, asOf);
+  // 大限、童限、流年只看農曆年；月、日、時辰給 asOf 當天（時辰取子時），流月以下不暴露
+  const h = horoscope(c, { year: lunar.year, month: lunar.month, isLeapMonth: lunar.isLeap, day: lunar.day, hourBranchIndex: 0 });
+  const starBranch = (id: StarId): BranchId | null => c.palaces.find((p) => p.stars.includes(id))?.branch.id ?? null;
+  const transforms = (l: StemLayer): Transforms =>
+    SIHUA.map((s) => ({ sihua: s.id, star: l.transforms[s.id], palaceBranch: starBranch(l.transforms[s.id]) }));
+  const stemId = (l: StemLayer): StemId => STEMS[l.stemIndex]!.id;
+  const range = h.decadalIndex >= 0 ? c.decadal.sequence[h.decadalIndex]! : null;
+  return {
+    kind: "resolved",
+    asOf: { year: asOf.year, month: asOf.month, day: asOf.day },
+    lunarYear: lunar.year,
+    nominalAge: now.nominalAge,
+    decadal:
+      h.decadal === null || range === null
+        ? null
+        : { index: h.decadalIndex, palaceBranch: branchIdAt(h.decadal.branchIndex), startAge: range.startAge, endAge: range.endAge, startYear: h.decadal.startYear, stem: stemId(h.decadal), transforms: transforms(h.decadal) },
+    childhood: h.childhood === null ? null : { palaceBranch: branchIdAt(h.childhood.branchIndex), stem: stemId(h.childhood), transforms: transforms(h.childhood) },
+    yearly: { year: lunar.year, stem: stemId(h.yearly), branch: branchIdAt(h.yearly.branchIndex), transforms: transforms(h.yearly) },
+  };
+}
+
+export interface ComputeInput {
+  birth: BirthInput;
+  profile: ChartProfileId;
+  asOf?: Ymd;
+}
+
+/** 整條排盤管線：出生資料 → chartFromBirth → DTO。引擎的例外照樣往上丟（由呼叫端記 log、回固定文案）。 */
+export function computeChart(input: ComputeInput): ComputeChartResponse {
+  const r = chartFromBirth(input.birth, input.profile);
+  if (r.kind === "needs-overlap-choice") {
+    return {
+      kind: "needs-overlap-choice",
+      field: "birth.time.overlap",
+      options: [
+        { overlap: "earlier", utcOffsetMinutes: r.earlier.offsetMinutes, standard: { ...r.earlier.standard } },
+        { overlap: "later", utcOffsetMinutes: r.later.offsetMinutes, standard: { ...r.later.standard } },
+      ],
+    };
+  }
+  if (r.kind === "needs-input-fix") {
+    return {
+      kind: "needs-input-fix",
+      reason: r.reason,
+      field: fixFieldOf(r.reason, "birth"),
+      gap: r.gap === undefined ? null : { from: { ...r.gap.from }, to: { ...r.gap.to }, before: r.gap.before, after: r.gap.after },
+    };
+  }
+  return { kind: "chart", chart: toChartDto(r), timeLayers: toTimeLayers(r.chart, input.asOf) };
+}
+
+/** 注入用的型別：controller 透過 token 拿到它，測試的故障注入入口可以換掉（見 test/fault-entry.ts）。 */
+export type ComputeChart = typeof computeChart;

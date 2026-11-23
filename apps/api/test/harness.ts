@@ -90,10 +90,13 @@ export function runCli(cfg: DbConfig, args: string[], stdin = ""): Promise<{ cod
   });
 }
 
-/** extraEnv 會蓋過預設的環境變數（例如把 LLM_GATEWAY_URL 指到測試用的替身閘道）。 */
-export async function startApi(extraEnv: NodeJS.ProcessEnv = {}): Promise<TestEnv> {
+/**
+ * extraEnv 會蓋過預設的環境變數（例如把 LLM_GATEWAY_URL 指到測試用的替身閘道）。
+ * entry 是 API 的進入點（相對於 apps/api）；預設是正式的 src/main.ts，故障注入測試用 test/fault-entry.ts。
+ */
+export async function startApi(extraEnv: NodeJS.ProcessEnv = {}, entry = "src/main.ts"): Promise<TestEnv> {
   const { dbName, dbConfig, db, drop } = await createTestDatabase();
-  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], { cwd: API_DIR, env: apiEnv(dbConfig, extraEnv) });
+  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", entry], { cwd: API_DIR, env: apiEnv(dbConfig, extraEnv) });
   let output = "";
   const baseUrl = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`API 20 秒內沒有啟動。輸出：\n${output}`)), 20_000);

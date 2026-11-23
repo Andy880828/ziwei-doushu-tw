@@ -18,6 +18,7 @@
     "@nestjs/platform-express": "12.4.2",
     "@node-rs/argon2": "2.2.2",
     "@ziwei/agent": "workspace:*",
+    "@ziwei/contracts": "workspace:*",
     "@ziwei/domain": "workspace:*",
     "@ziwei/engine": "workspace:*",
     "@ziwei/knowledge": "workspace:*",

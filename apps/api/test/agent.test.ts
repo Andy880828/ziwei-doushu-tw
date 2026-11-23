@@ -8,7 +8,8 @@ import type { BaseEvent } from "@ag-ui/core";
 import { RUN_ERROR_MESSAGE } from "@ziwei/agent";
 import { checkEventSequence, checkEventShapes } from "@ziwei/agent/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildSystemPrompt, HEALTH_DISCLAIMER } from "../src/agent/system-prompt.ts";
+import { HEALTH_DISCLAIMER } from "@ziwei/contracts";
+import { buildSystemPrompt } from "../src/agent/system-prompt.ts";
 import { FAKE_MODEL, FAKE_PRICE_TABLE, startFakeGateway, type FakeGateway, type Script } from "./fake-gateway.ts";
 import { Client, runCli, startApi, type TestEnv } from "./harness.ts";
 

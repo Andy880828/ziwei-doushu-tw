@@ -1,0 +1,200 @@
+// 命盤 DTO 與引擎輸出的一致性：1,000 張固定種子抽出的命盤（兩個設定組、公曆／民國／農曆、台灣鐘點／時辰支、
+// 各種閏月口徑與晚子時規則、有無 asOf），逐欄比對 DTO 與引擎。
+//
+// 能走不同路徑比對的欄位就走不同路徑，避免「DTO 與測試用同一個函式，錯也一起錯」：
+//   - 亮度：DTO 由 brightnessOf 取 7 級 id；這裡用差分工具用的 brightnessUpstream（上游原字元）反查 domain
+//   - 生年四化：DTO 取 chart.sihua；這裡用 sihuaUpstream（上游原字元）反查，並反向確認每個生年四化都恰好出現一次
+//   - 大限：DTO 取 horoscope；這裡用 natalAsOf（as-of 關卡驗過的另一個函式）的大限宮位比對
+//   - 星的分組：三組合起來必須依序等於引擎的 palace.stars
+import { chartDtoSchema, computeChartResponseSchema, timeLayersSchema, type ChartDto } from "@ziwei/contracts";
+import {
+  BRANCHES,
+  GENDERS,
+  LATE_ZISHI_RULES,
+  LEAP_MONTH_POLICIES,
+  PALACE_NAMES,
+  SIHUA,
+  STEMS,
+  TAIWAN_CITIES,
+  byUpstream,
+  branchIndex,
+  type BranchId,
+  type StarId,
+  type StemId,
+} from "@ziwei/domain";
+import { brightnessUpstream, chartFromBirth, horoscope, natalAsOf, sihuaUpstream, solarToLunar, type BirthInput, type Ymd } from "@ziwei/engine";
+import { V4_LEVEL_TABLE, V4_TONE_TABLE } from "@ziwei/knowledge";
+import { describe, expect, it } from "vitest";
+import { computeChart } from "../src/charts/chart-dto.ts";
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CHARTS_WANTED = 1_000;
+const SEED = 20_261_124;
+
+interface Sample {
+  birth: BirthInput;
+  profile: "upstream" | "taiwan";
+  asOf?: Ymd;
+}
+
+function* samples(): Generator<Sample> {
+  const rnd = mulberry32(SEED);
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1));
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+  for (;;) {
+    const gYear = int(1900, 2100);
+    const year: BirthInput["year"] =
+      rnd() < 0.25 ? (gYear >= 1912 ? { calendar: "minguo", era: "minguo", year: gYear - 1911 } : { calendar: "minguo", era: "before-minguo", year: 1912 - gYear }) : { calendar: "gregorian", year: gYear };
+    const date: BirthInput["date"] = rnd() < 0.35 ? { calendar: "lunar", month: int(1, 12), day: int(1, 30), isLeapMonth: rnd() < 0.3 } : { calendar: "solar", month: int(1, 12), day: int(1, 31) };
+    const time: BirthInput["time"] =
+      rnd() < 0.5
+        ? { kind: "branch", hourBranchIndex: int(0, 11) }
+        : { kind: "taiwan-clock", hour: int(0, 23), minute: int(0, 59), cityId: pick(TAIWAN_CITIES).id, ...(rnd() < 0.2 ? { overlap: pick(["earlier", "later"] as const) } : {}) };
+    const birth: BirthInput = {
+      year,
+      date,
+      time,
+      gender: pick(GENDERS).id,
+      ...(rnd() < 0.5 ? { leapMonthPolicy: pick(LEAP_MONTH_POLICIES).id } : {}),
+      ...(rnd() < 0.3 ? { lateZishi: pick(LATE_ZISHI_RULES).id } : {}),
+    };
+    const asOf = rnd() < 0.8 ? { year: int(1900, 2100), month: int(1, 12), day: int(1, 28) } : undefined;
+    yield { birth, profile: rnd() < 0.5 ? "upstream" : "taiwan", ...(asOf ? { asOf } : {}) };
+  }
+}
+
+/** 四柱比對用干支名（引擎的 Sexagenary.name 是另一條路徑：直接由六十甲子序號組出） */
+const pillarName = (p: { stem: StemId; branch: BranchId }): string => STEMS.find((x) => x.id === p.stem)!.name + BRANCHES.find((x) => x.id === p.branch)!.name;
+
+function expectChartMatchesEngine(dto: ChartDto, s: Sample, label: string): void {
+  const r = chartFromBirth(s.birth, s.profile);
+  if (r.kind !== "chart") throw new Error(`${label}：引擎沒排出盤`);
+  const c = r.chart;
+  expect(chartDtoSchema.safeParse(dto).success, label).toBe(true);
+  expect(dto.profile, label).toBe(s.profile);
+  expect(PALACE_NAMES[dto.palaceNaming], label).toEqual(r.palaceNames);
+  expect([dto.wuxingJu, dto.mingZhu, dto.shenZhu, dto.yinyangGender], label).toEqual([c.frame.wuxingJu.id, c.frame.mingZhu.id, c.frame.shenZhu.id, c.frame.yinyangGender.id]);
+  expect(dto.birth.solarDate, label).toEqual(r.birthDate);
+  expect(dto.birth.chartDate, label).toEqual({ year: c.input.year, month: c.input.month, day: c.input.day });
+  expect(dto.birth.hourBranch, label).toBe(BRANCHES[c.input.hourBranchIndex]!.id);
+  expect(dto.birth.lunarDate, label).toEqual({ year: c.calendar.lunar.raw.year, month: c.calendar.lunar.raw.month, day: c.calendar.lunar.raw.day, isLeapMonth: c.calendar.lunar.raw.isLeap });
+  expect(dto.birth.clock === null, label).toBe(r.clock === undefined);
+  if (r.clock) expect(dto.birth.clock?.utcOffsetMinutes, label).toBe(r.clock.reading.offsetMinutes);
+  for (const kind of ["solarTerm", "lunar"] as const) {
+    const engine = kind === "solarTerm" ? c.calendar.solarTermPillars : c.calendar.lunarPillars;
+    for (const k of ["year", "month", "day", "hour"] as const) {
+      expect(pillarName(dto.fourPillars[kind][k]), `${label} 四柱 ${kind}.${k}`).toBe(engine[k].name);
+    }
+  }
+
+  const sihuaSeen = new Map<StarId, string>();
+  expect(dto.palaces, label).toHaveLength(12);
+  c.palaces.forEach((p, i) => {
+    const d = dto.palaces[i]!;
+    const where = `${label} 宮序 ${i}`;
+    const b = branchIndex(p.branch.id);
+    expect([d.branch, d.stem, d.palace, d.isMing, d.isShen, d.isEmpty], where).toEqual([p.branch.id, p.stem.id, p.palace.id, p.isMing, p.isShen, p.isEmpty]);
+    expect(d.decadal, where).toEqual({ startAge: p.decadal.startAge, endAge: p.decadal.endAge });
+    expect(d.borrowedFromBranch, where).toBe(p.borrowedFromOrder === undefined ? null : c.palaces[p.borrowedFromOrder]!.branch.id);
+    if (d.isEmpty) expect(branchIndex(d.borrowedFromBranch!), where).toBe((b + 6) % 12);
+    // 星曜落宮：三組依序合起來等於引擎的 stars；主星組等於引擎的 majors；分組依引擎的 aux／misc
+    const all = [...d.majorStars, ...d.auxStars, ...d.miscStars];
+    expect(all.map((x) => x.id).sort(), where).toEqual([...p.stars].sort());
+    expect(d.majorStars.map((x) => x.id), where).toEqual([...p.majors]);
+    for (const x of d.auxStars) expect(Object.hasOwn(c.aux.order, x.id), `${where} ${x.id} 不是輔煞星`).toBe(true);
+    for (const x of d.miscStars) expect(Object.hasOwn(c.misc.order, x.id), `${where} ${x.id} 不是雜曜`).toBe(true);
+    expect(d.auxStars.map((x) => x.id), where).toEqual(p.stars.filter((id) => Object.hasOwn(c.aux.order, id) && !p.majors.includes(id)));
+    expect(d.miscStars.map((x) => x.id), where).toEqual(p.stars.filter((id) => Object.hasOwn(c.misc.order, id)));
+    for (const x of all) {
+      const up = brightnessUpstream(x.id, b);
+      expect(x.brightnessUpstream, `${where} ${x.id} 上游亮度`).toBe(up.brightnessRaw === undefined ? null : byUpstream.brightness.require(up.brightnessRaw).id);
+      const h = sihuaUpstream(c.sihua, x.id).siHua;
+      expect(x.natalSihua, `${where} ${x.id} 生年四化`).toBe(h === undefined || h === "" ? null : byUpstream.sihua.require(h).id);
+      if (x.natalSihua) sihuaSeen.set(x.id, x.natalSihua);
+      const tone = V4_TONE_TABLE[x.id];
+      const level = V4_LEVEL_TABLE[x.id];
+      expect(x.brightnessV4, `${where} ${x.id} v4 亮度`).toEqual(tone === undefined && level === undefined ? null : { tone: tone?.[b] ?? "unobserved", level: level?.[b] ?? "unobserved" });
+    }
+  });
+  expect(Object.fromEntries(sihuaSeen), `${label} 生年四化（反向）`).toEqual({ ...c.sihua });
+}
+
+function expectTimeLayersMatchEngine(t: unknown, s: Sample, label: string): void {
+  const r = chartFromBirth(s.birth, s.profile);
+  if (r.kind !== "chart") throw new Error(label);
+  const c = r.chart;
+  const layers = timeLayersSchema.parse(t);
+  if (s.asOf === undefined) {
+    expect(layers, label).toEqual({ kind: "needs-as-of", field: "asOf" });
+    return;
+  }
+  if (layers.kind !== "resolved") throw new Error(`${label}：有 asOf 卻沒有時間層`);
+  const now = natalAsOf(c, s.asOf);
+  const lunar = solarToLunar(s.asOf);
+  const h = horoscope(c, { year: lunar.year, month: lunar.month, isLeapMonth: lunar.isLeap, day: lunar.day, hourBranchIndex: 0 });
+  expect(layers.nominalAge, label).toBe(now.nominalAge);
+  expect(layers.lunarYear, label).toBe(lunar.year);
+  // 大限：用 natalAsOf（另一條驗過的路徑）比對所在宮位
+  expect(layers.decadal?.index ?? -1, label).toBe(now.decadalIndex);
+  expect(layers.decadal?.palaceBranch ?? null, label).toBe(now.decadalOrder === null ? null : c.palaces[now.decadalOrder]!.branch.id);
+  const starBranch = (id: StarId): string | null => c.palaces.find((p) => p.stars.includes(id))?.branch.id ?? null;
+  const expectLayer = (got: { stem: string; transforms: { sihua: string; star: string; palaceBranch: string | null }[] }, want: { stemIndex: number; transforms: Readonly<Record<string, StarId>> }, what: string): void => {
+    expect(got.stem, `${label} ${what} 天干`).toBe(STEMS[want.stemIndex]!.id);
+    expect(got.transforms, `${label} ${what} 四化`).toEqual(SIHUA.map((x) => ({ sihua: x.id, star: want.transforms[x.id], palaceBranch: starBranch(want.transforms[x.id]!) })));
+  };
+  if (h.decadal) {
+    expect(layers.decadal?.startYear, label).toBe(h.decadal.startYear);
+    expectLayer(layers.decadal!, h.decadal, "大限");
+  }
+  expect(layers.childhood === null, label).toBe(h.childhood === null);
+  if (h.childhood) {
+    expect(layers.childhood!.palaceBranch, label).toBe(BRANCHES[h.childhood.branchIndex]!.id);
+    expectLayer(layers.childhood!, h.childhood, "童限");
+  }
+  expect(layers.yearly.branch, label).toBe(BRANCHES[h.yearly.branchIndex]!.id);
+  expectLayer(layers.yearly, h.yearly, "流年");
+}
+
+describe("命盤 DTO 與引擎一致（固定種子）", () => {
+  it(`${CHARTS_WANTED} 張盤的星曜落宮、亮度、四化、時間層與引擎完全一致；排不出盤的結果也與引擎一致`, () => {
+    const counts = { chart: 0, "needs-overlap-choice": 0, "needs-input-fix": 0, withAsOf: 0, childhood: 0, decadal: 0, upstream: 0, taiwan: 0, clock: 0, empty: 0 };
+    let n = 0;
+    for (const s of samples()) {
+      if (counts.chart >= CHARTS_WANTED) break;
+      if (++n > CHARTS_WANTED * 3) throw new Error(`抽了 ${n} 組只排出 ${counts.chart} 張`);
+      const label = `#${n} ${JSON.stringify(s)}`;
+      const res = computeChart(s);
+      expect(computeChartResponseSchema.safeParse(res).success, label).toBe(true);
+      counts[res.kind]++;
+      const r = chartFromBirth(s.birth, s.profile);
+      expect(res.kind, label).toBe(r.kind);
+      if (res.kind === "needs-input-fix" && r.kind === "needs-input-fix") expect(res.reason, label).toBe(r.reason);
+      if (res.kind === "needs-overlap-choice" && r.kind === "needs-overlap-choice") {
+        expect(res.options.map((o) => o.utcOffsetMinutes), label).toEqual([r.earlier.offsetMinutes, r.later.offsetMinutes]);
+      }
+      if (res.kind !== "chart") continue;
+      counts[s.profile]++;
+      if (res.chart.birth.clock) counts.clock++;
+      if (res.chart.palaces.some((p) => p.isEmpty)) counts.empty++;
+      if (s.asOf) counts.withAsOf++;
+      if (res.timeLayers.kind === "resolved" && res.timeLayers.childhood) counts.childhood++;
+      if (res.timeLayers.kind === "resolved" && res.timeLayers.decadal) counts.decadal++;
+      expectChartMatchesEngine(res.chart, s, label);
+      expectTimeLayersMatchEngine(res.timeLayers, s, label);
+    }
+    // 母體涵蓋度：每一類都要真的被抽到，否則上面的比對可能根本沒跑到那條路
+    expect(counts.chart).toBe(CHARTS_WANTED);
+    for (const k of ["needs-input-fix", "upstream", "taiwan", "clock", "empty", "withAsOf", "decadal"] as const) expect(counts[k], `${k} ${JSON.stringify(counts)}`).toBeGreaterThan(50);
+    console.info(`[chart-dto] 抽了 ${n} 組：${JSON.stringify(counts)}`);
+  });
+});

@@ -396,6 +396,9 @@ describe("對話", () => {
     expect(badFilter.body.error.fields[0].path).toBe("chartId");
     const one = await alice.c.call("GET", `/conversations/${convId}`);
     expect(one.body.conversation.messages).toEqual(messages);
+    // 不是經由 AG-UI 端點建立的對話：threadId 是 null（不是缺席），沒有待答反問
+    expect(one.body.conversation.threadId).toBeNull();
+    expect(one.body.conversation.pendingInterrupts).toEqual([]);
   });
 
   it("別人的對話：404", async () => {

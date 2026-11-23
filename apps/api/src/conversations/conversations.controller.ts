@@ -13,8 +13,19 @@ import { deleteAllConversations, deleteConversation, getConversation, listConver
 const idParam = z.uuid({ message: "不是合法的 id" });
 const filterSchema = z.strictObject({ chartId: z.uuid({ message: "不是合法的 id" }).optional() });
 
-function view(c: ConversationSummary): { id: string; chartId: string; title: string | null; messageCount: number; createdAt: string; updatedAt: string } {
-  return { id: c.id, chartId: c.chartId, title: c.title, messageCount: c.messageCount, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString() };
+function view(c: ConversationSummary): { id: string; chartId: string; threadId: string | null; title: string | null; messageCount: number; createdAt: string; updatedAt: string } {
+  return { id: c.id, chartId: c.chartId, threadId: c.threadId, title: c.title, messageCount: c.messageCount, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString() };
+}
+
+/**
+ * 待答反問 → 給前端的 AG-UI Interrupt。資料庫存的是 @ziwei/agent 的 PendingInterrupt（{toolUseId, interrupt}）；
+ * toolUseId 是後端對回 Claude 工具呼叫用的，不外送。重新整理頁面後，前端靠這份把問題與選項畫回來，續跑時用 interrupt.id 回答。
+ */
+function publicInterrupts(pending: readonly unknown[]): unknown[] {
+  return pending.flatMap((p) => {
+    const i = (p as { interrupt?: unknown } | null)?.interrupt;
+    return typeof i === "object" && i !== null ? [i] : [];
+  });
 }
 
 @Controller("conversations")
@@ -35,10 +46,10 @@ export class ConversationsController {
   }
 
   @Get(":id")
-  async get(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<{ conversation: ReturnType<typeof view> & { messages: unknown[] } }> {
+  async get(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<{ conversation: ReturnType<typeof view> & { messages: unknown[]; pendingInterrupts: unknown[] } }> {
     const conv = await getConversation(this.db, user.id, parseInput(idParam, rawId, "id"));
     if (!conv) throw notFound("這個對話");
-    return { conversation: { ...view(conv), messages: conv.messages } };
+    return { conversation: { ...view(conv), messages: conv.messages, pendingInterrupts: publicInterrupts(conv.pendingInterrupts) } };
   }
 
   @Delete(":id")

@@ -20,28 +20,39 @@ export function matchRoute(pathname: string): Route | undefined {
 
 interface RouterValue {
   pathname: string;
+  /** 網址的查詢字串（含開頭的 ?，沒有時是空字串）。命盤頁用 ?id= 指定保存的命盤 */
+  search: string;
   navigate: (to: string) => void;
+  /** 換掉目前這一筆歷史紀錄的網址（不新增上一頁）；例如保存命盤後把 id 補進網址 */
+  replace: (to: string) => void;
 }
 
 const RouterContext = createContext<RouterValue | null>(null);
 
+const currentLocation = () => ({pathname: window.location.pathname, search: window.location.search});
+
 export function RouterProvider({children}: {children: ReactNode}) {
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [loc, setLoc] = useState(currentLocation);
 
   useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
+    const onPop = () => setLoc(currentLocation());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const navigate = useCallback((to: string) => {
-    if (to === window.location.pathname) return;
+    if (to === window.location.pathname + window.location.search) return;
     window.history.pushState(null, '', to);
-    setPathname(to);
+    setLoc(currentLocation());
     window.scrollTo(0, 0);
   }, []);
 
-  const value = useMemo(() => ({pathname, navigate}), [pathname, navigate]);
+  const replace = useCallback((to: string) => {
+    window.history.replaceState(null, '', to);
+    setLoc(currentLocation());
+  }, []);
+
+  const value = useMemo(() => ({pathname: loc.pathname, search: loc.search, navigate, replace}), [loc, navigate, replace]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 

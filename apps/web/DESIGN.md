@@ -4,7 +4,7 @@
 
 ## §0 接手速覽
 
-- 狀態：P4-2 完成命盤元件與排盤表單（`src/chart/`、`src/input/`）；P4-3 加上命盤動畫（安星順序、四化路徑、三方四正、時間層切換）；AI 對話與帳號畫面仍是 `<Pending>` 佔位。
+- 狀態：P4-2 完成命盤元件與排盤表單（`src/chart/`、`src/input/`）；P4-3 加上命盤動畫（安星順序、四化路徑、三方四正、時間層切換）；P4-4 接上 AI 對話（`src/agent/`：AG-UI 串流、指盤改 BoardState、反問、取消）與帳號畫面（`src/account/`、`src/screens/AccountScreen.tsx`）。出處卡仍是 `<Pending>`。
 - 改顏色、字型、圓角、動畫時間：只改 `src/themes/yubao/yubaoTheme.ts`，然後 `pnpm theme:build` → `pnpm exec astryx theme add yubao`。產生的 `src/astryx-themes.ts`、`yubao.js`、`yubao.css` 不手改。升級 Astryx 後要重建。
 - 自己畫的 CSS（`src/index.css`）只用 Astryx 變數與 `--ziwei-*` 變數，不寫色碼、px 間距、毫秒。
 - 動手前只要讀：「方向」「色彩」「命盤的視覺語言」三節。
@@ -87,7 +87,8 @@
 - **地形與註記分層**：宮格本身只用面色與格線；AI 的註記、三方四正、四化路徑都畫在上面一層（`.palace[data-annotated]::after`、`.palace[data-sanfang]::before` 與 `src/chart/BoardOverlay.tsx` 的註記層），移除註記後盤面完全還原。三方四正的等壓線從中宮底下穿過（不壓中宮的字），四化路徑蓋在中宮上方。
 - **三方四正**：宮位關係讀 DTO 每一宮的 `sanfang`（後端以引擎的 `sanFang` 填入；`src/chart/relations.ts` 只讀不算）。前端不 import engine、knowledge、agent、pipelines，由 `test/layering.test.ts` 守住。本宮與三合宮蓋虛線框、對宮連點線，其餘八宮的內容淡下去。
 - **四化路徑**：只畫資料已有的「這一層四化的落點」，從聚焦的宮連到四化星；起點宮的宮干等於這一層天干時，說明列註明它同時是該宮的宮干飛化。任一宮的宮干飛化要等 DTO 帶上資料，畫面以 `<Pending>` 標出。
-- **編號對應**：AI 對話裡提到的宮位帶編號，盤上同一宮標同一個編號，兩邊用同一個註記橘。
+- **編號對應**（P4-4 還沒做）：AI 對話裡提到的宮位帶編號，盤上同一宮標同一個編號，兩邊用同一個註記橘。目前對話裡的指盤紀錄只用註記橘的小方塊標示（`.talk-tool`），沒有編號。
+- **AI 解讀的對話**：對話紀錄在面板內自己捲動，輸入框固定在面板底部；思考摘要預設收合；取消的回答留在原處標「已取消」；反問以預報藍左邊線的框呈現，選項是按鈕，另有「不回答」。錯誤與額度提示用 Banner：要找管理員的是 warning，這一輪壞掉的是 error。
 - **窄螢幕**：390px 寬時盤仍是 4×4（地支位置是使用者的記憶點，不改排法）。盤寬小於 36rem 時（container query）縮小留白與字級、格內不顯示雜曜；盤下方的「宮位詳情」列出聚焦（或點選）那一宮的完整星曜，寬螢幕也有，兼作鍵盤與報讀器的完整清單。對話面板排在盤的下方。
 - **鍵盤**：每宮 `tabIndex=0`，方向鍵依格位在宮位間移動（跳過中宮）；aria-label 說出宮名、干支、標記、主星（含亮度與四化）與大限歲數。
 

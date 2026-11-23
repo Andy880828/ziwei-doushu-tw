@@ -383,6 +383,19 @@ describe("反問", () => {
     expect((await conversationRow(threadId, users.carol.id)).pending_interrupts).toHaveLength(1);
   });
 
+  it("對話載入 API（重新整理頁面後）：列表與單筆都帶 threadId；單筆帶待答反問，只有 AG-UI Interrupt、不外送 toolUseId", async () => {
+    const list = await users.carol.c.call("GET", `/conversations?chartId=${users.carol.chartId}`);
+    const conv = list.body.conversations.find((c: { threadId: string | null }) => c.threadId === threadId);
+    expect(conv).toBeDefined();
+    const one = await users.carol.c.call("GET", `/conversations/${conv.id}`);
+    expect(one.status).toBe(200);
+    expect(one.body.conversation.threadId).toBe(threadId);
+    expect(one.body.conversation.pendingInterrupts).toEqual([
+      { id: interruptId, reason: "ask_user", message: "2015 年有換工作嗎？", responseSchema: { type: "object", properties: { answer: { type: "string", enum: ["有", "沒有"] } }, required: ["answer"] } },
+    ]);
+    expect(JSON.stringify(one.body)).not.toContain("toolUseId");
+  });
+
   it("繞過 client、沒帶 resume 直接打端點（還夾了新訊息）：原樣再送一次中斷，不呼叫閘道，對話紀錄不動", async () => {
     const before = gw.requests.length;
     const rowBefore = await conversationRow(threadId, users.carol.id);
@@ -410,6 +423,8 @@ describe("反問", () => {
     expect(answer.tool_use_id).toBe(toolUse.id);
     expect(JSON.parse(answer.content!)).toEqual({ answer: "有" });
     expect((await conversationRow(threadId, users.carol.id)).pending_interrupts).toEqual([]);
+    const conv = (await users.carol.c.call("GET", "/conversations")).body.conversations.find((c: { threadId: string | null }) => c.threadId === threadId);
+    expect((await users.carol.c.call("GET", `/conversations/${conv.id}`)).body.conversation.pendingInterrupts).toEqual([]);
   });
 });
 

@@ -13,6 +13,7 @@ import {RouterLink, RouterProvider} from './router';
 import {useColorMode} from './color-mode';
 import {App} from './App';
 import {ChartSessionProvider} from './chart-session';
+import {AuthProvider} from './account/auth';
 
 function Root() {
   const colorMode = useColorMode();
@@ -20,9 +21,11 @@ function Root() {
     <Theme theme={themes[defaultThemeSlug]} mode={colorMode.mode}>
       <InternationalizationProvider locale="zh-TW" messages={{'zh-TW': zhTW}}>
         <LinkProvider component={RouterLink}>
-          <ChartSessionProvider>
-            <App colorMode={colorMode} />
-          </ChartSessionProvider>
+          <AuthProvider>
+            <ChartSessionProvider>
+              <App colorMode={colorMode} />
+            </ChartSessionProvider>
+          </AuthProvider>
         </LinkProvider>
       </InternationalizationProvider>
     </Theme>

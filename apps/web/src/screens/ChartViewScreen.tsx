@@ -1,7 +1,6 @@
 import {useCallback, useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Switch} from '@astryxdesign/core/Switch';
-import {ChatComposer} from '@astryxdesign/core/Chat';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Link} from '@astryxdesign/core/Link';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
@@ -35,6 +34,9 @@ import type {LayerView, TimeLayerTabId} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {Pending} from '../components/Pending';
 import {HEALTH_DISCLAIMER} from '../legal';
+import {TalkSection} from '../agent/TalkSection';
+import {SavedChartLoader} from './SavedChartLoader';
+import {useRouter} from '../router';
 
 /** 時間層的說明列：這一層的範圍、天干、四化落在哪裡 */
 function LayerSummary({view}: {view: LayerView}) {
@@ -221,15 +223,12 @@ function ChartView({session}: {session: ChartSession}) {
               每一句斷語都附出處；講到哪一宮，盤上就標出哪一宮。
             </Text>
           </div>
-          <div className="talk-body">
-            <Pending what="AI 解讀對話、指盤與出處卡" until="P4 對話介面與出處卡">
-              <p className="pending-note">新帳號要等管理員核可 AI 額度後才能使用；排盤與查看斷語不需要核可。</p>
-            </Pending>
-          </div>
           <p className="talk-health" role="note">
             談到疾厄宮與健康時：{HEALTH_DISCLAIMER}。
           </p>
-          <ChatComposer onSubmit={() => undefined} isDisabled placeholder="AI 解讀尚未接上" elevation="none" />
+          <div className="talk-body">
+            <TalkSection session={session} board={board} setBoard={setBoard} />
+          </div>
         </section>
       </div>
     </div>
@@ -239,6 +238,10 @@ function ChartView({session}: {session: ChartSession}) {
 /** 命盤與對話並排：寬螢幕左盤右談，窄螢幕先盤後談。 */
 export function ChartViewScreen() {
   const {session} = useChartSession();
+  const {search} = useRouter();
+  // 保存過的命盤由網址的 ?id= 指定：重新整理或從帳號頁打開時，從後端重算（出生資料不留在瀏覽器）
+  const savedId = new URLSearchParams(search).get('id');
+  if (savedId !== null && session?.saved?.id !== savedId) return <SavedChartLoader key={savedId} chartId={savedId} />;
   if (session === null) {
     return (
       <div className="page page-narrow">

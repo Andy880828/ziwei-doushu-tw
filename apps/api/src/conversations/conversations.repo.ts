@@ -12,6 +12,8 @@ export interface StoredMessage {
 export interface ConversationSummary {
   id: string;
   chartId: string;
+  /** AG-UI 的 threadId（前端續聊時要用同一個）；不是經由 AG-UI 端點建立的對話是 null */
+  threadId: string | null;
   title: string | null;
   messageCount: number;
   createdAt: Date;
@@ -127,7 +129,7 @@ export async function saveThreadRun(
   return true;
 }
 
-const SUMMARY = `c.id,c.chart_id AS "chartId", c.title, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+const SUMMARY = `c.id,c.chart_id AS "chartId", c.agui_thread_id AS "threadId", c.title, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
   (SELECT COUNT(*)::int FROM conversation_messages m WHERE m.conversation_id = c.id) AS "messageCount"`;
 
 export async function listConversations(db: Queryable, userId: string, chartId?: string): Promise<ConversationSummary[]> {
@@ -140,8 +142,16 @@ export async function listConversations(db: Queryable, userId: string, chartId?:
   return rows;
 }
 
-export async function getConversation(db: Queryable, userId: string, id: string): Promise<(ConversationSummary & { messages: StoredMessage[] }) | null> {
-  const { rows } = await db.query<ConversationSummary>(`SELECT ${SUMMARY} FROM conversations c WHERE c.user_id = $1 AND c.id = $2`, [userId, id]);
+/** 讀一個對話：摘要、原樣的訊息，以及還沒被回答的反問（@ziwei/agent 的 PendingInterrupt，這一層不解讀）。 */
+export async function getConversation(
+  db: Queryable,
+  userId: string,
+  id: string,
+): Promise<(ConversationSummary & { messages: StoredMessage[]; pendingInterrupts: unknown[] }) | null> {
+  const { rows } = await db.query<ConversationSummary & { pendingInterrupts: unknown[] }>(
+    `SELECT ${SUMMARY}, c.pending_interrupts AS "pendingInterrupts" FROM conversations c WHERE c.user_id = $1 AND c.id = $2`,
+    [userId, id],
+  );
   const conv = rows[0];
   if (!conv) return null;
   const msgs = await db.query<{ message: StoredMessage }>(`SELECT message FROM conversation_messages WHERE conversation_id = $1 AND user_id = $2 ORDER BY seq`, [id, userId]);

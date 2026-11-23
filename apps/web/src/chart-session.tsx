@@ -1,6 +1,6 @@
 // 這次瀏覽排出來的命盤：排盤頁寫入、命盤頁讀出。
 // 只放在記憶體：出生資料是個資，不寫進 localStorage／sessionStorage，也不放進網址。
-// 代價是重新整理命盤頁就要回去重排；登入後的保存命盤由帳號 API 負責（P4-4）。
+// 代價是重新整理命盤頁就要回去重排；保存過的命盤由網址的 ?id= 指定，重新整理時從帳號 API 重算（見 ChartViewScreen）。
 import {createContext, useCallback, useContext, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {ChartDto, ComputeChartRequest, TimeLayersDto} from '@ziwei/contracts';
@@ -10,8 +10,10 @@ export interface ChartSession {
   request: ComputeChartRequest;
   chart: ChartDto;
   timeLayers: TimeLayersDto;
-  /** 使用者填的稱呼；不送後端 */
+  /** 使用者填的稱呼；保存命盤時當成命盤名稱，否則不送後端 */
   nickname: string;
+  /** 已保存：命盤 id 與名稱（AI 解讀與對話紀錄都掛在保存的命盤上）；匿名排的盤是 null */
+  saved: {id: string; name: string} | null;
 }
 
 interface ChartSessionValue {

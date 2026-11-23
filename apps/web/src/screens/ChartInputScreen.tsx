@@ -87,7 +87,8 @@ export function ChartInputScreen() {
     try {
       const out = await computeChart(request, {signal: ac.signal});
       if (out.kind === 'rate-limited') return setNotice({kind: 'rate-limited', seconds: out.retryAfterSeconds});
-      if (out.kind === 'server-error' || out.kind === 'bad-response') return setNotice({kind: 'server-error'});
+      // rejected（401／403／404／409）不會出現在匿名排盤上；真的出現就是前後端版本不一致，同樣只能稍後再試
+      if (out.kind === 'server-error' || out.kind === 'bad-response' || out.kind === 'rejected') return setNotice({kind: 'server-error'});
       if (out.kind === 'network-error') return setNotice({kind: 'network-error'});
       if (out.kind === 'invalid') return setErrors(invalidErrors(out.fields));
       const r = out.response;
@@ -100,7 +101,7 @@ export function ChartInputScreen() {
         setErrors(fixErrors(r));
         return;
       }
-      setSession({request, chart: r.chart, timeLayers: r.timeLayers, nickname});
+      setSession({request, chart: r.chart, timeLayers: r.timeLayers, nickname, saved: null});
       navigate('/chart');
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;

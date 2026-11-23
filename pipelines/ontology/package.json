@@ -1,0 +1,19 @@
+{
+  "name": "@ziwei/ontology-pipeline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "離線管線：v4 資料集入庫（原樣與正規化）與驗證。執行期程式不可 import 本套件。",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "v4": "node --import tsx src/cli.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "pg-copy-streams": "7.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/pg-copy-streams": "1.2.5"
+  }
+}

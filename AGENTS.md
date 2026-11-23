@@ -26,6 +26,7 @@
   2. 以嚴格 UTF-8 解碼（遇到無效位元組就失敗）；
   3. 對 `MANIFEST.json` 斷言每個年份的 `charts` 與 `rawBytes` 完全相等。
 - **56 GB 的解壓內容不落地成檔案。** 串流處理，或直接寫進 PostgreSQL。
+- 實驗庫的資料在 Docker 的 WSL vhdx，**不在 C 槽**：本機是 `E:\Docker\DockerDesktopWSL\disk\docker_data.vhdx`（容器內 `df` 看到的 1 TB 是動態上限，不是實際空間）。`pipelines/ontology` 的磁碟守門會自己找到它（可用 `LAB_PG_VHDX` 覆寫）。
 - v3.0 資料集不使用：由舊引擎產生，含 2,520 筆不存在的日期。
 
 ## 授權（公開服務，日後可能轉商用）

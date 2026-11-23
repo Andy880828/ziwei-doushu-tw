@@ -36,11 +36,13 @@ describe('十二宮命盤：宮名', () => {
 });
 
 describe('十二宮命盤：內容與可及性', () => {
-  it('每宮可聚焦，aria-label 說出宮名與主星', () => {
+  it('每宮可聚焦，aria-label 說出宮名與主星；整張盤只有一個 Tab 停駐點（聚焦的宮）', () => {
     const {container} = renderBoard(CHART);
+    const stops = CHART.palaces.filter((p) => cellOf(container, p.branch).tabIndex === 0);
+    expect(stops).toHaveLength(1);
     for (const p of CHART.palaces) {
       const cell = cellOf(container, p.branch);
-      expect(cell.tabIndex).toBe(0);
+      expect(cell.tabIndex).toBe(stops[0] === p ? 0 : -1);
       const label = cell.getAttribute('aria-label')!;
       expect(label.startsWith(PALACE_NAMES.taiwan[p.palace])).toBe(true);
       for (const s of p.majorStars) expect(label).toContain(STARS[s.id].name);
@@ -87,6 +89,9 @@ describe('十二宮命盤：內容與可及性', () => {
     chen.focus();
     fireEvent.keyDown(chen, {key: 'ArrowRight'});
     expect(document.activeElement).toBe(cellOf(container, 'you')); // 跳過中宮到右欄
+    // Tab 停駐點跟著移過去：之後 Shift+Tab／Tab 回到盤面時落在剛才看的那一宮
+    expect(cellOf(container, 'you').tabIndex).toBe(0);
+    expect(cellOf(container, 'chen').tabIndex).toBe(-1);
   });
 });
 

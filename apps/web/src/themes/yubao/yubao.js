@@ -127,7 +127,7 @@ export const yubaoTheme = {
     "--color-overlay-pressed": "light-dark(#0000001a, #ffffff1a)",
     "--color-text-primary": "light-dark(#000000, #ffffff)",
     "--color-text-secondary": "light-dark(#3a4853, #91a0ab)",
-    "--color-text-disabled": "light-dark(#8292a0, #45535f)",
+    "--color-text-disabled": "light-dark(#6F7F8C, #7A8B98)",
     "--color-text-accent": "light-dark(#185390, #b3c9e3)",
     "--color-on-dark": "light-dark(#ffffff, #ffffff)",
     "--color-on-light": "light-dark(#0b1216, #0c1216)",
@@ -135,14 +135,14 @@ export const yubaoTheme = {
     "--color-on-success": "light-dark(#ffffff, #111111)",
     "--color-on-error": "light-dark(#ffffff, #0c1216)",
     "--color-on-warning": "#111111",
-    "--color-info": "light-dark(#0074e2, #6d9cfe)",
-    "--color-info-muted": "light-dark(#b9d7ff, #88bcff3D)",
-    "--color-on-info": "light-dark(#ffffff, #111111)",
-    "--color-text-info": "light-dark(#0067ce, #a1caff)",
+    "--color-info": "light-dark(#1d5fa3, #73aff4)",
+    "--color-info-muted": "light-dark(#cad6e4, #8cbdf63d)",
+    "--color-on-info": "light-dark(#ffffff, #0c1216)",
+    "--color-text-info": "light-dark(#185390, #b3c9e3)",
     "--color-text-success": "light-dark(#2f7d33, #90ca90)",
     "--color-text-warning": "light-dark(#836700, #eec448)",
     "--color-text-error": "light-dark(#a21712, #f3b5ab)",
-    "--color-on-info-muted": "light-dark(#003978, #a1caff)",
+    "--color-on-info-muted": "light-dark(#073b6f, #b3c9e3)",
     "--color-on-success-muted": "light-dark(#00490b, #90ca90)",
     "--color-on-warning-muted": "light-dark(#4b3900, #eec448)",
     "--color-on-error-muted": "light-dark(#7a0000, #f3b5ab)",
@@ -221,7 +221,9 @@ export const yubaoTheme = {
     "--color-background-inverted": "light-dark(#141d23, #eff1f3)",
     "--focus-outline-color": "light-dark(#1d5fa3, #73aff4)",
     "--color-icon-error": "light-dark(#a21712, #f3b5ab)",
-    "--color-border-error": "light-dark(#e5bbb4, #e77a6c)"
+    "--color-border-error": "light-dark(#e5bbb4, #e77a6c)",
+    "--color-icon-info": "light-dark(#185390, #b3c9e3)",
+    "--color-border-info": "light-dark(#b9c8db, #63a1e9)"
   },
   localTokens: {
     "--astryx-theme-neutral-color-status-fill-accent": "light-dark(#0074e2, #6d9cfe)",
@@ -395,7 +397,23 @@ export const yubaoTheme = {
     "button": {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
-        "color": "var(--color-on-error-muted)"
+        "color": "var(--color-on-error-muted)",
+        ":is([aria-disabled=\"true\"]):not([aria-busy=\"true\"])": {
+          "backgroundColor": "var(--color-background-muted)",
+          "boxShadow": "inset 0 0 0 1px var(--color-border-emphasized)"
+        }
+      },
+      "base": {
+        ":is([aria-disabled=\"true\"]):not([aria-busy=\"true\"])": {
+          "opacity": "1",
+          "color": "var(--color-text-disabled)"
+        }
+      },
+      "variant:primary": {
+        ":is([aria-disabled=\"true\"]):not([aria-busy=\"true\"])": {
+          "backgroundColor": "var(--color-background-muted)",
+          "boxShadow": "inset 0 0 0 1px var(--color-border-emphasized)"
+        }
       }
     },
     "badge": {

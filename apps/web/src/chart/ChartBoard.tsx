@@ -128,6 +128,8 @@ interface PalaceCellProps {
   view: LayerView;
   layerSihua: ReadonlyMap<StarId, SihuaId>;
   isSelected: boolean;
+  /** 盤面唯一的 Tab 停駐點（roving tabindex）：聚焦的宮，沒有聚焦時是命宮 */
+  isTabStop: boolean;
   /** 三方四正中的角色；不在三方四正裡是 undefined */
   sanfangRole: 'self' | 'trine' | 'opposite' | undefined;
   isPending: (step: RevealStepId) => boolean;
@@ -136,7 +138,7 @@ interface PalaceCellProps {
   onMove: (from: BranchId, key: string) => void;
 }
 
-function PalaceCell({chart, palace, view, layerSihua, isSelected, sanfangRole, isPending, order, onSelect, onMove}: PalaceCellProps) {
+function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, sanfangRole, isPending, order, onSelect, onMove}: PalaceCellProps) {
   const pos = BRANCH_CELLS[palace.branch];
   const prefix = view.kind === 'active' ? view.prefix : '';
   const isLayerMing = view.kind === 'active' && view.palaceBranch === palace.branch;
@@ -150,7 +152,7 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, sanfangRole, i
   return (
     <section
       className="palace"
-      tabIndex={0}
+      tabIndex={isTabStop ? 0 : -1}
       aria-label={palaceSpeech(chart, palace, view, layerSihua)}
       aria-current={isSelected ? 'true' : undefined}
       data-branch={palace.branch}
@@ -239,6 +241,8 @@ export function ChartBoard({chart, view, center, state: controlled, onFocusPalac
   const gridRef = useRef<HTMLDivElement>(null);
   const layerSihua = useMemo(() => layerSihuaByStar(view), [view]);
   const focusedBranch = state.focusPalace === null ? null : (chart.palaces.find((p) => p.palace === state.focusPalace)?.branch ?? null);
+  // 十二宮只佔一個 Tab 停駐點，宮與宮之間用方向鍵移動：不然從排盤工具到對話要按 12 次 Tab（P4-5 鍵盤走查）
+  const tabStopBranch = focusedBranch ?? chart.palaces.find((p) => p.isMing)!.branch;
   const sf = state.sanfang === null ? null : sanfangOf(chart, chart.palaces.find((p) => p.palace === state.sanfang)!.branch);
   const roleOf = (b: BranchId) => (sf === null ? undefined : sf.self === b ? 'self' : sf.opposite === b ? 'opposite' : sf.trines.includes(b) ? 'trine' : undefined);
   const select = (b: BranchId) => {
@@ -253,7 +257,7 @@ export function ChartBoard({chart, view, center, state: controlled, onFocusPalac
   return (
     <figure className="board" aria-labelledby="board-caption" data-sanfang-on={sf !== null || undefined}>
       <figcaption id="board-caption" className="visually-hidden">
-        十二宮命盤。每一宮可以用 Tab 或方向鍵聚焦，聚焦後下方顯示這一宮的完整星曜。
+        十二宮命盤。用 Tab 進入命盤，再用方向鍵在宮位間移動；聚焦後下方顯示這一宮的完整星曜。
       </figcaption>
       <div className="board-grid" ref={gridRef}>
         {chart.palaces.map((p, i) => (
@@ -264,6 +268,7 @@ export function ChartBoard({chart, view, center, state: controlled, onFocusPalac
             view={view}
             layerSihua={layerSihua}
             isSelected={focusedBranch === p.branch}
+            isTabStop={tabStopBranch === p.branch}
             sanfangRole={roleOf(p.branch)}
             isPending={isPending}
             order={i}

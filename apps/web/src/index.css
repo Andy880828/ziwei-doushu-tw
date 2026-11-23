@@ -13,9 +13,25 @@
   color: var(--color-text-primary);
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+/*
+ * 全站預設的焦點框放在 Astryx 的 reset 圖層裡（Astryx 優先權最低的圖層）：
+ * 只補到「Astryx 沒有自己畫焦點」的原生元素（跳到主要內容、命盤宮格）；Astryx 元件自己畫焦點
+ * （按鈕、連結是 outline，輸入框是外框變色、取消 outline），在 astryx-base 圖層，會蓋過這裡。
+ * 不可以寫在圖層外：圖層外的規則永遠贏過圖層內，輸入框就會多一層焦點框（P4-4 記下的瑕疵）。
+ * 也不可以另開新圖層：圖層順序由第一份宣告它的樣式表決定，主題的 yubao.css 比本檔先載入，
+ * 新圖層會排在 Astryx 之後、優先權反而最高（P4-5 實測）。
+ */
+@layer reset {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* 對話輸入框（Astryx ChatComposer）：焦點由外層框（focus-within 的外框）表示；裡面可編輯的那一層
+   Astryx 沒有取消外框，會再疊一層（瀏覽器預設或上面的全站預設），形成兩層焦點框。只取消裡面那一層。 */
+.astryx-chat-composer-input [contenteditable]:focus-visible {
+  outline: none;
 }
 
 .visually-hidden {
@@ -133,6 +149,10 @@
 
 .site-main {
   flex: 1;
+}
+/* 換頁時程式把焦點放在 main（tabIndex=-1）只是為了讓下一個 Tab 從這裡開始，不畫焦點框 */
+.site-main:focus {
+  outline: none;
 }
 
 /* ---------- 頁面版心 ---------- */
@@ -475,9 +495,11 @@
  * 時間與曲線一律取 Astryx 變數；reduced-motion 時全部歸零（檔尾），只換狀態、不移動。
  */
 
-/* 時間層的命宮：註記層裡的一個外框，以 translate 從上一層的命宮滑到這一層的命宮（看得出命宮移到哪裡）。
-   尺寸直接換成新格子的大小（不過渡），只過渡位置與透明度。 */
+/* 時間層的命宮：註記層裡的外框，由四條邊組成。每條邊是 1px 的條以 scaleX／scaleY 拉成格子的寬或高，
+   所以換到高度不同的格子時，位置與尺寸一起過渡，邊的粗細不變形（只動 transform）。 */
 .board-overlay {
+  /* 外框粗細：沿用 P4-3 的 3px（線寬屬於圖框結構，不是間距 token） */
+  --ziwei-frame-width: 3px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -486,16 +508,43 @@
 .layer-ming-frame {
   position: absolute;
   z-index: 2;
-  left: 0;
-  top: 0;
-  box-shadow: inset 0 0 0 3px var(--color-accent);
+  inset: 0;
   opacity: 0;
-  transition:
-    transform var(--duration-medium) var(--ease-move),
-    opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 .layer-ming-frame[data-visible] {
   opacity: 1;
+}
+.layer-ming-edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--color-accent);
+  transition: transform var(--duration-medium) var(--ease-move);
+}
+.layer-ming-edge[data-edge='top'],
+.layer-ming-edge[data-edge='bottom'] {
+  width: 1px;
+  height: var(--ziwei-frame-width);
+  transform-origin: 0 0;
+}
+.layer-ming-edge[data-edge='left'],
+.layer-ming-edge[data-edge='right'] {
+  width: var(--ziwei-frame-width);
+  height: 1px;
+  transform-origin: 0 0;
+}
+.layer-ming-edge[data-edge='top'] {
+  transform: translate(var(--x), var(--y)) scaleX(var(--w));
+}
+.layer-ming-edge[data-edge='bottom'] {
+  transform: translate(var(--x), calc(var(--y) + var(--h) * 1px - var(--ziwei-frame-width))) scaleX(var(--w));
+}
+.layer-ming-edge[data-edge='left'] {
+  transform: translate(var(--x), var(--y)) scaleY(var(--h));
+}
+.layer-ming-edge[data-edge='right'] {
+  transform: translate(calc(var(--x) + var(--w) * 1px - var(--ziwei-frame-width)), var(--y)) scaleY(var(--h));
 }
 /* 時間層的文字標籤與四化標籤：換層時新的一組淡入（舊的直接撤下，退場比進場快） */
 .palace-tag-layer,
@@ -528,9 +577,15 @@
   min-height: var(--spacing-8);
 }
 .reveal-text {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
+}
+/* 說明文字長的時候讓文字換行，按鈕（跳過／重播）保持完整寬度，不被擠成「跳⋯」 */
+.reveal-bar > :not(.reveal-text) {
+  flex: none;
 }
 .reveal-bar[data-playing] .reveal-text {
   color: var(--color-text-primary);
@@ -638,12 +693,12 @@
 .sihua-track[data-self] .sihua-node.sihua-ji {
   color: var(--ziwei-sihua-ji);
 }
+/* 起點畫成空心環：落在起點宮的中央，實心圓點會蓋住底下的字 */
 .sihua-origin {
   width: var(--spacing-3);
   height: var(--spacing-3);
   border-radius: 50%;
-  background: var(--color-text-primary);
-  box-shadow: 0 0 0 2px var(--color-background-surface);
+  box-shadow: inset 0 0 0 2px var(--color-text-primary);
   transition: transform var(--duration-medium) var(--ease-move);
 }
 

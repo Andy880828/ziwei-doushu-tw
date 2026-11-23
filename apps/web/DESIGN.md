@@ -4,7 +4,7 @@
 
 ## §0 接手速覽
 
-- 狀態：P4-2 完成命盤元件與排盤表單（`src/chart/`、`src/input/`）；P4-3 加上命盤動畫（安星順序、四化路徑、三方四正、時間層切換）；P4-4 接上 AI 對話（`src/agent/`：AG-UI 串流、指盤改 BoardState、反問、取消）與帳號畫面（`src/account/`、`src/screens/AccountScreen.tsx`）。出處卡仍是 `<Pending>`。
+- 狀態：P4-2 完成命盤元件與排盤表單（`src/chart/`、`src/input/`）；P4-3 加上命盤動畫（安星順序、四化路徑、三方四正、時間層切換）；P4-4 接上 AI 對話（`src/agent/`：AG-UI 串流、指盤改 BoardState、反問、取消）與帳號畫面（`src/account/`、`src/screens/AccountScreen.tsx`）；P4-5 修整焦點框、停用元件對比、四化線落點、時間層外框、鍵盤動線，並把三個畫面切成各自的 chunk。出處卡仍是 `<Pending>`。
 - 改顏色、字型、圓角、動畫時間：只改 `src/themes/yubao/yubaoTheme.ts`，然後 `pnpm theme:build` → `pnpm exec astryx theme add yubao`。產生的 `src/astryx-themes.ts`、`yubao.js`、`yubao.css` 不手改。升級 Astryx 後要重建。
 - 自己畫的 CSS（`src/index.css`）只用 Astryx 變數與 `--ziwei-*` 變數，不寫色碼、px 間距、毫秒。
 - 動手前只要讀：「方向」「色彩」「命盤的視覺語言」三節。
@@ -45,7 +45,8 @@
 | 命盤格線 | `--ziwei-grid-line` | #C9D5DE | #294257 | 命盤格線、骨架佔位框 |
 | 化祿／化權／化科／化忌 | `--ziwei-sihua-lu`／`-quan`／`-ke`／`-ji` | #1F7A45／#6B3FA0／#1D5FA3／#B3261E | #5FC88A／#B595E8／#7DB3EC／#F2837B | 四化標記與飛線 |
 
-- 狀態色（error、warning…）沿用 Astryx 由 `themePalette` 產生的值；健康聲明用 `--color-warning-muted` 底。
+- 狀態色（error、warning…）沿用 Astryx 由 `themePalette` 產生的值；健康聲明用 `--color-warning-muted` 底。info 的種子改成預報藍 #1D5FA3（Astryx 預設的 #0074E2 太飽和，info 提示框的藍底和冷灰藍的世界不協調）。
+- 停用：文字用 `--color-text-disabled`（亮色 #6F7F8C、暗色 #7A8B98，在面色上約 4:1，比次要文字淡）；停用的按鈕不再整顆降到 opacity 0.5，實心按鈕改成淡底加細框（主題 `components.button`）。
 - 四化顏色是資料系列，不是狀態：化忌是紅色但不代表「錯誤」，畫面上不可與錯誤訊息共用樣式。
 - 註記橘不可拿來當一般強調色；一旦別處也用，AI 指盤就失去辨識度。
 
@@ -71,7 +72,7 @@
 - 只動 `transform` 與 `opacity`。四化線是 1px 寬的線以 `scaleX` 拉成長度；時間層命宮的外框以 `translate` 滑到新的格子；三方四正只淡入。
 - 會被連續觸發的（方向鍵換宮、連點分頁）一律用 transition，從目前位置接著走；keyframes 只用在第一次出現（四化線畫出、時間層標籤淡入）。
 - 命盤的四個視覺狀態（聚焦宮位、四化路徑、三方四正、時間層）由 `src/chart/board-state.ts` 的一組狀態驅動，形狀同 AG-UI 共享狀態（`apps/api/src/agent/ui-state.ts`），AI 指盤（P4-4）改的是同一組欄位。
-- 安星順序只在這次瀏覽第一次看到某張盤時自動播；每步停留 `--duration-slow` × `REVEAL_DWELL_FACTOR`（`src/chart/reveal.ts`）。
+- 安星順序只在這次瀏覽第一次看到某張盤時自動播；每步停留 `--duration-slow` × `REVEAL_DWELL_FACTOR`（`src/chart/reveal.ts`）。全程約 14 秒（5 步 × 2.8 秒）：P4-5 判斷維持不變——這是每張盤只播一次的說明型動畫，主星那一步要讀 14 個星名，隨時可跳過；縮短與否要等使用者實際看過再決定。
 
 ## 命盤的視覺語言
 
@@ -83,14 +84,15 @@
 - **四化**：生年四化是實心色塊加字（祿權科忌），時間層四化是同色外框加前綴字（限祿、年忌、童科）。顏色不是唯一訊號。
 - **空宮**：標「空宮・借○」，借來的主星用次要色，aria-label 寫明借自哪一宮。
 - **亮度**：顯示上游表；來源由 `src/chart/brightness.ts` 的 `BRIGHTNESS_SOURCE` 單一常數決定，沒有 UI 開關（使用者審查前不做假旋鈕）。
-- **時間層**：本命／大限／流年用標題列右側的 SegmentedControl 切換。時間層的命宮是註記層裡的預報藍粗外框（`.layer-ming-frame`），換層時從上一層的命宮滑過去，不改格子底色；註記橘仍只給 AI。
+- **時間層**：本命／大限／流年用標題列右側的 SegmentedControl 切換。時間層的命宮是註記層裡的預報藍粗外框（`.layer-ming-frame`，四條邊各自以 translate＋scale 定位），換層時從上一層的命宮滑過去，位置與尺寸一起過渡、邊的粗細不變，不改格子底色；註記橘仍只給 AI。
 - **地形與註記分層**：宮格本身只用面色與格線；AI 的註記、三方四正、四化路徑都畫在上面一層（`.palace[data-annotated]::after`、`.palace[data-sanfang]::before` 與 `src/chart/BoardOverlay.tsx` 的註記層），移除註記後盤面完全還原。三方四正的等壓線從中宮底下穿過（不壓中宮的字），四化路徑蓋在中宮上方。
 - **三方四正**：宮位關係讀 DTO 每一宮的 `sanfang`（後端以引擎的 `sanFang` 填入；`src/chart/relations.ts` 只讀不算）。前端不 import engine、knowledge、agent、pipelines，由 `test/layering.test.ts` 守住。本宮與三合宮蓋虛線框、對宮連點線，其餘八宮的內容淡下去。
-- **四化路徑**：只畫資料已有的「這一層四化的落點」，從聚焦的宮連到四化星；起點宮的宮干等於這一層天干時，說明列註明它同時是該宮的宮干飛化。任一宮的宮干飛化要等 DTO 帶上資料，畫面以 `<Pending>` 標出。
+- **四化路徑**：只畫資料已有的「這一層四化的落點」，從聚焦的宮連到四化星；線停在星名外框外 `--spacing-2` 處（`stopOutside`），節點落在星名旁邊不壓字；起點是空心環；起點宮的宮干等於這一層天干時，說明列註明它同時是該宮的宮干飛化。任一宮的宮干飛化要等 DTO 帶上資料，畫面以 `<Pending>` 標出。
 - **編號對應**（P4-4 還沒做）：AI 對話裡提到的宮位帶編號，盤上同一宮標同一個編號，兩邊用同一個註記橘。目前對話裡的指盤紀錄只用註記橘的小方塊標示（`.talk-tool`），沒有編號。
 - **AI 解讀的對話**：對話紀錄在面板內自己捲動，輸入框固定在面板底部；思考摘要預設收合；取消的回答留在原處標「已取消」；反問以預報藍左邊線的框呈現，選項是按鈕，另有「不回答」。錯誤與額度提示用 Banner：要找管理員的是 warning，這一輪壞掉的是 error。
 - **窄螢幕**：390px 寬時盤仍是 4×4（地支位置是使用者的記憶點，不改排法）。盤寬小於 36rem 時（container query）縮小留白與字級、格內不顯示雜曜；盤下方的「宮位詳情」列出聚焦（或點選）那一宮的完整星曜，寬螢幕也有，兼作鍵盤與報讀器的完整清單。對話面板排在盤的下方。
-- **鍵盤**：每宮 `tabIndex=0`，方向鍵依格位在宮位間移動（跳過中宮）；aria-label 說出宮名、干支、標記、主星（含亮度與四化）與大限歲數。
+- **鍵盤**：整張盤只佔一個 Tab 停駐點（roving tabindex：聚焦的宮，沒有聚焦時是命宮），進盤後方向鍵依格位在宮位間移動（跳過中宮）；aria-label 說出宮名、干支、標記、主星（含亮度與四化）與大限歲數。站內換頁後焦點放到 `main`；排盤送出有錯時焦點移到第一個錯誤欄位；保存命盤後焦點移到對話輸入框。
+- **焦點框**：全站預設的焦點框寫在 Astryx 的 `reset` 圖層裡，只補到 Astryx 沒畫焦點的原生元素；寫在圖層外會蓋過 Astryx 輸入框自己的焦點樣式，變成兩層框。
 
 ## 骨架階段的佔位
 
@@ -121,4 +123,4 @@
 ## 已知未決
 
 - 小限、流月以下的時間層、大限／流年的十二宮宮名輪轉：引擎與 DTO 都還沒有，畫面以 `<Pending>` 標「尚未接上」。
-- 打包後的 JS 約 1.23 MB（gzip 約 393 KB，P4-3 量），主要是 Astryx；超過一般 App 頁 300 KB 的預算。首頁 LCP 超過 2.5 秒時再評估依畫面拆分。
+- 打包大小（P4-5 量，gzip）：三個畫面已切成各自的 chunk，入口 chunk 403 KB → 115 KB；第一次載入要下載的 JS：排盤頁 411 KB、命盤頁 363 KB、帳號頁 288 KB（切分前三頁都是 450 KB）。排盤頁仍超過 300 KB 預算：Astryx 的共用基礎（主題、motion、gestures、Layer、BottomSheet 等，約 200 KB）加 react-dom 64 KB 就有約 265 KB，表單元件與 zod（契約 schema，27 KB）再加上去。再壓要換掉或拆 Astryx 的基礎層，不是本專案能改的；首頁 LCP 超過 2.5 秒時再評估。

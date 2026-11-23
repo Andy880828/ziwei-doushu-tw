@@ -2,7 +2,7 @@
 //   沒登入        → 請先登入（AI 解讀與對話紀錄都掛在保存的命盤上）
 //   登入、沒保存  → 保存這張命盤
 //   已保存        → 載入這張盤最近的一段對話（對話紀錄以後端為準）；沒有就開新的 thread
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
@@ -23,7 +23,7 @@ import {chatFromConversation} from './transcript';
 const CHART_NAME_MAX = 60;
 const DEFAULT_CHART_NAME = '我的命盤';
 
-function SaveChart({session}: {session: ChartSession}) {
+function SaveChart({session, onSaved}: {session: ChartSession; onSaved: () => void}) {
   const {setSession} = useChartSession();
   const {replace} = useRouter();
   const [name, setName] = useState(session.nickname.trim() || DEFAULT_CHART_NAME);
@@ -32,6 +32,7 @@ function SaveChart({session}: {session: ChartSession}) {
     setError(null);
     const out = await saveChart({name: name.trim(), profile: session.chart.profile, birth: session.request.birth});
     if (out.kind === 'response') {
+      onSaved();
       setSession({...session, nickname: out.response.name, saved: {id: out.response.id, name: out.response.name}});
       replace(`/chart?id=${out.response.id}`);
       return;
@@ -57,7 +58,16 @@ function SaveChart({session}: {session: ChartSession}) {
 
 type Loaded = {kind: 'loading'} | {kind: 'ready'; threadId: string; initial: ChatState} | {kind: 'failed'};
 
-function SavedTalk({session, chartId, board, setBoard}: {session: ChartSession; chartId: string; board: BoardState; setBoard: Dispatch<SetStateAction<BoardState>>}) {
+interface SavedTalkProps {
+  session: ChartSession;
+  chartId: string;
+  board: BoardState;
+  setBoard: Dispatch<SetStateAction<BoardState>>;
+  /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框 */
+  focusComposer: boolean;
+}
+
+function SavedTalk({session, chartId, board, setBoard, focusComposer}: SavedTalkProps) {
   const {quota, refreshQuota} = useAuth();
   const [loaded, setLoaded] = useState<Loaded>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
@@ -106,6 +116,7 @@ function SavedTalk({session, chartId, board, setBoard}: {session: ChartSession; 
       setBoard={setBoard}
       quota={quota}
       onSettled={refreshQuota}
+      focusComposer={focusComposer}
     />
   );
 }
@@ -118,6 +129,7 @@ interface TalkSectionProps {
 
 export function TalkSection({session, board, setBoard}: TalkSectionProps) {
   const {auth, refresh} = useAuth();
+  const justSaved = useRef(false);
   if (auth.kind === 'loading') {
     return (
       <Text type="supporting" color="secondary" display="block">
@@ -142,6 +154,6 @@ export function TalkSection({session, board, setBoard}: TalkSectionProps) {
       </div>
     );
   }
-  if (session.saved === null) return <SaveChart session={session} />;
-  return <SavedTalk session={session} chartId={session.saved.id} board={board} setBoard={setBoard} />;
+  if (session.saved === null) return <SaveChart session={session} onSaved={() => (justSaved.current = true)} />;
+  return <SavedTalk session={session} chartId={session.saved.id} board={board} setBoard={setBoard} focusComposer={justSaved.current} />;
 }

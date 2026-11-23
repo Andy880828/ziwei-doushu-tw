@@ -17,6 +17,8 @@ export const yubaoTheme = defineTheme({
     // 冷灰藍：預報圖海面與底圖的中性色
     neutral: '#5A6B78',
     danger: '#B3261E',
+    // 提示（info）：用預報藍當種子。Astryx 預設的 info 是飽和的 #0074E2，info 提示框的藍底與冷灰藍的世界不協調（P4-1 記下）
+    info: '#1D5FA3',
     vibrancy: 45,
     recipe: 'astryx-oklch-v2',
   }),
@@ -37,6 +39,31 @@ export const yubaoTheme = defineTheme({
     '--color-background-surface': ['#FFFFFF', '#11222F'],
     '--color-background-card': ['#FFFFFF', '#132736'],
     '--color-background-popover': ['#FFFFFF', '#1A3144'],
+    // 停用的文字（停用的時間層分頁等）：產生值在暗色只有 2.0:1（#45535F 對面色），改成在面色上約 4:1，
+    // 仍比次要文字淡，看得出停用但讀得到字。亮色 #6F7F8C 對白 4.1:1，暗色 #7A8B98 對 #11222F 4.6:1
+    '--color-text-disabled': ['#6F7F8C', '#7A8B98'],
+  },
+  components: {
+    // 停用的按鈕：Astryx 預設把整顆按鈕降到 opacity 0.5，停用的主要按鈕在亮暗兩色都只剩約 2.8:1（P4-1 記下）。
+    // 改成不透明、用停用文字色；實心的主要／破壞性按鈕換成淡底加細框，一眼看得出「現在按不了」，字仍讀得到。
+    // Astryx 的停用是 aria-disabled（不是原生 disabled），所以用 :is([aria-disabled]) 選；載入中（aria-busy）不算停用。
+    button: {
+      base: {
+        ':is([aria-disabled="true"]):not([aria-busy="true"])': {opacity: '1', color: 'var(--color-text-disabled)'},
+      },
+      'variant:primary': {
+        ':is([aria-disabled="true"]):not([aria-busy="true"])': {
+          backgroundColor: 'var(--color-background-muted)',
+          boxShadow: 'inset 0 0 0 1px var(--color-border-emphasized)',
+        },
+      },
+      'variant:destructive': {
+        ':is([aria-disabled="true"]):not([aria-busy="true"])': {
+          backgroundColor: 'var(--color-background-muted)',
+          boxShadow: 'inset 0 0 0 1px var(--color-border-emphasized)',
+        },
+      },
+    },
   },
   localTokens: {
     // 外框色帶（頁首）：氣象署式的海軍藍，整條頁首都是它

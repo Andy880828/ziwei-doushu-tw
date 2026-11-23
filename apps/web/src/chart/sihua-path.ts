@@ -87,3 +87,26 @@ export function lineBetween(a: Point, b: Point, prevAngle?: number): LineGeometr
 
 /** 線段在多條並排時的車道序號：四條線置中排開（−1.5、−0.5、0.5、1.5） */
 export const laneOf = (index: number, count: number): number => index - (count - 1) / 2;
+
+export interface Box {
+  /** 中心 */
+  x: number;
+  y: number;
+  /** 半寬、半高 */
+  hw: number;
+  hh: number;
+}
+
+/**
+ * 線的落點停在星名外圍：從起點往星名中心走，碰到「星名外框加上 gap」就停。
+ * 讓四化線與節點落在星名旁邊，不壓在字上（P4-3 記下的瑕疵）。起點本身就在外框內時不裁，回傳中心。
+ */
+export function stopOutside(from: Point, box: Box, gap: number): Point {
+  const dx = from.x - box.x;
+  const dy = from.y - box.y;
+  const hw = box.hw + gap;
+  const hh = box.hh + gap;
+  const s = Math.min(dx === 0 ? Infinity : hw / Math.abs(dx), dy === 0 ? Infinity : hh / Math.abs(dy));
+  if (!Number.isFinite(s) || s >= 1) return {x: box.x, y: box.y};
+  return {x: box.x + dx * s, y: box.y + dy * s};
+}

@@ -148,9 +148,11 @@ interface ChatPanelProps {
   setBoard: Dispatch<SetStateAction<BoardState>>;
   quota: QuotaState;
   onSettled: () => void;
+  /** 掛上時把焦點放到輸入框（剛保存命盤時；重新整理或一般載入不搶焦點） */
+  focusComposer?: boolean;
 }
 
-export function ChatPanel({chartId, threadId, initial, naming, board, setBoard, quota, onSettled}: ChatPanelProps) {
+export function ChatPanel({chartId, threadId, initial, naming, board, setBoard, quota, onSettled, focusComposer = false}: ChatPanelProps) {
   const chat = useAgentChat({chartId, threadId, initial, board, setBoard, onSettled});
   const [draft, setDraft] = useState('');
   const {phase, items, failure} = chat.state;
@@ -162,10 +164,15 @@ export function ChatPanel({chartId, threadId, initial, naming, board, setBoard, 
     const el = logRef.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [items]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusComposer) rootRef.current?.querySelector<HTMLElement>('.astryx-chat-composer-input [contenteditable]')?.focus();
+    // 只在掛上時做一次：之後 focusComposer 變了也不再搶焦點
+  }, []);
   const quotaHint = quota.kind === 'known' && !quota.quota.allowed && quota.quota.status !== 'unknown' ? QUOTA_STATUS_TEXT[quota.quota.status] : null;
 
   return (
-    <div className="talk-chat">
+    <div className="talk-chat" ref={rootRef}>
       {board.timeLayer.layer === 'childhood' && (
         <Text type="supporting" color="secondary" display="block">
           畫面現在是童限；AI 還不支援童限，問問題時 AI 看到的是本命盤。

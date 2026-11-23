@@ -66,6 +66,18 @@ export function ChartInputScreen() {
   const [overlap, setOverlap] = useState<{birth: BirthInputDto; options: OverlapOptions; choice: OverlapChoiceId} | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
   const inflight = useRef<AbortController | null>(null);
+  // 送出後有欄位錯誤：把焦點移到第一個有錯的欄位（鍵盤與報讀器使用者不必自己找錯在哪）。
+  // 用遞增的序號觸發，等錯誤畫上去（aria-invalid）之後才找。
+  const formRef = useRef<HTMLFormElement>(null);
+  const [errorFocusTick, setErrorFocusTick] = useState(0);
+  const showErrors = (next: FieldErrors) => {
+    setErrors(next);
+    setErrorFocusTick((n) => n + 1);
+  };
+  useEffect(() => {
+    if (errorFocusTick === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error-for] [role="radio"]')?.focus();
+  }, [errorFocusTick]);
 
   const update = (patch: Partial<BirthFormState>, clears: FormField[]) => {
     setForm((f) => ({...f, ...patch}));
@@ -90,7 +102,7 @@ export function ChartInputScreen() {
       // rejected（401／403／404／409）不會出現在匿名排盤上；真的出現就是前後端版本不一致，同樣只能稍後再試
       if (out.kind === 'server-error' || out.kind === 'bad-response' || out.kind === 'rejected') return setNotice({kind: 'server-error'});
       if (out.kind === 'network-error') return setNotice({kind: 'network-error'});
-      if (out.kind === 'invalid') return setErrors(invalidErrors(out.fields));
+      if (out.kind === 'invalid') return showErrors(invalidErrors(out.fields));
       const r = out.response;
       if (r.kind === 'needs-overlap-choice') {
         setOverlap({birth, options: r.options, choice: 'earlier'});
@@ -98,7 +110,7 @@ export function ChartInputScreen() {
       }
       if (r.kind === 'needs-input-fix') {
         setOverlap(null);
-        setErrors(fixErrors(r));
+        showErrors(fixErrors(r));
         return;
       }
       setSession({request, chart: r.chart, timeLayers: r.timeLayers, nickname, saved: null});
@@ -117,7 +129,7 @@ export function ChartInputScreen() {
   const submit = () => {
     const built = buildBirthInput(form);
     if (!built.ok) {
-      setErrors(built.errors);
+      showErrors(built.errors);
       return;
     }
     setErrors({});
@@ -157,6 +169,7 @@ export function ChartInputScreen() {
 
       <div className="input-layout">
         <form
+          ref={formRef}
           className="input-form"
           noValidate
           onSubmit={(e) => {
@@ -327,7 +340,7 @@ export function ChartInputScreen() {
               )}
             </fieldset>
 
-            <div className="field-block">
+            <div className="field-block" data-error-for={errors.gender ? 'gender' : undefined}>
               <span className="field-legend" id="gender-label">
                 性別
               </span>

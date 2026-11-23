@@ -16,7 +16,7 @@ import {
 import type {BoardState} from '../src/chart/board-state';
 import {sanfangOf} from '../src/chart/relations';
 import {chartRevealKey, isPending, revealAdvance, revealDone, revealStart, revealSteps, starStep} from '../src/chart/reveal';
-import {laneOf, lineBetween, sihuaPathView, unwrapAngle} from '../src/chart/sihua-path';
+import {laneOf, lineBetween, sihuaPathView, stopOutside, unwrapAngle} from '../src/chart/sihua-path';
 import {CHART, TIME_LAYERS} from './fixture';
 
 if (TIME_LAYERS.kind !== 'resolved' || TIME_LAYERS.decadal === null) throw new Error('fixture 應該落在大限內');
@@ -165,6 +165,11 @@ describe('四化路徑', () => {
     // 落點就在起點：長度 0，角度沿用前一次
     expect(lineBetween({x: 1, y: 1}, {x: 1, y: 1}, 42)).toEqual({x: 1, y: 1, length: 0, angle: 42});
     expect([0, 1, 2, 3].map((i) => laneOf(i, 4))).toEqual([-1.5, -0.5, 0.5, 1.5]);
+    // 落點停在星名外框（加 gap）上，不壓字：從左邊水平過來停在左緣外 gap，從正上方來停在上緣外 gap
+    expect(stopOutside({x: 0, y: 50}, {x: 100, y: 50, hw: 20, hh: 8}, 4)).toEqual({x: 76, y: 50});
+    expect(stopOutside({x: 100, y: 0}, {x: 100, y: 50, hw: 20, hh: 8}, 4)).toEqual({x: 100, y: 38});
+    // 起點在外框內（同一宮）時不裁
+    expect(stopOutside({x: 101, y: 51}, {x: 100, y: 50, hw: 20, hh: 8}, 4)).toEqual({x: 100, y: 50});
   });
 });
 

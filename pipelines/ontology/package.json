@@ -8,7 +8,9 @@
     "typecheck": "tsc -p .",
     "v4": "node --import tsx src/cli.ts",
     "units:build": "node --import tsx src/cli.ts units-build",
-    "units:verify": "node --import tsx src/cli.ts units-verify"
+    "units:verify": "node --import tsx src/cli.ts units-verify",
+    "induce": "node --max-old-space-size=8192 --import tsx src/cli.ts induce",
+    "induce:verify": "node --import tsx src/cli.ts induce-verify"
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*",

@@ -93,7 +93,8 @@ describe("字典", () => {
   });
   it("摘要釘住：事實增減會改動 id，圖譜（P2-3e）要重新編譯；改了這裡要同時說明為什麼", () => {
     const digest = createHash("sha256").update(FACT_NAMES.join("\n")).digest("hex");
-    expect({ count: FACT_COUNT, digest }).toEqual({ count: 92146, digest: "7172c160e7bca262001591f3c5215aba7d9c487a549288f8ca8c9b67d6471999" });
+    // P2-3d1：+12 個 c.shamax.branch.<地支>（v4「杀星分散」行以地支列出 shamax 宮），92,146 → 92,158
+    expect({ count: FACT_COUNT, digest }).toEqual({ count: 92158, digest: "8c61bebcd25a4e2a572b8e433ce4e9b5a832fc4e6e07474721626a120b96c86e" });
   });
   it("可序列化：JSON 來回後相同", () => {
     const d = factDictionary();
@@ -151,6 +152,18 @@ describe("輸出集合", () => {
       expect(f.has(`c.shamax.n.eq${max}`)).toBe(true);
       if (max > 0) expect(f.has(`c.shamax.top.eq${top.length}`)).toBe(true);
     }
+  });
+  it("c.shamax.branch：shamax 宮所在的地支，與 p.<宮>.shamax＋p.<宮>.branch 一一對應；最大數 0 時不發", () => {
+    for (const c of SAMPLE) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      const expected = PALACES.filter((p) => f.has(`p.${p.id}.shamax`))
+        .map((p) => [...f].find((n) => n.startsWith(`p.${p.id}.branch.`))!.slice(`p.${p.id}.branch.`.length))
+        .sort();
+      const got = [...f].filter((n) => n.startsWith("c.shamax.branch.")).map((n) => n.slice("c.shamax.branch.".length)).sort();
+      expect(got).toEqual(expected);
+      if (f.has("c.shamax.n.eq0")) expect(got).toEqual([]);
+    }
+    expect(SAMPLE.length).toBeGreaterThan(0);
   });
 });
 

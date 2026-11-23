@@ -1,7 +1,7 @@
 // 事實名稱（條件鍵的原子）的字典：全部「可能出現」的事實名稱，排序後依序編號。
 //
 // 名稱格式（ARCHITECTURE「知識圖譜／條件鍵」）：
-//   c.<欄位>.<值>                    全盤事實            c.ystem.jia  c.cur.guanlu
+//   c.<欄位>.<值>                    全盤事實            c.ystem.jia  c.cur.guanlu  c.shamax.branch.yin
 //   p.<宮>.<局部事實>                 絕對宮位事實        p.guanlu.star.tianxiang  p.guanlu.v4tone.qisha.dim
 //   t.<主題>.<角色>.<局部事實>         主題相對事實        t.career.self.star.tuoluo  t.career.sf.n.sha7.ge2
 //   g.<格局>                          格局命中            g.ziFuTongGong  g.huaLuRuMing.wuqu  g.q.dinggui.22
@@ -160,6 +160,9 @@ function chartNames(): string[] {
   for (const a of DECADAL_STARTS) out.push(`c.cur.start.${a}`);
   for (let n = 0; n <= COUNT_MAX.kill; n++) out.push(`c.shamax.n.eq${n}`);
   for (let n = 1; n <= PALACES.length; n++) out.push(`c.shamax.top.eq${n}`);
+  // 衍生事實（P2-3d1）：shamax 宮所在的地支。v4 的「杀星分散（寅、卯…宫各 1 处）」「杀星分散在 **寅宫**…」以地支列出
+  // kill 數最多（並列）的宮；只有宮名的 p.<宮>.shamax 要對每種宮位排列各寫一項，有地支事實就是單一合取。
+  for (const b of BRANCHES) out.push(`c.shamax.branch.${b.id}`);
   for (const p of MAIN_PATTERNS) {
     if (STAR_PATTERN_IDS.has(p.id)) for (const [s] of SIHUA_PAIRS) out.push(`g.${p.id}.${s}`);
     else out.push(`g.${p.id}`);

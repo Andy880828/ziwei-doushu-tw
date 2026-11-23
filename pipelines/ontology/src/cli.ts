@@ -4,6 +4,8 @@
 //   pnpm --filter @ziwei/ontology-pipeline v4 status [--suffix …]
 //   pnpm --filter @ziwei/ontology-pipeline v4 units-build  [--workers 8] [--suffix …]   建 schema kg 的單元表（P2-3c）
 //   pnpm --filter @ziwei/ontology-pipeline v4 units-verify [--suffix …]                 驗證 kg 的單元表
+//   pnpm --filter @ziwei/ontology-pipeline v4 induce [--workers 16] [--suffix …]        全量歸納內容單元的出現條件，重建 kg.rules（P2-3d1）
+//   pnpm --filter @ziwei/ontology-pipeline v4 induce-verify [--workers 16] [--suffix …] 逐盤重算 kg.rules 的誤判與漏判
 // --manifest 讓探針可以拿一份改過預期值的 MANIFEST 證明斷言會擋；正式入庫用預設的 data/raw/v4/MANIFEST.json。
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -16,6 +18,8 @@ import { SHAPES, type Shape } from "./schema.ts";
 import { describeError, log } from "./log.ts";
 import { runUnitsBuild } from "./units/build.ts";
 import { runUnitsVerify } from "./units/verify.ts";
+import { runInduce } from "./induce/run.ts";
+import { runInduceVerify } from "./induce/verify.ts";
 
 interface Args {
   cmd: string;
@@ -117,8 +121,14 @@ async function main(): Promise<number> {
       return runUnitsBuild({ norm: schemas.norm, years, workers: intFlag(flags.get("workers"), Math.max(1, Math.floor(cpus / 2)), "workers") });
     case "units-verify":
       return runUnitsVerify({ norm: schemas.norm });
+    case "induce":
+      if (flags.has("years")) throw new Error("induce 一律用全部年份（規則要在全量上精確），不接受 --years");
+      return runInduce({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
+    case "induce-verify":
+      if (flags.has("years")) throw new Error("induce-verify 一律驗全部年份，不接受 --years");
+      return runInduceVerify({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
     default:
-      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify）`);
+      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify）`);
   }
 }
 

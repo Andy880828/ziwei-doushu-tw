@@ -86,6 +86,7 @@ const C_HUA: Int32Array = Int32Array.from({ length: STAR_IDS.length * NH }, (_, 
 const C_CUR: Int32Array = Int32Array.from(PALACES, (p) => factId(`c.cur.${p.id}`));
 const C_CUR_NONE = factId("c.cur.none");
 const C_SHAMAX_N: Int32Array = Int32Array.from({ length: COUNT_MAX.kill + 1 }, (_, n) => factId(`c.shamax.n.eq${n}`));
+const C_SHAMAX_BRANCH: Int32Array = Int32Array.from(BRANCHES, (b) => factId(`c.shamax.branch.${b.id}`));
 const C_SHAMAX_TOP: Int32Array = Int32Array.from({ length: PALACES.length + 1 }, (_, n) => (n === 0 ? -1 : factId(`c.shamax.top.eq${n}`)));
 
 // ── 抽取時的工作區（模組層級重用，避免每次配置；抽取是同步的，不會重入） ──
@@ -136,7 +137,8 @@ function comboOf(majors: readonly StarId[]): { combo: number; borrow: number; ef
 /**
  * 抽出一張本命盤的全部事實。asOf 是「現在」的民用日期（時區換算由呼叫端先做完），只影響 cur 類事實。
  * 「有效主星」：本宮有主星就是本宮主星；空宮時借對宮主星（eff、effcombo、borrow）。
- * 「shamax」：全盤 kill 數（V4_SHA＋化忌星）最多的宮，並列時每一宮都算；c.shamax.n／top 記最大數與並列宮數。
+ * 「shamax」：全盤 kill 數（V4_SHA＋化忌星）最多的宮，並列時每一宮都算；c.shamax.n／top 記最大數與並列宮數，
+ * c.shamax.branch.<地支> 記這些宮所在的地支（最大數為 0 時三者都不發，只發 c.shamax.n.eq0）。
  */
 export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
   const P = chart.palaces;
@@ -211,7 +213,10 @@ export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
     emit(factId(`c.cur.start.${chart.decadal.sequence[cur.decadalIndex]!.startAge}`));
   }
   emit(C_SHAMAX_N[killMax]!);
-  if (killMax > 0) emit(C_SHAMAX_TOP[killTop]!);
+  if (killMax > 0) {
+    emit(C_SHAMAX_TOP[killTop]!);
+    for (let o = 0; o < 12; o++) if (counts[o * NSET + KILL] === killMax) emit(C_SHAMAX_BRANCH[branchIndex(P[o]!.branch.id)]!);
+  }
   for (const e of detectMainPatterns(chart)) {
     if (e.kind !== "main") continue;
     emit(factId(isStarPattern(e.id) ? `g.${e.id}.${e.star!}` : `g.${e.id}`));

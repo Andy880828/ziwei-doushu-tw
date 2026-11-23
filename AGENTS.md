@@ -26,6 +26,7 @@
   2. 以嚴格 UTF-8 解碼（遇到無效位元組就失敗）；
   3. 對 `MANIFEST.json` 斷言每個年份的 `charts` 與 `rawBytes` 完全相等。
 - **56 GB 的解壓內容不落地成檔案。** 串流處理，或直接寫進 PostgreSQL。
+- **`units:build` 目前會整個 DROP 掉實驗庫的 `kg` schema**，連帶清掉 `kg.rules`（P2-3d1）與 P2-4 的四張表。重跑之後要依序重跑 `induce`，以及 `sources/main.ts import` 與 `load-drafts`。草稿在 `data/derived/sources/`，重跑不必重付費。P2-3d2 會把它改成只重建自己的表。
 - 實驗庫的資料在 Docker 的 WSL vhdx，**不在 C 槽**：本機是 `E:\Docker\DockerDesktopWSL\disk\docker_data.vhdx`（容器內 `df` 看到的 1 TB 是動態上限，不是實際空間）。`pipelines/ontology` 的磁碟守門會自己找到它（可用 `LAB_PG_VHDX` 覆寫）。
 - v3.0 資料集不使用：由舊引擎產生，含 2,520 筆不存在的日期。
 

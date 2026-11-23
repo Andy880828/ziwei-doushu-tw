@@ -33,6 +33,15 @@ importers:
         specifier: workspace:*
         version: link:../zh
 
+  packages/knowledge:
+    dependencies:
+      '@ziwei/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@ziwei/engine':
+        specifier: workspace:*
+        version: link:../engine
+
   packages/zh:
     dependencies:
       opencc-js:
@@ -41,6 +50,18 @@ importers:
 
   pipelines/ontology:
     dependencies:
+      '@ziwei/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@ziwei/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@ziwei/knowledge':
+        specifier: workspace:*
+        version: link:../../packages/knowledge
+      '@ziwei/zh':
+        specifier: workspace:*
+        version: link:../../packages/zh
       pg:
         specifier: 8.23.1
         version: 8.23.1

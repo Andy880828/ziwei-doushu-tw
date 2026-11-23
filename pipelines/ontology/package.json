@@ -9,6 +9,10 @@
     "v4": "node --import tsx src/cli.ts"
   },
   "dependencies": {
+    "@ziwei/domain": "workspace:*",
+    "@ziwei/engine": "workspace:*",
+    "@ziwei/knowledge": "workspace:*",
+    "@ziwei/zh": "workspace:*",
     "pg": "8.23.1",
     "pg-copy-streams": "7.0.0"
   },

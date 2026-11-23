@@ -24,7 +24,8 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3a（條件鍵格式與單元切分，分析中），之後主線拍板寫進 ARCHITECTURE，再切 P2-3b 以後。
+- **下一步**：P2-3b（事實層）與 P2-3c（單元表）平行。
+- **P2 結束時交使用者審的決定**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ `mixed` 行的去倪師版本由 LLM 起草、人工審。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
 ## P1 結案摘要
@@ -46,11 +47,16 @@
 |---|---|---|---|---|
 | P2-1 | ✅ 完成並驗證 | 簡轉繁的唯一決定點 `@ziwei/zh`：opencc-js 1.4.2 的字表＋台灣異體字表，不做詞彙層；術語保護表 55 筆（fix＝不保護會轉錯、pin＝釘住 OpenCC 已對的），每筆都有正反例。domain 對照：350 筆上游名轉換後等於繁體名，例外 1 筆（單字地支「丑」）；P1 人工轉的格局名與條件標籤 0 筆要修 | `packages/zh/**`、`packages/engine/test/zh-names.test.ts` | 主線：`pnpm test` 489/489；typecheck 0；全量差分 2,895,762 筆不一致 0；探針（拿掉「斗」、拿掉「凶」）各自只紅在該字，死條目檢查會紅 |
 | P2-2 | ✅ 完成並驗證 | `pipelines/ontology`（`pnpm --filter @ziwei/ontology-pipeline v4 load｜verify｜status`）。原樣 `v4_raw.charts`（一盤一列，13 主題欄，lz4）；正規化 `v4_norm.lines`（只以 `\n` 切、不 trim，996,322 行）＋`readings`（盤×主題→行 id `int[]`＋原文 SHA-256）＋`charts`；兩個 schema 都有 `sources`（授權、來源）與 `COMMENT`。一年一個 transaction，可續跑。`t` 是 UTF-16 單元數。`lines.id` 跨全量重載不穩定，穩定參照用 `sha256` | `pipelines/ontology/**`、根目錄 `vitest.config.ts` | 主線：全量 `verify` 25 項全過（177 秒）：674,976 盤、8,774,688 讀本、普查口徑 996,321／442,420,554、全量重組雜湊相等；`--years 2026` 20 過 5 SKIP。探針改一個字只紅那一讀本。入庫 453 秒（10 workers），占用 47.3 GiB。`pnpm test` 524/524 |
-| P2-3 | 🔄 進行中 | 產品管線：解析標記 → 歸納適用條件 → 對全量驗證 → 編譯成圖譜檔，加上 `packages/knowledge` 的載入與查詢。P2-2 完成後，主線先做 P2-3a：用入庫資料定條件鍵格式與單元切分粒度，寫進 ARCHITECTURE「知識圖譜」，再把 b 之後切成小包 | 由 P2-3a 定 | PRD 的「圖譜完整性」：對全部命盤，依條件推出的單元集合等於資料集實際出現的集合；行程內查詢 p99 < 1 ms |
-| P2-4 | ⬜ 未開始 | 匯入古籍原文、倪師原話、17 集康奈爾筆記（上游 `docs/tianji-ziwei/`），逐筆標授權。倪師層要能用一個設定值整層關閉 | 由 P2-3a 定單元 schema 後再寫 | 每個單元都有 `license` 與 `source`（測試斷言）；關閉倪師層後查詢結果裡沒有 NC 授權的單元 |
+| P2-3a | ✅ 完成並驗證 | 主線派的分析包，設計已寫進 ARCHITECTURE「知識圖譜」：單元＝行，再拆成樣板＋槽位；條件鍵＝事實名稱的 DNF，執行期用整數 id。實測：996,321 行 → 6,101 個樣板，非渲染行 35,135；渲染類的槽位全由引擎事實決定（同坐行全量 4,977,786 筆相同）；1/8 抽樣歸納、留出驗證，加權 90.4% 規則零誤差，端到端 98.5% 讀本集合相等；查詢原型單主題 p99 0.076 ms | 只寫 scratchpad | 主線抽查：v4 寫「七杀（落陷）」的盤（命宮在卯，與武曲同宮），引擎是「廟」，亮度表確實不同 |
+| P2-3b | 🔄 進行中 | 事實層（`packages/knowledge/src/facts`）：命盤 → 整數事實 id。範圍是 ARCHITECTURE 列的絕對事實、主題相對事實、有效主星、殺星最集中宮，以及 asOf。v4 亮度表由 `pipelines/ontology` 從入庫資料反推，產出檔進版控並帶 CC BY 來源。用兩個渲染家族（同坐、三方四正）驗證事實正確 | `packages/knowledge/**`、`pipelines/ontology/src/derive/**`、`packages/engine/package.json` 與 `src/index.ts`（只加對外入口） | v4 亮度表重跑產生器逐位元組相同，每格在 v4 內單值；同坐行與三方四正行由事實渲染，對全量逐字相等；事實抽取 13 主題 p99 < 0.3 ms |
+| P2-3c | 🔄 進行中 | 單元表：35,135 行、6,101 個樣板寫進實驗庫 schema `kg`。每列帶 `license`、`source`、`nc`、結構依附關係；繁體走 `@ziwei/zh`，並加殘留簡體字偵測 | `pipelines/ontology/src/units/**`、`pipelines/ontology/test/**` | 單元數 35,135、樣板數 6,101；SQL 斷言缺 `license`／`source` 0 筆；NC 偵測正反例全過；探針拿掉「非倪师断法」的排除會變紅；殘留簡體 0 |
+| P2-3d | ⬜ 未開始 | 全量歸納：逐主題、逐樣板家族，在 674,976 盤上歸納 DNF；優先用行內出現的星名、宮名當特徵；選句規則逐一確認 | `pipelines/ontology/src/induce/**` | 有規則的單元全量誤判 0、漏判 0；沒有規則的單元列清單並分類 |
+| P2-3e | ⬜ 未開始 | 編譯圖譜檔，加上 `packages/knowledge` 的載入、查詢與倪師層開關 | `packages/knowledge/src/**`、`packages/knowledge/test/**` | 單主題查詢 p99 < 1 ms（PRD「檢索速度」以單一主題計，含事實抽取、不含排盤）；關閉倪師層後 NC 單元 0、區塊標題不殘留；圖譜檔 < 15 MB |
+| P2-3f | ⬜ 未開始 | 全量驗證關卡：逐讀本比對「推出的集合＝實際集合」，渲染單元逐字相等，按年份平行 | `pipelines/ontology/src/verify-kg.ts` | 8,774,688 讀本全部相等；探針（改一條規則、拿掉一個事實）各自變紅 |
+| P2-4 | ⬜ 未開始 | 匯入古籍原文、倪師原話、17 集康奈爾筆記（上游 `docs/tianji-ziwei/`），逐筆標授權；v4 裡 1,318 行 `mixed` 的去倪師版本（LLM 起草、人工審），版本本身要通過同一個 NC 偵測器。繁體原文不可經過 `@ziwei/zh` | 依 P2-3c 的單元 schema | 每個單元都有 `license` 與 `source`；關閉倪師層後查詢結果沒有 NC 單元 |
 | P2-5 | ⬜ 未開始 | 對照實驗：NVIDIA auto-ontology 對兩種形狀各跑一次，先用官方預設模型，再換 Claude（經 LiteLLM）。只產報告，不進產品路徑 | `pipelines/ontology/experiments/**` | 4 次執行（2 形狀 × 2 模型）的產出與比較寫進報告；結論摘要回寫 ARCHITECTURE 的決策表 |
 
-相依：P2-1 與 P2-2 互相獨立，但都會改 `pnpm-lock.yaml`，所以依序派。P2-2 → P2-3a → P2-3b 以後、P2-4。P2-2 → P2-5。
+相依：P2-3b 與 P2-3c 可以平行（`packages/knowledge` 骨架與 pipelines 的相依由主線先建好，兩包都不改 `pnpm-lock.yaml`）→ P2-3d → P2-3e → P2-3f。P2-3c → P2-4。P2-2 → P2-5。
 
 重評觸發條件：實驗庫 vhdx 所在磁碟（本機是 E 槽）剩餘低於 40 GiB 時，`load` 會自己停；屆時改成只存正規化形狀，原樣改為逐年串流驗證。
 

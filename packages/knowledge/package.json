@@ -1,0 +1,15 @@
+{
+  "name": "@ziwei/knowledge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "知識圖譜：命盤事實抽取、圖譜檔載入與條件鍵查詢。純函式，不做 IO 以外的副作用；不 import pipelines。",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@ziwei/domain": "workspace:*",
+    "@ziwei/engine": "workspace:*"
+  }
+}

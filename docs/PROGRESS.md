@@ -3,7 +3,7 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md
 
-**最後更新：2026-11-23**
+**最後更新：2026-11-24**
 
 ## §0 接手速覽
 
@@ -25,8 +25,8 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3e（編譯圖譜與查詢）進行中，之後是 P2-3f、P3-4b、P5-2；P3-4b 要等 P2-3e。
-- **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據。
+- **下一步**：P2-3e2（讀本版面）與 P3-4b（圖譜 API、出處卡）平行，之後 P2-3f（全量 `kg:check`）、P5-2。
+- **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據；⑦ 關閉倪師層時，清單選句的上限在過濾「之前」算：關閉後的讀本必是開啟時的子集，代價是清單會變短（改成過濾後重算，會出現資料集沒驗過的組合）。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
 ## P1 結案摘要
@@ -52,7 +52,8 @@
 | P2-3b | ✅ 完成並驗證 | 事實層 `@ziwei/knowledge` 的 `facts`：命盤加 asOf 轉成整數事實 id，字典 92,146 個事實（P2-3d1 後為 92,158），數量與雜湊由測試釘住。v4 亮度表由 `pipelines/ontology/src/derive/v4-brightness.ts` 從入庫資料反推（`--check` 守著），主星 168 格每格單值；粗分與引擎差 34 格、7 級差 66 格，輔星在 v4 從不帶亮度。「闲」放在 domain 的 `BRIGHTNESSES_DATASET_ONLY`，不併進引擎用的七級。13 個主題對應宮位的列舉 `TOPICS` 也放 domain。另外全量確認了三個 v4 口徑：煞星累计＝不含天空的六煞、N≥4 才出現；殺星最集中＝七煞加化忌星；應期行寫成「命宫宫」 | `packages/knowledge/**`、`packages/domain/src/{misc,palaces}.ts`、`packages/engine/src/index.ts`、`pipelines/ontology/src/derive/**` | 主線：`verify-render.ts` 全量 327 秒，只用整數事實渲染，同坐行 5,972,638 與三方四正行 35,098,752 都逐字相等（空宮借星首次全量驗證）；`v4-brightness --check` 逐位元組相同；抽取 13 主題 p99 0.187 ms；引擎差分 2,895,762 不一致 0；`pnpm test` 602/602。探針（改亮度一格紅 248,310 行，全在該格；拿掉借宮後空宮相關變紅）。**未驗**：格局事實 `g.*` 沒對 v4 驗；宮內星序寫在驗證腳本，不在 knowledge |
 | P2-3c | ✅ 完成並驗證 | 實驗庫 schema `kg`，用 `pnpm --filter @ziwei/ontology-pipeline units:build｜units:verify` 建表與驗證，共 996,322 個單元，一行一個；樣板 6,101 個（另有空行 1 個）。非同坐的 35,135 行分成渲染 29,472、內容 5,152、結構 510、空行 1。每個單元都帶授權、來源、`nc`，以及簡體與繁體兩份文字。168 矩陣的歸屬由 `nc.ts` 的 `NC_BLOCKS` 一處決定，因歸屬而標 NC 的有 355 行。結構單元的依附關係由全量讀本共現算出 | `pipelines/ontology/src/units/**` | 主線：`units:verify` 21/21（44 秒）；全量逆向還原 996,322 相等；nc pure 5,275、mixed 1,318；殘留簡體 0；pipelines 測試 94/94。探針（拿掉「非倪师断法」的排除、刪一筆 license）各自只紅在 #25796。**未驗**：結構單元的反方向（依附對象出現時，結構單元一定也出現） |
 | P2-3d | ✅ 完成並驗證 | 全量歸納。d1 內容規則（`kg.rules`）；d2a 否定事實、結構規則、`units:build` 只重建自己的表；d2b 渲染書與渲染器（`packages/knowledge/src/render/`，程式內不寫中文）；d2c 補完：選句模型改通用版（每成員各自上限、精確宇集、依附規則），事實字典 93,394（新增 shamax/huabranch/cur/luma/makong 等衍生事實），渲染書 v2（產生器可帶 `select`、`selectInList`）。執行順序：`render:induce` → `select:induce` → 兩個 verify | `pipelines/ontology/src/{induce,units}/**`、`packages/zh`、`packages/knowledge/src/{facts,render}/**` | 主線（d2c 後重跑）：`render:verify` 118,587,453 行未覆蓋 0、不一致／誤判／漏判 0，384 家族全綠（172 秒）；`select:verify` 144/144 全量相等（內容單元 117/117）；`induce:verify` PASS 9,970 對、摘要 `b56913db…`；`units:verify` 27/27、`4ce1230a…`；`pnpm test` 866 過 7 跳過、web 85。agent 探針：卷二條次序對調只紅該組 4 成員；辅弼两行條件對調只紅 1308／1309。**未驗**：繁體渲染；43 條自然條件全量精確但留出有誤差（疑似湊出）；入庙旺命、落陷坐命是長串否定合取 |
-| P2-3e | 🔄 進行中 | 編譯圖譜檔，加上 `packages/knowledge` 的載入、查詢與倪師層開關 | `packages/knowledge/src/**`、`packages/knowledge/test/**` | 單主題查詢 p99 < 1 ms（PRD「檢索速度」以單一主題計，含事實抽取、不含排盤）；關閉倪師層後 NC 單元 0、區塊標題不殘留；圖譜檔 < 15 MB |
+| P2-3e | ✅ 完成並驗證 | `kg:compile` 把 kg 與讀本版面編成 `data/derived/knowledge/knowledge-graph.bin`（決定性，內含事實字典摘要，不符就拒絕載入）；`@ziwei/knowledge` 的 `graph/`：`loadGraph(bytes)`＋單主題查詢，整份讀本從零推出（內容規則、結構依附、渲染、選句、〔词义〕），倪師層一個值 `niLayer`。`kg:check --years` 抽樣端到端 | `packages/knowledge/src/graph/**`、`pipelines/ontology/src/compile/**` | 主線：編譯兩次 sha256 同為 `a11a3e2d…`，6,074,439 位元組、載入 74 ms；1990 年 113,880 讀本集合相等、誤判漏判 0；10,000 盤×13 主題 p99 0.473 ms（關閉 0.484，max 1.37）；繁體分段≠整行 0／1,540,643；關閉倪師層 NC 殘留 0、非子集 0、新增孤立結構行 0；`pnpm test` 883 過 7 跳過、web 85。探針：改壞 u2393/career 只紅它（漏判 360）。**未驗**：次序只有 1.4% 讀本完全相同（→ P2-3e2）；去倪師版本換上路徑只有單元測試（草稿全 pending） |
+| P2-3e2 | ⬜ 未開始 | 讀本版面照 v4 組版（三方四正依落宮掛區塊、重複行與分隔線），並把〔词义〕預測與範圍規則收斂成 knowledge 一份實作、pipelines 改用它 | `packages/knowledge/src/graph/**`、`pipelines/ontology/src/{compile,units}/**` | 1990 年：開啟時結構行範圍內沒有內文 5,502 → 0；整份次序相同率報實數（現 1.4%）；集合仍 113,880 相等；`units:verify` 27/27 不變 |
 | P2-3f | ⬜ 未開始 | 全量驗證關卡：逐讀本比對「推出的集合＝實際集合」，渲染單元逐字相等，按年份平行 | `pipelines/ontology/src/verify-kg.ts` | 8,774,688 讀本全部相等；探針（改一條規則、拿掉一個事實）各自變紅 |
 | P2-4 | ✅ 完成並驗證 | `pipelines/ontology/src/sources/main.ts import｜draft｜load-drafts｜verify`。在 `kg` 新增 4 張表：`ext_sources`、`source_units`（7,009 列）、`classics_checks`、`nc_free_variants`。匯入倪師原話 1,848 條（等於上游），康奈爾筆記 17 集共 5,086 個單元，全部標 NC。上游的古籍 75 段全部拿去和維基文庫比對，6 字片段的覆蓋率最高只有 0.16，所以 **0 段是公有領域的原文**，全部標成上游改寫（MIT）。去倪師草稿 507 個（單元 420 個、樣板 87 個），`review_status` 一律是 pending；草稿存在 `data/derived/sources/`，重建時不必重付費 | `pipelines/ontology/src/sources/**` | 主線：`verify` 21/21；`pnpm test` 636/636。探針（把一筆倪師原話改成 none、讓草稿補上「倪师」）各自變紅。草稿花費 US$4.24（標頭與 usage 兩種算法一致）。**未驗**：同坐樣板的草稿每個樣板只渲染 2,000 行，沒有逐行驗 96 萬行 |
 | P2-5 | ✅ 完成並驗證 | NVIDIA auto-ontology（固定在 `c447003f`，Apache-2.0）的對照實驗：v4_raw 與 v4_norm 各跑一次 NIM 預設與 Claude（Claude 經 LiteLLM 的 OpenAI 相容端點，這是使用者同意的例外；嵌入與 rerank 四次都用 NIM），共四次，每次都完整跑完。工具的儲存放在獨立容器，連線用的 role 只有 SELECT，做完都已刪除。腳本在 `pipelines/ontology/experiments/auto-ontology/`，工具原始碼、venv 與產出不進版控 | `pipelines/ontology/experiments/**` | 主線檢查過 role 與容器都已刪除、金鑰只從環境讀、轉送器只記錄錯誤的 type 與 code。結論已回寫 ARCHITECTURE 的決策表：產出是欄位語意層，對產品路徑沒有幫助。Claude 實際花費約 US$0.55；NIM 的金額與剩餘額度從 API 查不到。0 次 429。每種組合只跑一次 |

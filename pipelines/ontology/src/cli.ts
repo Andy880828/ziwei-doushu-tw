@@ -9,6 +9,8 @@
 //   pnpm --filter @ziwei/ontology-pipeline v4 render-induce [--workers 16]              建渲染產生器（出現條件＋槽位算法），重建 kg.render_generators（P2-3d2b）
 //   pnpm --filter @ziwei/ontology-pipeline v4 render-verify [--workers 16] [--out f]    全量用正式渲染器逐字比對渲染行
 //   pnpm --filter @ziwei/ontology-pipeline v4 select-induce|select-verify [--probe-cap sid:主題:K] [--probe-swap sid:主題:i:j]  選句規則（清單上限與次序；render-induce 之後跑）
+//   pnpm --filter @ziwei/ontology-pipeline v4 kg-compile [--workers 16] [--out 檔案]   編譯圖譜檔 data/derived/knowledge/knowledge-graph.bin（P2-3e）
+//   pnpm --filter @ziwei/ontology-pipeline v4 kg-check [--years 1990] [--graph 檔案] [--bench 10000] [--out f] [--probe-rule 單元:主題]  抽樣年份端到端比對與查詢速度
 // --manifest 讓探針可以拿一份改過預期值的 MANIFEST 證明斷言會擋；正式入庫用預設的 data/raw/v4/MANIFEST.json。
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -26,6 +28,8 @@ import { runInduceVerify } from "./induce/verify.ts";
 import { runRenderInduce } from "./induce/render-run.ts";
 import { runRenderVerify } from "./induce/render-verify.ts";
 import { runSelectInduce, runSelectVerify } from "./induce/select-run.ts";
+import { runKgCompile } from "./compile/kg-compile.ts";
+import { runKgCheck } from "./compile/kg-check.ts";
 
 interface Args {
   cmd: string;
@@ -35,7 +39,7 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const [cmd = "", ...rest] = argv;
   const flags = new Map<string, string>();
-  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every", "out", "probe-cap", "probe-swap"]);
+  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every", "out", "probe-cap", "probe-swap", "graph", "bench", "probe-rule"]);
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (!a.startsWith("--")) throw new Error(`無法解析的參數：${a}`);
@@ -141,8 +145,16 @@ async function main(): Promise<number> {
       return runSelectInduce({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
     case "select-verify":
       return runSelectVerify({ norm: schemas.norm, probeCap: flags.get("probe-cap"), probeSwap: flags.get("probe-swap") });
+    case "kg-compile":
+      if (flags.has("years")) throw new Error("kg-compile 一律用全部年份求版面，不接受 --years");
+      return runKgCompile({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers"), out: flags.get("out") });
+    case "kg-check":
+      return runKgCheck({
+        norm: schemas.norm, years: flags.has("years") ? years : [1990], graph: flags.get("graph"), probeRule: flags.get("probe-rule"), out: flags.get("out"),
+        bench: flags.get("bench") === "0" ? 0 : intFlag(flags.get("bench"), 10000, "bench"),
+      });
     default:
-      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify、render-induce、render-verify、select-induce、select-verify）`);
+      throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify、render-induce、render-verify、select-induce、select-verify、kg-compile、kg-check）`);
   }
 }
 

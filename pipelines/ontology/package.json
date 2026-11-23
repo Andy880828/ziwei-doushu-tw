@@ -14,7 +14,9 @@
     "render:induce": "node --max-old-space-size=12288 --import tsx src/cli.ts render-induce",
     "render:verify": "node --max-old-space-size=8192 --import tsx src/cli.ts render-verify",
     "select:induce": "node --max-old-space-size=8192 --import tsx src/cli.ts select-induce",
-    "select:verify": "node --max-old-space-size=8192 --import tsx src/cli.ts select-verify"
+    "select:verify": "node --max-old-space-size=8192 --import tsx src/cli.ts select-verify",
+    "kg:compile": "node --max-old-space-size=8192 --import tsx src/cli.ts kg-compile",
+    "kg:check": "node --max-old-space-size=8192 --import tsx src/cli.ts kg-check"
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*",

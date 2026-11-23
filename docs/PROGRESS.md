@@ -46,7 +46,7 @@
 |---|---|---|---|---|
 | P2-1 | ✅ 完成並驗證 | 簡轉繁的唯一決定點 `@ziwei/zh`：opencc-js 1.4.2 的字表＋台灣異體字表，不做詞彙層；術語保護表 55 筆（fix＝不保護會轉錯、pin＝釘住 OpenCC 已對的），每筆都有正反例。domain 對照：350 筆上游名轉換後等於繁體名，例外 1 筆（單字地支「丑」）；P1 人工轉的格局名與條件標籤 0 筆要修 | `packages/zh/**`、`packages/engine/test/zh-names.test.ts` | 主線：`pnpm test` 489/489；typecheck 0；全量差分 2,895,762 筆不一致 0；探針（拿掉「斗」、拿掉「凶」）各自只紅在該字，死條目檢查會紅 |
 | P2-2 | ✅ 完成並驗證 | `pipelines/ontology`（`pnpm --filter @ziwei/ontology-pipeline v4 load｜verify｜status`）。原樣 `v4_raw.charts`（一盤一列，13 主題欄，lz4）；正規化 `v4_norm.lines`（只以 `\n` 切、不 trim，996,322 行）＋`readings`（盤×主題→行 id `int[]`＋原文 SHA-256）＋`charts`；兩個 schema 都有 `sources`（授權、來源）與 `COMMENT`。一年一個 transaction，可續跑。`t` 是 UTF-16 單元數。`lines.id` 跨全量重載不穩定，穩定參照用 `sha256` | `pipelines/ontology/**`、根目錄 `vitest.config.ts` | 主線：全量 `verify` 25 項全過（177 秒）：674,976 盤、8,774,688 讀本、普查口徑 996,321／442,420,554、全量重組雜湊相等；`--years 2026` 20 過 5 SKIP。探針改一個字只紅那一讀本。入庫 453 秒（10 workers），占用 47.3 GiB。`pnpm test` 524/524 |
-| P2-3 | ⬜ 未開始 | 產品管線：解析標記 → 歸納適用條件 → 對全量驗證 → 編譯成圖譜檔，加上 `packages/knowledge` 的載入與查詢。P2-2 完成後，主線先做 P2-3a：用入庫資料定條件鍵格式與單元切分粒度，寫進 ARCHITECTURE「知識圖譜」，再把 b 之後切成小包 | 由 P2-3a 定 | PRD 的「圖譜完整性」：對全部命盤，依條件推出的單元集合等於資料集實際出現的集合；行程內查詢 p99 < 1 ms |
+| P2-3 | 🔄 進行中 | 產品管線：解析標記 → 歸納適用條件 → 對全量驗證 → 編譯成圖譜檔，加上 `packages/knowledge` 的載入與查詢。P2-2 完成後，主線先做 P2-3a：用入庫資料定條件鍵格式與單元切分粒度，寫進 ARCHITECTURE「知識圖譜」，再把 b 之後切成小包 | 由 P2-3a 定 | PRD 的「圖譜完整性」：對全部命盤，依條件推出的單元集合等於資料集實際出現的集合；行程內查詢 p99 < 1 ms |
 | P2-4 | ⬜ 未開始 | 匯入古籍原文、倪師原話、17 集康奈爾筆記（上游 `docs/tianji-ziwei/`），逐筆標授權。倪師層要能用一個設定值整層關閉 | 由 P2-3a 定單元 schema 後再寫 | 每個單元都有 `license` 與 `source`（測試斷言）；關閉倪師層後查詢結果裡沒有 NC 授權的單元 |
 | P2-5 | ⬜ 未開始 | 對照實驗：NVIDIA auto-ontology 對兩種形狀各跑一次，先用官方預設模型，再換 Claude（經 LiteLLM）。只產報告，不進產品路徑 | `pipelines/ontology/experiments/**` | 4 次執行（2 形狀 × 2 模型）的產出與比較寫進報告；結論摘要回寫 ARCHITECTURE 的決策表 |
 

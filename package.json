@@ -11,7 +11,8 @@
     "baseline": "pnpm --filter @ziwei/engine baseline",
     "test": "vitest run",
     "db:migrate": "pnpm --filter @ziwei/api db:migrate",
-    "api": "pnpm --filter @ziwei/api start"
+    "api": "pnpm --filter @ziwei/api start",
+    "web": "pnpm --filter @ziwei/web dev"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

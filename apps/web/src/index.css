@@ -1,0 +1,529 @@
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+
+/*
+ * 自己畫的部分（外框、命盤、佔位）。顏色、間距、圓角、動畫時間一律取 Astryx 的變數
+ * 或主題 yubao 的 --ziwei-* 變數（定義在 src/themes/yubao/yubaoTheme.ts），不寫死數值。
+ * 版面寬度（rem、ch、百分比）屬於版面結構，不是設計 token。
+ */
+
+/* ---------- 瀏覽器原生表面 ---------- */
+::selection {
+  background: var(--color-accent-muted);
+  color: var(--color-text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- 全站外框 ---------- */
+.site {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+  caret-color: var(--color-accent);
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--spacing-2);
+  inset-block-start: var(--spacing-2);
+  z-index: 10;
+  padding: var(--spacing-2) var(--spacing-3);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  border-radius: var(--radius-element);
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* 頁首色帶：預報圖的海軍藍，整條都是它 */
+.shell-bar {
+  background: var(--ziwei-shell);
+  color: var(--ziwei-on-shell);
+}
+
+.shell-bar-inner {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: var(--spacing-2) var(--spacing-4);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  flex-wrap: wrap;
+}
+
+.shell-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-lg);
+  color: var(--ziwei-on-shell);
+  text-decoration: none;
+}
+
+/* 標誌：一格命盤，左下角（寅位）一格註記橘 */
+.shell-brand-mark {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-5);
+  block-size: var(--spacing-5);
+  position: relative;
+  border: 2px solid currentColor;
+}
+.shell-brand-mark::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  inline-size: 40%;
+  block-size: 40%;
+  background: var(--ziwei-annotation);
+}
+
+.shell-nav {
+  display: flex;
+  gap: var(--spacing-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.shell-nav-item {
+  padding: var(--spacing-1-5) var(--spacing-3);
+  border-radius: var(--radius-element);
+  color: var(--ziwei-on-shell-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.shell-nav-item:hover {
+  color: var(--ziwei-on-shell);
+  background: color-mix(in oklab, var(--ziwei-on-shell) 10%, transparent);
+}
+.shell-nav-item[aria-current='page'] {
+  color: var(--ziwei-on-shell);
+  background: color-mix(in oklab, var(--ziwei-on-shell) 16%, transparent);
+  box-shadow: inset 0 -2px 0 var(--ziwei-annotation);
+}
+.shell-bar :focus-visible {
+  outline-color: var(--ziwei-on-shell);
+}
+
+.shell-mode.shell-mode {
+  color: var(--ziwei-on-shell);
+}
+
+.site-main {
+  flex: 1;
+}
+
+/* ---------- 頁面版心 ---------- */
+.page {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+.page-narrow {
+  max-width: 40rem;
+}
+
+/* ---------- 佔位 ---------- */
+.pending {
+  border: 1px dashed var(--color-border-emphasized);
+  border-radius: var(--radius-container);
+  background: var(--color-background-muted);
+  padding: var(--spacing-3) var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+.pending-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  font-weight: var(--font-weight-medium);
+}
+.pending-tag {
+  font-size: var(--text-supporting-size);
+  padding: 0 var(--spacing-1-5);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.pending-until,
+.pending-note {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- 排盤輸入 ---------- */
+.input-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  max-width: 40rem;
+}
+
+.input-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 36rem) minmax(0, 26rem);
+  gap: var(--spacing-8);
+  align-items: start;
+}
+
+.input-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  padding: var(--spacing-5);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+.date-row {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: var(--spacing-3);
+}
+.field-legend {
+  grid-column: 1 / -1;
+  font-weight: var(--font-weight-semibold);
+  margin-block-end: var(--spacing-1);
+  padding: 0;
+}
+.field-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-1-5);
+}
+
+.input-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.input-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-2);
+}
+.usage-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.usage-list dt {
+  font-weight: var(--font-weight-semibold);
+  padding-block-start: var(--spacing-3);
+  border-block-start: 1px solid var(--color-border);
+}
+.usage-list dt:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+.usage-list dd {
+  margin: var(--spacing-1) 0 var(--spacing-3);
+  color: var(--color-text-secondary);
+  line-height: var(--text-body-leading);
+}
+
+/* ---------- 命盤與解讀 ---------- */
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+
+.chart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 1fr);
+  gap: var(--spacing-5);
+  align-items: start;
+}
+
+.chart-talk {
+  position: sticky;
+  inset-block-start: var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.talk-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+.talk-body {
+  min-block-size: calc(var(--spacing-12) * 4);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.talk-health {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
+/* 命盤：預報圖的圖框，格線細、直角、地支標在每格右下 */
+.board {
+  margin: 0;
+  container-type: inline-size;
+  background: var(--color-background-surface);
+  border: 1px solid var(--ziwei-grid-line);
+  border-radius: var(--radius-inner);
+}
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(calc(var(--spacing-12) * 2.5), auto));
+  gap: 1px;
+  background: var(--ziwei-grid-line);
+}
+
+.palace {
+  position: relative;
+  background: var(--color-background-surface);
+  padding: var(--spacing-2);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--spacing-1-5);
+}
+
+/* 固定家具：每格同一位置放同一種資訊，掃視時不用重新找。骨架階段只標出位置與名稱 */
+.palace-slot {
+  display: block;
+  inline-size: fit-content;
+  align-self: start;
+  padding: 0 var(--spacing-1);
+  border: 1px dashed var(--ziwei-grid-line);
+  border-radius: var(--radius-inner);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-disabled);
+}
+.palace-branch {
+  justify-self: end;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* AI 指盤的註記層（P4 接上）：註記畫在格子上方一層，不改宮格本身的顏色 */
+.palace[data-annotated='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--ziwei-annotation-wash);
+  box-shadow: inset 0 0 0 2px var(--ziwei-annotation);
+  transition: opacity var(--duration-fast) var(--ease-entrance);
+}
+
+.board-center {
+  grid-column: 2 / span 2;
+  grid-row: 2 / span 2;
+  background: var(--color-background-surface);
+  padding: var(--spacing-4);
+  display: grid;
+  place-items: center;
+}
+
+@container (max-width: 30rem) {
+  .palace {
+    padding: var(--spacing-1);
+    gap: var(--spacing-1);
+  }
+  .board-center {
+    padding: var(--spacing-2);
+  }
+  .board-center .pending {
+    padding: var(--spacing-2);
+  }
+}
+
+/* ---------- 帳號 ---------- */
+.account-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-4);
+}
+.account-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.account-charts {
+  grid-column: 1 / -1;
+}
+
+/* 刪除區：與日常操作之間留出大段空白，按鈕預設外框樣式 */
+.danger-zone {
+  margin-block-start: var(--spacing-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border-error);
+  border-radius: var(--radius-container);
+  max-width: 48rem;
+}
+.danger-list {
+  list-style: none;
+  margin: var(--spacing-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.danger-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-4);
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--color-border);
+}
+
+/* ---------- 頁尾 ---------- */
+.site-footer {
+  background: var(--color-background-surface);
+  border-block-start: 1px solid var(--color-border);
+}
+.site-footer-inner {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: var(--spacing-6) var(--spacing-4) var(--spacing-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+.footer-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-4);
+  background: var(--color-warning-muted);
+  color: var(--color-on-warning-muted);
+  border-radius: var(--radius-element);
+  font-weight: var(--font-weight-medium);
+}
+.footer-health-label {
+  font-weight: var(--font-weight-bold);
+}
+.footer-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-6);
+}
+.footer-columns section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.footer-heading {
+  font-size: var(--text-label-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+.footer-list {
+  margin: 0;
+  padding-inline-start: var(--spacing-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+/* ---------- 窄螢幕 ---------- */
+@media (max-width: 60rem) {
+  .input-layout,
+  .chart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chart-talk {
+    position: static;
+  }
+  .talk-body {
+    min-block-size: auto;
+  }
+}
+
+@media (max-width: 40rem) {
+  .page {
+    padding-block-start: var(--spacing-4);
+    gap: var(--spacing-4);
+  }
+  .shell-bar-inner {
+    gap: var(--spacing-2);
+  }
+  .shell-nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+  .shell-mode {
+    margin-inline-start: auto;
+  }
+  .input-form {
+    padding: var(--spacing-4);
+  }
+  .account-layout,
+  .footer-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .danger-list li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+  }
+}

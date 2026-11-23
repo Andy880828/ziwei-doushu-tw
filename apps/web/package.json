@@ -1,0 +1,32 @@
+{
+  "name": "@ziwei/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "前端 SPA：React 19 + Vite + Astryx（Plain CSS 路徑）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "theme:build": "astryx theme build"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
+    "@fontsource-variable/noto-sans-tc": "5.3.1",
+    "@stylexjs/stylex": "0.19.2",
+    "@ziwei/contracts": "workspace:*",
+    "@ziwei/domain": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "tslib": "2.9.1",
+    "vite": "8.3.8"
+  }
+}

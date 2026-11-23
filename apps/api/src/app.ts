@@ -6,6 +6,8 @@ import { APP_GUARD, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
 import { AdminController } from "./accounts/admin.controller.ts";
+import { AgentController } from "./agent/agent.controller.ts";
+import type { AgentRuntimeResult } from "./agent/runtime.ts";
 import { AuthController, type RateLimits } from "./auth/auth.controller.ts";
 import { ChartsController } from "./charts/charts.controller.ts";
 import { ConversationsController } from "./conversations/conversations.controller.ts";
@@ -13,7 +15,7 @@ import type { Db } from "./db/pool.ts";
 import { AuthGuard } from "./http/auth.guard.ts";
 import { ApiExceptionFilter, routeOf } from "./http/errors.ts";
 import { RateLimiter } from "./http/rate-limit.ts";
-import { DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
+import { AGENT_RUNTIME, DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
 import { NestLoggerAdapter, requestContext, type Logger } from "./logging/logger.ts";
 
 const MINUTE = 60_000;
@@ -31,22 +33,23 @@ export function defaultRateLimits(): RateLimits {
 
 @Module({})
 class ApiModule {
-  static create(db: Db, log: Logger, limits: RateLimits): DynamicModule {
+  static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [AuthController, AdminController, ChartsController, ConversationsController],
+      controllers: [AuthController, AdminController, ChartsController, ConversationsController, AgentController],
       providers: [
         { provide: DB, useValue: db },
         { provide: LOGGER, useValue: log },
         { provide: RATE_LIMITS, useValue: limits },
+        { provide: AGENT_RUNTIME, useValue: agent },
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     };
   }
 }
 
-export async function createApp(db: Db, log: Logger, limits: RateLimits = defaultRateLimits()): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(ApiModule.create(db, log, limits), {
+export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, limits: RateLimits = defaultRateLimits()): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule.create(db, log, limits, agent), {
     logger: new NestLoggerAdapter(log),
     bodyParser: false,
   });

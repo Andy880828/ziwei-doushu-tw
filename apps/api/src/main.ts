@@ -4,6 +4,7 @@ import { assertMigrated } from "./db/migrate.ts";
 import { createPool } from "./db/pool.ts";
 import { Logger, parseLogLevel } from "./logging/logger.ts";
 import { createApp } from "./app.ts";
+import { loadAgentRuntime } from "./agent/runtime.ts";
 
 loadRootEnv();
 const root = new Logger("api", parseLogLevel(process.env.APP_LOG_LEVEL));
@@ -14,7 +15,9 @@ try {
   const db = createPool(cfg.db);
   db.on("error", (err) => root.child("db").error("連線池中的閒置連線發生錯誤", err));
   await assertMigrated(db);
-  const app = await createApp(db, root);
+  const agent = loadAgentRuntime(process.env, root.child("agent"));
+  if (agent.kind === "unconfigured") log.warn("AI 閘道沒有設定，AI 端點會回 503 ai_unavailable", { reason: agent.reason });
+  const app = await createApp(db, root, agent);
   app.enableShutdownHooks();
   await app.listen(cfg.port, cfg.host);
   // APP_PORT=0 時由系統挑埠；log 與就緒行寫實際的埠。測試工具以 ZIWEI_API_READY 這一行判斷啟動完成

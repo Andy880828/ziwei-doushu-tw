@@ -571,3 +571,15 @@ describe("log", () => {
     expect(hits, `log 裡出現了不該記的內容：\n${hits.join("\n")}`).toEqual([]);
   });
 });
+
+// 這份測試的 API 沒有設定閘道（harness 預設清空 LLM_*）：AI 端點要回 503，其他功能照常
+describe("AI 端點：閘道沒設定", () => {
+  it("合法的請求回 503 ai_unavailable，不開串流", async () => {
+    const { c } = await register("no-gateway-user", "no-gateway-password-1");
+    const r = await c.call("POST", "/agent/run", { threadId: "t-1", runId: "r-1", state: {}, messages: [{ id: "u1", role: "user", content: "你好" }], tools: [], context: [], forwardedProps: {} });
+    expect(r.status).toBe(503);
+    expect(r.headers.get("content-type")).toMatch(/application\/json/);
+    expect(r.body.error.code).toBe("ai_unavailable");
+    expect(env.logs()).toContain("AI 閘道沒有設定");
+  });
+});

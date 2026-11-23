@@ -10,8 +10,10 @@
 //   exhausted            已核可、額度用完 → 請管理員加發
 //   account-unavailable  帳號不存在或已停用
 //   error                資料庫錯誤，現在判斷不了 → 稍後再試；呼叫端回 503，不可當成「沒額度」
+import { toLedgerUsage, type LlmCallRecord } from "@ziwei/agent";
 import type { Queryable } from "../db/pool.ts";
 import { pgErrorCode } from "../db/pool.ts";
+import type { Logger } from "../logging/logger.ts";
 
 export type AiEligibility =
   | { kind: "allowed"; balanceUsd: string }
@@ -76,3 +78,64 @@ export async function appendUsage(db: Queryable, userId: string, costUsd: string
 }
 
 
+
+/**
+ * AI 端點拒絕呼叫時的 HTTP 回應（唯一決定點）。分類軸是「使用者現在該做什麼」：
+ *   403 → 要找管理員（核可、加發額度、修帳本、帳號停用）：重試沒用
+ *   503 → 系統暫時判斷不了：稍後再試
+ * 畫面靠 status 與 code 分辨，不靠 message。回 null＝可以呼叫。
+ */
+export interface EligibilityRejection {
+  status: 403 | 503;
+  code: "ai_not_approved" | "ai_quota_exhausted" | "ai_quota_missing" | "account_disabled" | "quota_unavailable";
+  message: string;
+}
+
+export function eligibilityRejection(e: AiEligibility): EligibilityRejection | null {
+  switch (e.kind) {
+    case "allowed":
+      return null;
+    case "not-approved":
+      return { status: 403, code: "ai_not_approved", message: "AI 解讀需要管理員核可後才能使用，請聯絡管理員" };
+    case "exhausted":
+      return { status: 403, code: "ai_quota_exhausted", message: "AI 額度已經用完，請聯絡管理員加發" };
+    case "no-ledger":
+      return { status: 403, code: "ai_quota_missing", message: "AI 額度資料有誤，請聯絡管理員" };
+    case "account-unavailable":
+      return { status: 403, code: "account_disabled", message: "這個帳號已被停用，請聯絡管理員" };
+    case "error":
+      return { status: 503, code: "quota_unavailable", message: "暫時無法確認 AI 額度，請稍後再試" };
+  }
+}
+
+/**
+ * agent 迴圈的 recordUsage：每次 LLM 呼叫拿到回應後記一筆。toLedgerUsage 的三種結果各自處理：
+ *   append        寫進帳本（同一個 call id 第二次寫入不重扣，記 warn）
+ *   zero-cost     量到是 0 元：帳本不收 0，記 info
+ *   unrecordable  花費未知或沒有 call id：這次呼叫可能有花錢但記不進帳本，一定寫 warn 讓管理員看見，不可默默略過
+ * 資料庫錯誤原樣丟出：迴圈會以 RUN_ERROR usage_record_failed 結束這一輪（不在記不了帳的情況下繼續花錢）。
+ *
+ * 額度用完時的行為：先擋下一輪，不在一輪中途打斷。端點只在一輪開始前呼叫 aiEligibility；
+ * 一輪之中即使餘額扣到 0 以下也讓它跑完（使用者已經看到一半的回答，中途切斷只會浪費已花的錢），
+ * 下一輪開始時才以 ai_quota_exhausted 拒絕。單輪最多能超扣多少由 RUN_LIMITS（agent/runtime.ts）決定。
+ */
+export function ledgerRecorder(db: Queryable, userId: string, log: Logger, fields: Record<string, string>): (rec: LlmCallRecord) => Promise<void> {
+  return async (rec) => {
+    const base = { ...fields, userId, callId: rec.litellmCallId, callOutcome: rec.outcome, costKind: rec.cost.kind };
+    const l = toLedgerUsage(rec);
+    switch (l.kind) {
+      case "append": {
+        const r = await appendUsage(db, userId, l.costUsd, l.litellmCallId);
+        if (r.kind === "duplicate-call-id") log.warn("同一個 call id 已經記過帳，這次不重扣", base);
+        else log.debug("記入額度帳本", { ...base, costUsd: l.costUsd });
+        return;
+      }
+      case "zero-cost":
+        log.info("LLM 呼叫花費為 0，不記帳", base);
+        return;
+      case "unrecordable":
+        log.warn("LLM 呼叫的花費記不進額度帳本", { ...base, reason: l.reason, costReason: rec.cost.kind === "unknown" ? rec.cost.reason : undefined });
+        return;
+    }
+  };
+}

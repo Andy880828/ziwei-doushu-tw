@@ -7,6 +7,9 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import type { Logger } from "../logging/logger.ts";
 
+// zod 的預設錯誤訊息改用繁體中文（台灣）。全域設定，唯一決定點在這裡；schema 自己寫了 message 的照舊用自己的。
+z.config(z.locales.zhTW());
+
 export interface FieldError {
   path: string;
   code: string;

@@ -57,9 +57,14 @@ export async function createTestDatabase(): Promise<{ dbName: string; dbConfig: 
   };
 }
 
-function apiEnv(cfg: DbConfig): NodeJS.ProcessEnv {
+function apiEnv(cfg: DbConfig, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     ...process.env,
+    // 預設不接任何閘道：.env 裡的真閘道設定不可漏進整合測試（要測 AI 的測試自己用 extra 指到替身閘道）
+    LLM_GATEWAY_URL: "",
+    LLM_GATEWAY_KEY: "",
+    LLM_MODEL_MAIN: "",
+    LLM_PRICE_TABLE: "",
     APP_PG_HOST: cfg.host,
     APP_PG_PORT: String(cfg.port),
     APP_PG_USER: cfg.user,
@@ -68,6 +73,7 @@ function apiEnv(cfg: DbConfig): NodeJS.ProcessEnv {
     APP_HOST: "127.0.0.1",
     APP_PORT: "0",
     APP_LOG_LEVEL: "debug",
+    ...extra,
   };
 }
 
@@ -84,9 +90,10 @@ export function runCli(cfg: DbConfig, args: string[], stdin = ""): Promise<{ cod
   });
 }
 
-export async function startApi(): Promise<TestEnv> {
+/** extraEnv 會蓋過預設的環境變數（例如把 LLM_GATEWAY_URL 指到測試用的替身閘道）。 */
+export async function startApi(extraEnv: NodeJS.ProcessEnv = {}): Promise<TestEnv> {
   const { dbName, dbConfig, db, drop } = await createTestDatabase();
-  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], { cwd: API_DIR, env: apiEnv(dbConfig) });
+  const child: ChildProcess = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], { cwd: API_DIR, env: apiEnv(dbConfig, extraEnv) });
   let output = "";
   const baseUrl = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`API 20 秒內沒有啟動。輸出：\n${output}`)), 20_000);

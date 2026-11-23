@@ -53,7 +53,81 @@ export async function appendMessages(db: Queryable, userId: string, conversation
   return start;
 }
 
-const SUMMARY = `c.id, c.chart_id AS "chartId", c.title, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+// ── AG-UI thread（P3-3）──
+// 一個 AG-UI thread＝一個對話。thread id 由前端產生，唯一性在同一個使用者之內（見 migration 0002）。
+
+/** 迴圈跨輪需要的對話狀態。pendingInterrupts／heldResults 的內容是 @ziwei/agent 的型別，這一層不解讀，原樣存取。 */
+export interface ThreadRecord {
+  conversationId: string;
+  chartId: string;
+  transcript: StoredMessage[];
+  seenUserMessageIds: string[];
+  pendingInterrupts: unknown[];
+  heldResults: unknown[];
+}
+
+async function loadThread(db: Queryable, userId: string, where: { threadId: string } | { conversationId: string }): Promise<ThreadRecord | null> {
+  const byThread = "threadId" in where;
+  const { rows } = await db.query<{ id: string; chartId: string; seen: string[]; pending: unknown[]; held: unknown[] }>(
+    `SELECT c.id, c.chart_id AS "chartId", c.seen_user_message_ids AS seen, c.pending_interrupts AS pending, c.held_results AS held
+       FROM conversations c WHERE c.user_id = $1 AND ${byThread ? "c.agui_thread_id" : "c.id"} = $2`,
+    [userId, byThread ? where.threadId : where.conversationId],
+  );
+  const c = rows[0];
+  if (!c) return null;
+  const msgs = await db.query<{ message: StoredMessage }>(`SELECT message FROM conversation_messages WHERE conversation_id = $1 AND user_id = $2 ORDER BY seq`, [c.id, userId]);
+  return { conversationId: c.id, chartId: c.chartId, transcript: msgs.rows.map((r) => r.message), seenUserMessageIds: c.seen, pendingInterrupts: c.pending, heldResults: c.held };
+}
+
+/** 找這個使用者的 thread；沒有（包括「是別人的」）回 null。 */
+export function findThread(db: Queryable, userId: string, threadId: string): Promise<ThreadRecord | null> {
+  return loadThread(db, userId, { threadId });
+}
+
+export type OpenThreadResult = { kind: "opened"; thread: ThreadRecord } | { kind: "chart-not-found" };
+
+/**
+ * 在自己的命盤底下開一個 thread。命盤不存在或不是這個使用者的回 chart-not-found。
+ * 同一個 thread id 已經存在（兩個請求同時開）時不重建，直接回傳已存在的那一個。
+ */
+export async function openThread(db: Queryable, userId: string, chartId: string, threadId: string): Promise<OpenThreadResult> {
+  const { rows } = await db.query<{ id: string }>(
+    `INSERT INTO conversations (user_id, chart_id, agui_thread_id)
+     SELECT $1, c.id, $3 FROM charts c WHERE c.id = $2 AND c.user_id = $1
+     ON CONFLICT (user_id, agui_thread_id) WHERE agui_thread_id IS NOT NULL DO NOTHING
+     RETURNING id`,
+    [userId, chartId, threadId],
+  );
+  const thread = await findThread(db, userId, threadId);
+  if (thread) return { kind: "opened", thread };
+  if (!rows[0]) return { kind: "chart-not-found" };
+  throw new Error(`thread 剛建立就查不到：conversation ${rows[0].id}`);
+}
+
+/**
+ * 一輪結束後寫回：依序附加訊息、合併已採用的 user 訊息 id、取代待答反問與暫存結果。
+ * 在交易內先鎖住對話（FOR UPDATE），同一個對話同時只有一個寫入者。對話已被刪除（使用者在這一輪進行中刪了它）回 false。
+ */
+export async function saveThreadRun(
+  tx: Queryable,
+  userId: string,
+  conversationId: string,
+  run: { append: readonly StoredMessage[]; newUserMessageIds: readonly string[]; pendingInterrupts: readonly unknown[]; heldResults: readonly unknown[] },
+): Promise<boolean> {
+  const locked = await tx.query<{ seen: string[] }>(`SELECT seen_user_message_ids AS seen FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE`, [conversationId, userId]);
+  const row = locked.rows[0];
+  if (!row) return false;
+  if ((await appendMessages(tx, userId, conversationId, run.append)) === null) return false;
+  const seen = [...new Set([...row.seen, ...run.newUserMessageIds])];
+  await tx.query(
+    `UPDATE conversations SET seen_user_message_ids = $3::jsonb, pending_interrupts = $4::jsonb, held_results = $5::jsonb, updated_at = now()
+      WHERE id = $1 AND user_id = $2`,
+    [conversationId, userId, JSON.stringify(seen), JSON.stringify(run.pendingInterrupts), JSON.stringify(run.heldResults)],
+  );
+  return true;
+}
+
+const SUMMARY = `c.id,c.chart_id AS "chartId", c.title, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
   (SELECT COUNT(*)::int FROM conversation_messages m WHERE m.conversation_id = c.id) AS "messageCount"`;
 
 export async function listConversations(db: Queryable, userId: string, chartId?: string): Promise<ConversationSummary[]> {

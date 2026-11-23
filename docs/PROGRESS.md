@@ -25,7 +25,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）進行中；P3-4b 要等 P2-3e。
+- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）、P4-5（畫面修整）、P5-1（本機部署打包）平行進行；P3-4b 要等 P2-3e。
 - **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -90,6 +90,16 @@
 | P4-2b | ✅ 完成並驗證 | 新增 `GET /calendar/lunar-years/:year?profile=&era=`，匿名，與排盤共用速率限制。回傳兩種：`lunar-year` 給 leapMonth（沒有閏月是 null）與各月天數；`not-accepted` 給受理區間。資料只讀引擎，民國年由後端換算。前端在沒有閏月的年份停用勾選框並寫出原因，閏月年只有選到該月才能勾；日數超過該月天數時在欄位上提示；查詢失敗時寫「無法預先確認」 | `apps/api/**`、`packages/contracts/**`、`apps/web/**` | 主線：實打 2023 年回閏二月、2024 年回 null、上游口徑查 2051 年回 not-accepted；apps/api 96 過、web 33 過、typecheck 0。Playwright 對真的 API 跑 22 項，console 0。探針：閏月固定回 null 時，API 測試紅 2 項。測試工具給 API 的啟動時限從 20 秒放寬到 60 秒，因為機器忙時 tsx 冷啟動會超過 20 秒 |
 | P4-3 | ✅ 完成並驗證 | 四種動畫由一組狀態驅動（`apps/web/src/chart/board-state.ts`，形狀照後端 `ui-state.ts`）：安星順序（命身宮 → 主星 → 輔星 → 煞星 → 雜曜，分步取自 DTO 分組與 domain 分類，可跳過、可重播）；時間層四化路徑；三方四正（DTO 的 `sanfang`，後端由 engine 的 `sanFang` 填入）；切換時間層時命宮外框跟著滑動。只動 transform 與 opacity，reduced-motion 下歸零。宮干飛化缺資料，標「尚未接上」 | `apps/web/**`、`packages/contracts`、`apps/api/src/charts/chart-dto.ts` | 主線：`pnpm test` 853 過、web 64 過、typecheck 0。偵測器 `apps/web/test/layering.test.ts` 禁止前端依賴 engine、knowledge、agent、pipelines；探針會紅。主線第一次驗收時發現前端 import 了 engine，退回修正。錄影 6 段 console 0，無長任務，最大 frame 間隔 17ms。sanfang 在 1,000 張盤上逐宮一致。主 JS gzip 392 KB。**未覆蓋**：390px 與暗色主題的動畫沒錄；四化線會壓到星名；安星順序約 14 秒，可能偏長 |
 | P4-4 | ✅ 完成並驗證 | 對話用 `@ag-ui/client`（動態 import），程式在 `apps/web/src/agent/`；帳號頁有註冊、登入、命盤清單與刪除帳號。後端的 `STATE_*` 會驅動命盤的 board-state；使用者自己點的宮位，下一輪帶給後端。反問可以續跑；中止時 `code: "abort"` 只標「已取消」，不當錯誤顯示。重新整理後對話從後端載回，為此後端對話 API 補了 `threadId` 與 `pendingInterrupts`。童限不補到後端：前端送「本命」給後端，畫面寫明 AI 看到的是本命。出處卡等 P3-4b | `apps/web/**`、`apps/api/src/conversations/**` | 主線：`pnpm test` 854 過、web 85 過；看了 AI 回答的截圖（命盤上聚焦命宮；AI 說明斷語資料庫還沒接上）。真 API 加真閘道的 E2E 18 項過（帳本記 US$0.092，另有 3 筆中途取消的呼叫花費未知）；用替身閘道跑反問 E2E 11 項過。4 個探針各自紅在對的測試。**未覆蓋**：暗色與 390px 沒截圖；改名、刪單筆、清空沒走 E2E；輸入框有兩層焦點框；安星的「跳過」按鈕被截斷；帳號類回應用手寫的守衛驗證，還沒放進 contracts 的 schema |
+| P4-5 | 🔄 進行中 | 畫面修整：兩層焦點框、截斷的按鈕、對比、動畫瑕疵、打包大小（目前 403 KB，預算 300 KB），用 axe 量對比，鍵盤走查，補暗色與 390px 的對話截圖 | `apps/web/**` | axe 在三個畫面的亮色與暗色都是 0 個 serious／critical；打包大小有前後數字 |
+
+## P5 工作包
+
+規則同 P4。部署只做到本機：使用者 2026-11-23 決定先在本機驗收，穩定後才上 homelab，時間由使用者決定。不推遠端、不連遠端主機。
+
+| 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
+|---|---|---|---|---|
+| P5-1 | 🔄 進行中 | 本機部署打包：api 與 web 的映像、反向代理（SSE 不緩衝）、`deploy/compose.yml`（資料庫 volume 與開發用的分開）、migration、健康檢查、一鍵指令；預留圖譜檔的掛載點 | `deploy/**`、Dockerfile、`.dockerignore` | compose 起來後全部服務健康；Playwright 對容器走完整流程，SSE 第一個字的時間有量；down 再 up 之後資料還在；映像裡沒有 `.env`、`data/`、`pipelines/` |
+| P5-2 | ⬜ 未開始 | 端到端驗收：Playwright 走主要流程並截圖錄影；個資的三種刪除、健康聲明出現在兩處、倪師層關閉後服務正常、來源標註出現在對外頁面 | `e2e/**` | PRD 成功標準逐條對到證據 |
 
 ## 阻塞中
 

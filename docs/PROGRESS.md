@@ -71,7 +71,7 @@
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
 | P3-1 | ✅ 完成並驗證 | `apps/api`（NestJS 12.4.2，12.6.0 才發布 4 天所以沒用；`pnpm api`、`pnpm db:migrate`）。資料庫用 `pg` 直連，migration 是自寫的原生 SQL，錯誤保留 SQLSTATE。密碼用 argon2id；session 存 PostgreSQL，資料庫只存 token 的 SHA-256；登入失敗的回應一致。額度單位是美元，帳本只能新增，由 trigger 擋下修改與刪除；`aiEligibility()` 有 6 種狀態，未核可、沒有帳本、資料庫錯誤三者分得開。命盤只存出生輸入。刪除帳號靠外鍵 cascade，帳本全刪。存取別人的資源回 404 | `apps/api/**`、`docker-compose.yml` | 主線：`apps/api` 43/43（全部實打 HTTP）；自己實打註冊、重複 409、驗證 400 有欄位、未登入 401、登入失敗回應一致、未核可帳號的額度是 `not-approved`、刪除帳號後 SQL 0 列、log 沒有密碼。探針（拿掉帳本外鍵、sessions 改成 NO ACTION、log 印出密碼）各自紅在該表或該項。**未覆蓋**：log 輪替、多程序共用的速率限制、CSRF 只靠 SameSite=Lax、zod 預設的英文錯誤訊息、5 個發布不滿兩週的間接相依 |
-| P3-2 | 🔄 進行中 | `packages/agent`：LiteLLM 呼叫（官方 SDK、`maxRetries` 0、錯誤分類）、用量與花費換算寫進額度帳本、agent 迴圈、Claude 串流轉成 AG-UI 事件（從 P0 探針移植） | `packages/agent/**` | 契約測試兩道都過（官方 JSON Schema、`verifyEvents`）；注入兩種錯誤各自紅在正確的事件 |
+| P3-2 | ✅ 完成並驗證 | `@ziwei/agent`：閘道客戶端（官方 SDK、`maxRetries` 0；錯誤分類只看狀態、type 與 code）；花費三路：非串流取標頭，串流用 usage 乘單價，缺單價記成未知；agent 迴圈只有後端工具與 `ask_user`，工具由介面注入；Claude 串流轉成 AG-UI 事件，從 P0 探針移植。LLM 呼叫次數用完、或停止原因不在預期內時，改送 `RUN_ERROR`（探針原本會默默成功）。中途斷掉的呼叫也記一筆未知花費。workspace 的 rxjs 用 overrides 釘在 7.8.1，全 repo 只有一份 | `packages/agent/**`、根目錄 `package.json` 的 overrides | 主線：agent 42 項過（smoke 4 項預設跳過；agent 實跑過，花費 < US$0.05）；typecheck 0；夾具裡沒有閘道網址與金鑰。探針（多一個欄位、漏送 `TOOL_CALL_END`）由 schema 與 `verifyEvents` 各自擋下，後者要到 `RUN_FINISHED` 才報。**未驗**：SSE 端點與斷線偵測（P3-3）；403 與 400 只用夾具測過 |
 | P3-3 | ⬜ 未開始 | AG-UI 端點：共享狀態驗證、指盤工具、反問中斷、取消；沒核可的帳號呼叫 AI 會被拒絕，而且一個 LLM 請求都不送出；系統提示要帶健康聲明 | `apps/api/**`、`packages/agent/**` | 照 AGENTS.md「AG-UI」一節逐條實測，包括中斷、續跑、取消、斷線 |
 | P3-4 | ⬜ 未開始 | 排盤 API（`chartFromBirth`，匿名可用）、圖譜內容查詢 API（不需核可）、倪師層開關（一個設定值） | `apps/api/**` | 關閉倪師層後，回應裡沒有 NC 單元；排盤 API 的錯誤路徑用結構化結果回報 |
 

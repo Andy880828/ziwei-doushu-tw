@@ -1,0 +1,22 @@
+{
+  "name": "@ziwei/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude agent 迴圈：LiteLLM 閘道客戶端、用量與花費、工具框架、Claude 串流轉 AG-UI 事件、AG-UI 契約檢查。",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "record-fixtures": "node --import tsx test/record-fixtures.ts"
+  },
+  "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@ag-ui/core": "1.0.5",
+    "@anthropic-ai/sdk": "1.12.0",
+    "ajv": "8.20.0",
+    "rxjs": "7.8.1"
+  }
+}

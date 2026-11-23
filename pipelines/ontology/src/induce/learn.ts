@@ -44,6 +44,8 @@ export interface LearnInput {
   universe?: Int32Array;
   /** false：不嘗試否定（測試與對照用）。預設 true。 */
   negation?: boolean;
+  /** 析取項數上限，預設 MAX_TERMS。只有呼叫端另有留出驗證守著、而且在報告列出放寬了哪些時才可以加大。 */
+  maxTerms?: number;
 }
 
 export type LearnResult =
@@ -143,7 +145,7 @@ function learnDnf(inp: LearnInput, tier: Tier, negOk: boolean): LearnResult {
   const uncovered = new WorkSet(inp.positives.slice());
   const terms: number[][] = [];
   while (!uncovered.empty) {
-    if (terms.length >= MAX_TERMS) return { status: "none", reason: "too_many_terms", termsSoFar: terms.length, uncovered: uncovered.count() };
+    if (terms.length >= (inp.maxTerms ?? MAX_TERMS)) return { status: "none", reason: "too_many_terms", termsSoFar: terms.length, uncovered: uncovered.count() };
     const seed = uncovered.first();
     const cands = seedLits(inp, seed, tier, negOk);
     const pos = WorkSet.copy(uncovered);

@@ -4,6 +4,8 @@
 //   - 逐字不一致：產生器出現、實際也有它的行，但文字不同。
 //   - 誤判：出現條件成立、實際沒有這一行；漏判：實際有、出現條件不成立。
 //   - 未覆蓋：歸納失敗的產生器（不在渲染書裡）的行、歸納時沒見過的（主題, 單元）。這些列出來，不算紅。
+//   - 清單選句的產生器（select）：自然條件成立的是候選，依清單上限決定去留（selectInList）；清單裡其他成員以實際出現代入，
+//     同組其他選句產生器用渲染器的結果（見 select-run.ts 檔頭）。
 // 綠燈＝渲染書裡的產生器全部 0 不一致、0 誤判、0 漏判，switch 都有值，而且 kg.units 的渲染單元與歸納時相同。
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -14,6 +16,7 @@ import { KG } from "../units/schema.ts";
 import { decompose, joinParts, loadRenderBook } from "./render-common.ts";
 import type { RenderVerifyInit, RenderVerifyPartial } from "./render-verify-year.ts";
 import { readCorpus } from "./run.ts";
+import { loadSelect, readSelectMeta } from "./select-run.ts";
 import { runTasks, type RenderVerifyTask, type SharedInit } from "./workers.ts";
 
 const MOD = "render-verify";
@@ -26,7 +29,13 @@ export async function runRenderVerify(opt: { norm: string; workers: number; out?
   let genFamily: Map<number, { family: string; topic: string; ok: boolean }>;
   let famNames: string[];
   try {
-    const { book, units: genUnits, failed } = await loadRenderBook(db);
+    const { book, units: genUnits, failed, selected, unresolved } = await loadRenderBook(db);
+    for (const u of unresolved.slice(0, 60)) log("WARN", MOD, `未覆蓋：${u}`);
+    // 清單選句：帶 select 的產生器所在的組，要整組的次序（含內容單元）才能在讀本裡判上限
+    const sel = await loadSelect(db);
+    const listGroups: Record<string, number[]> = {};
+    for (const g of book.generators) if (g.select) listGroups[g.select.group] = sel!.groups.get(g.select.group)!;
+    const meta = await readSelectMeta(db);
     const st = await db.query<{ key: string; value: string }>(`SELECT key, value FROM ${KG}.render_stats`);
     const stat = new Map(st.rows.map((r) => [r.key, r.value]));
     const r = await db.query<{ id: number; lead: string; trail: string; slots_s: string[]; template_s: string; text: string }>(
@@ -59,7 +68,9 @@ export async function runRenderVerify(opt: { norm: string; workers: number; out?
     const tv = new Uint8Array(text);
     enc.forEach((b, i) => tv.set(b, textOff[i]!));
     const g = await db.query<{ id: number; family: string; topic: string; status: string }>(`SELECT id, family, topic, status FROM ${KG}.render_generators`);
-    genFamily = new Map(g.rows.map((x) => [x.id, { family: x.family, topic: x.topic, ok: x.status === "ok" }]));
+    // 「在渲染書裡」才算有覆蓋：status = 'ok'，或 status = 'select' 而且選句規則做出來了（loadRenderBook 決定）
+    const inBook = new Set(book.generators.map((x) => x.id));
+    genFamily = new Map(g.rows.map((x) => [x.id, { family: x.family, topic: x.topic, ok: inBook.has(x.id) }]));
     const maxGen = g.rows.reduce((m, x) => Math.max(m, x.id), 0);
     const genOf = new Int32Array(new SharedArrayBuffer(TOPICS.length * nu * 4)).fill(-1);
     const ti = new Map(TOPICS.map((t, i) => [t.id as string, i]));
@@ -67,8 +78,8 @@ export async function runRenderVerify(opt: { norm: string; workers: number; out?
       const t = ti.get(genFamily.get(gid)!.topic)!;
       for (const id of us) genOf[t * nu + unitIdx[id]!] = gid;
     }
-    init = { book, unitIdx, unitCount: nu, genOf, famOf, familyCount: famNames.length, text, textOff, maxGen };
-    log("INFO", MOD, `渲染書：產生器 ${book.generators.length}（另有歸納失敗 ${failed}）、渲染單元 ${nu}、家族 ${famNames.length}`);
+    init = { book, unitIdx, unitCount: nu, genOf, famOf, familyCount: famNames.length, text, textOff, maxGen, kind: meta.kind, listGroups };
+    log("INFO", MOD, `渲染書：產生器 ${book.generators.length}（其中清單選句 ${selected}，另有沒做出來 ${failed}）、渲染單元 ${nu}、家族 ${famNames.length}、選句清單 ${Object.keys(listGroups).length}`);
   } finally {
     await db.end();
   }

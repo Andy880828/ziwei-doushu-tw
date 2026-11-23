@@ -4,11 +4,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LEAP_MONTH_POLICY, STARS, type StarId } from "@ziwei/domain";
 import { natalChart, type Ymd } from "@ziwei/engine";
-import { FactBits, MAJOR_IDS, STAR_ORDER_BY_STEM, domainNames, extractFacts, prepareBook, renderTopic, type RenderBook, type RenderGenerator, type RenderValues } from "../src/index.ts";
+import { FactBits, MAJOR_IDS, STAR_ORDER_BY_STEM, domainNames, extractFacts, prepareBook, renderTopic, selectInList, type RenderBook, type RenderGenerator, type RenderValues } from "../src/index.ts";
 
 const AS_OF: Ymd = { year: 2026, month: 6, day: 1 };
 const values: RenderValues = { ...domainNames(), hua: { lu: "<lu>", quan: "<quan>", ke: "<ke>", ji: "<ji>" }, tone: { bright: "<b>", dim: "<d>" }, level: {} };
-const book = (generators: RenderGenerator[]): RenderBook => ({ version: 1, values, generators });
+const book = (generators: RenderGenerator[]): RenderBook => ({ version: 2, values, generators });
 
 describe("渲染器不寫死文字", () => {
   it("src/render/ 的程式碼除了註解與錯誤訊息，不含任何中日韓文字", () => {
@@ -72,5 +72,47 @@ describe("宮內星序（P2-3b 全量驗證的規則）", () => {
     expect(jia.slice(0, MAJOR_IDS.length)).toEqual([...MAJOR_IDS]);
     expect(xin.indexOf("tiankui")).toBeGreaterThan(jia.indexOf("tiankui"));
     expect(yi.indexOf("jiekong")).toBeGreaterThan(jia.indexOf("jiekong"));
+  });
+});
+
+describe("清單選句（P2-3d2c）", () => {
+  it("同組依次序：前面已保留的行數 < cap 才保留；確定出現的行也佔名額", () => {
+    const keep = selectInList([
+      { group: "a", rank: 5, cap: 2 },
+      { group: "a", rank: 1, cap: null },
+      { group: "a", rank: 3, cap: 2 },
+      { group: "b", rank: 0, cap: 1 },
+      { group: "a", rank: 9, cap: null },
+    ]);
+    expect(keep).toEqual([false, true, true, true, true]);
+  });
+  it("同組同次序是錯誤（次序必須是全序）", () => {
+    expect(() => selectInList([{ group: "a", rank: 1, cap: 1 }, { group: "a", rank: 1, cap: null }])).toThrow();
+  });
+  it("帶 select 的產生器在 renderTopic 是候選（帶出 select），不在這裡判上限", () => {
+    const c = natalChart({ year: 1990, month: 5, day: 15, hourBranchIndex: 6, gender: "male", leapMonthPolicy: DEFAULT_LEAP_MONTH_POLICY });
+    const bits = new FactBits();
+    bits.load(extractFacts(c, AS_OF), "career");
+    const g: RenderGenerator = { id: 9, family: "t", topic: "career", parts: ["x"], presence: [[]], slots: [], select: { group: "1:career", rank: 0, cap: 1 } };
+    expect(renderTopic(prepareBook(book([g])), "career", bits)).toEqual([{ generator: 9, result: { ok: true, text: "x" }, select: { group: "1:career", rank: 0, cap: 1 } }]);
+    expect(() => prepareBook(book([{ ...g, select: { group: "1:career", rank: 0, cap: 0 } }]))).toThrow();
+  });
+});
+
+describe("串列：majorHua 只取帶生年四化的主星（P2-3d2c）", () => {
+  const sample = Array.from({ length: 40 }, (_, d) => natalChart({ year: 1950 + d, month: 1 + (d % 12), day: 2 + ((d * 3) % 27), hourBranchIndex: (d * 5) % 12, gender: d % 2 ? "female" : "male", leapMonthPolicy: DEFAULT_LEAP_MONTH_POLICY }));
+  const mk = (pick: "hua" | "majorHua"): RenderGenerator => ({ id: 1, family: "t", topic: "overview", parts: ["", ""], presence: [[]], slots: [{ kind: "run", run: { refs: [{ role: "self" }], pick, hua: false, mark: null, sep: "|" } }] });
+  it("與 hua 的差別恰好是非主星", () => {
+    const major = new Set<string>(MAJOR_IDS.map((s) => STARS[s].upstream));
+    let differ = 0;
+    for (const c of sample) {
+      const bits = new FactBits();
+      bits.load(extractFacts(c, AS_OF), "overview");
+      const text = (p: "hua" | "majorHua"): string[] => { const r = renderTopic(prepareBook(book([mk(p)])), "overview", bits)[0]!.result; return r.ok && r.text ? r.text.split("|") : []; };
+      const all = text("hua"), maj = text("majorHua");
+      expect(maj).toEqual(all.filter((n) => major.has(n)));
+      if (maj.length !== all.length) differ++;
+    }
+    expect(differ).toBeGreaterThan(0);
   });
 });

@@ -8,6 +8,7 @@ import type pg from "pg";
 import { STAR_LIST_RE, familyKey } from "../units/classify.ts";
 import { KG } from "../units/schema.ts";
 import { V4_BRIGHTNESS_ALIASES } from "../units/vocab.ts";
+import { groupKey, isGenItem, loadSelect } from "./select-run.ts";
 
 const MARKER_RE = /\{(S\*|S|J|P|B|H|GZ|N)\}/gu;
 const FAMILY_SLOT_RE = /\{(STARS|S\*|S|J|P|B|H|GZ|N)\}/gu;
@@ -89,7 +90,8 @@ export function renderValues(): RenderValues {
   };
 }
 
-export const RENDER_STATUSES = ["ok", "fail"] as const;
+/** ok＝出現條件與槽位都有；select＝出現條件交給選句模型（kg.select_rules，item = -id），槽位有；fail＝沒做出來 */
+export const RENDER_STATUSES = ["ok", "select", "fail"] as const;
 
 const lit = (s: string): string => `'${s.replaceAll("'", "''")}'`;
 
@@ -97,6 +99,8 @@ const lit = (s: string): string => `'${s.replaceAll("'", "''")}'`;
 export function renderDdl(): string {
   const k = KG;
   return `
+DROP TABLE IF EXISTS ${k}.select_rules;
+DROP TABLE IF EXISTS ${k}.select_groups;
 DROP TABLE IF EXISTS ${k}.render_generators;
 DROP TABLE IF EXISTS ${k}.render_stats;
 CREATE TABLE ${k}.render_generators (
@@ -113,7 +117,8 @@ CREATE TABLE ${k}.render_generators (
   occurrences bigint NOT NULL,
   fail_reason text,
   detail jsonb NOT NULL,
-  CHECK ((status = 'ok') = (presence IS NOT NULL AND slots IS NOT NULL AND fail_reason IS NULL)),
+  CHECK ((status = 'ok') = (presence IS NOT NULL AND slots IS NOT NULL AND fail_reason IS NULL) OR status = 'select'),
+  CHECK (status <> 'select' OR (presence IS NULL AND slots IS NOT NULL AND fail_reason IS NULL)),
   UNIQUE (family, topic, split_key)
 );
 CREATE TABLE ${k}.render_stats (key text PRIMARY KEY, value text NOT NULL, note text NOT NULL);
@@ -126,21 +131,41 @@ COMMENT ON TABLE ${k}.render_stats IS ${lit("render-induce 的數字（單元摘
 `;
 }
 
-/** 從 kg 讀回渲染書（只收 status = 'ok' 的產生器）。 */
-export async function loadRenderBook(db: pg.Client): Promise<{ book: RenderBook; units: Map<number, number[]>; failed: number }> {
-  const r = await db.query<{ id: number; family: string; topic: TopicId; status: string; parts: string[]; presence: string[][] | null; slots: SlotExpr[] | null; units: number[] }>(
-    `SELECT id, family, topic, status, parts, presence, slots, units FROM ${KG}.render_generators ORDER BY id`,
+/**
+ * 從 kg 讀回渲染書：status = 'ok' 的產生器，加上 status = 'select' 而且 kg.select_rules 有自然條件規則的產生器
+ * （presence＝自然條件，select＝{組, 次序, 上限}）。其餘算沒做出來（failed），原因逐個回報在 unresolved。
+ */
+export async function loadRenderBook(db: pg.Client): Promise<{ book: RenderBook; units: Map<number, number[]>; failed: number; selected: number; unresolved: string[] }> {
+  const r = await db.query<{ id: number; family: string; topic: TopicId; status: string; parts: string[]; presence: string[][] | null; slots: SlotExpr[] | null; units: number[]; fail_reason: string | null }>(
+    `SELECT id, family, topic, status, parts, presence, slots, units, fail_reason FROM ${KG}.render_generators ORDER BY id`,
   );
+  const sel = await loadSelect(db);
+  const ruleOf = new Map((sel?.rules ?? []).filter((x) => isGenItem(x.item)).map((x) => [-x.item, x]));
+  const failOf = new Map((sel?.failed ?? []).filter((x) => isGenItem(x.item)).map((x) => [-x.item, x.reason]));
   const generators: RenderGenerator[] = [];
   const units = new Map<number, number[]>();
-  let failed = 0;
+  const unresolved: string[] = [];
+  let failed = 0, selected = 0;
   for (const g of r.rows) {
     units.set(g.id, g.units);
-    if (g.status !== "ok") {
-      failed++;
+    if (g.status === "ok") {
+      generators.push({ id: g.id, family: g.family, topic: g.topic, parts: g.parts, slots: g.slots!, presence: g.presence! });
       continue;
     }
-    generators.push({ id: g.id, family: g.family, topic: g.topic, parts: g.parts, slots: g.slots!, presence: g.presence! });
+    failed++;
+    if (g.status !== "select") {
+      unresolved.push(`產生器 ${g.id}（${g.topic}）：${g.fail_reason}`);
+      continue;
+    }
+    const rule = ruleOf.get(g.id);
+    if (!sel) unresolved.push(`產生器 ${g.id}（${g.topic}）：交給選句，但 ${KG}.select_rules 不存在（先跑 select-induce）`);
+    else if (!rule) unresolved.push(`產生器 ${g.id}（${g.topic}）：選句沒做出來：${(failOf.get(g.id) ?? "select_rules 沒有這一列").slice(0, 160)}`);
+    else if (rule.kind !== "natural") unresolved.push(`產生器 ${g.id}（${g.topic}）：選句規則是依附（${rule.kind}），渲染書只支援自然條件`);
+    else {
+      failed--;
+      selected++;
+      generators.push({ id: g.id, family: g.family, topic: g.topic, parts: g.parts, slots: g.slots!, presence: rule.natural!, select: { group: groupKey(rule.sid, rule.topic), rank: rule.rank, cap: rule.cap } });
+    }
   }
-  return { book: { version: 1, values: renderValues(), generators }, units, failed };
+  return { book: { version: 2, values: renderValues(), generators }, units, failed, selected, unresolved };
 }

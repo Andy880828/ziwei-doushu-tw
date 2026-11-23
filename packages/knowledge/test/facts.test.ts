@@ -60,8 +60,8 @@ describe("asOf：與「現在」有關的事實只隨參數變", () => {
     const a = extractFacts(c, { year: 2026, month: 6, day: 1 });
     const b = extractFacts(c, { year: 2036, month: 6, day: 1 });
     expect(cur(a)).not.toEqual(cur(b));
-    const pa = cur(a).find((n) => !n.startsWith("c.cur.start."))!.slice("c.cur.".length);
-    const pb = cur(b).find((n) => !n.startsWith("c.cur.start."))!.slice("c.cur.".length);
+    const palaceOf = (f: ChartFacts): string => cur(f).find((n) => !n.startsWith("c.cur.start.") && n !== "c.cur.empty" && n !== "c.cur.major")!.slice("c.cur.".length);
+    const pa = palaceOf(a), pb = palaceOf(b);
     expect(names(a.chart).has(`p.${pa}.cur`)).toBe(true);
     expect(names(b.chart).has(`p.${pa}.cur`)).toBe(false);
     expect(names(b.chart).has(`p.${pb}.cur`)).toBe(true);
@@ -94,7 +94,10 @@ describe("字典", () => {
   it("摘要釘住：事實增減會改動 id，圖譜（P2-3e）要重新編譯；改了這裡要同時說明為什麼", () => {
     const digest = createHash("sha256").update(FACT_NAMES.join("\n")).digest("hex");
     // P2-3d1：+12 個 c.shamax.branch.<地支>（v4「杀星分散」行以地支列出 shamax 宮），92,146 → 92,158
-    expect({ count: FACT_COUNT, digest }).toEqual({ count: 92158, digest: "8c61bebcd25a4e2a572b8e433ce4e9b5a832fc4e6e07474721626a120b96c86e" });
+    // P2-3d2c：+24 個 c.shamax.first／second.<地支>（〔疾厄真法〕並列時只列寅起的前兩宮）；
+    //   局部事實 +huamajor（有帶生年四化的主星）與計數集合 kong4（地空地劫旬空截空，eq0–4、ge1–4），各乘上 p.*／t.* 的宮位與角色；
+    //   全盤 +c.cur.empty／major、c.luma、c.makong、c.huabranch.<化>.<地支>（48），92,158 → 93,394
+    expect({ count: FACT_COUNT, digest }).toEqual({ count: 93394, digest: "053e8f4df4d4a0c40a88be2de0bfcc29e7f63ead8eeda640ef334f782056a417" });
   });
   it("可序列化：JSON 來回後相同", () => {
     const d = factDictionary();
@@ -212,5 +215,70 @@ describe("v4 亮度表", () => {
     const f = names(extractFacts(c!, AS_OF).chart);
     expect(f.has(`p.${p.palace.id}.v4tone.qisha.dim`)).toBe(true);
     expect(f.has(`p.${p.palace.id}.tone.qisha.bright`)).toBe(true);
+  });
+});
+
+describe("shamax 並列的前兩宮（P2-3d2c）", () => {
+  const BR = ["zi", "chou", "yin", "mao", "chen", "si", "wu", "wei", "shen", "you", "xu", "hai"];
+  const fromYin = (b: string): number => (BR.indexOf(b) + 10) % 12;
+  it("first＝並列地支中寅起最前的、second＝第二個；沒有並列就沒有 second；最大數 0 時都不發", () => {
+    let tied = 0;
+    for (const c of SAMPLE) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      const pick = (p: string): string[] => [...f].filter((n) => n.startsWith(p)).map((n) => n.slice(p.length));
+      const set = pick("c.shamax.branch.").sort((a, b) => fromYin(a) - fromYin(b));
+      expect(pick("c.shamax.first.")).toEqual(set.slice(0, 1));
+      expect(pick("c.shamax.second.")).toEqual(set.slice(1, 2));
+      if (set.length > 1) tied++;
+    }
+    expect(tied).toBeGreaterThan(5);
+  });
+});
+
+describe("huamajor 與 kong4（P2-3d2c）", () => {
+  it("huamajor＝宮內有帶生年四化的主星；kong4＝地空地劫旬空截空的顆數", () => {
+    let hm = 0, kong = 0;
+    for (const c of SAMPLE) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      for (const p of c.palaces) {
+        const want = p.majors.some((s) => c.sihua[s] !== undefined);
+        expect(f.has(`p.${p.palace.id}.huamajor`), `${p.palace.id}`).toBe(want);
+        if (want) hm++;
+        const k = p.stars.filter((s) => ["dikong", "dijie", "xunkong", "jiekong"].includes(s)).length;
+        expect(f.has(`p.${p.palace.id}.n.kong4.eq${k}`)).toBe(true);
+        if (k > 0) kong++;
+      }
+    }
+    expect(hm).toBeGreaterThan(0);
+    expect(kong).toBeGreaterThan(0);
+  });
+});
+
+describe("選句行的全盤衍生事實（P2-3d2c）", () => {
+  it("c.cur.empty／major 與目前大限宮一致；c.huabranch 與生年四化所在地支一致；c.luma、c.makong 是「同宮」", () => {
+    let luma = 0, makong = 0;
+    for (const c of SAMPLE) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      const curPalace = [...f].find((n) => /^p\.[a-z]+\.cur$/u.test(n));
+      if (curPalace) {
+        const p = c.palaces.find((x) => x.palace.id === curPalace.split(".")[1])!;
+        expect(f.has(p.isEmpty ? "c.cur.empty" : "c.cur.major")).toBe(true);
+        expect(f.has(p.isEmpty ? "c.cur.major" : "c.cur.empty")).toBe(false);
+      }
+      for (const p of c.palaces) for (const s of p.stars) {
+        const h = c.sihua[s];
+        if (h) expect(f.has(`c.huabranch.${h}.${p.branch.id}`)).toBe(true);
+      }
+      expect([...f].filter((n) => n.startsWith("c.huabranch.")).length).toBe(Object.keys(c.sihua).length);
+      const same = (a: (s: string) => boolean): boolean => c.palaces.some((p) => p.stars.includes("tianma") && p.stars.some(a));
+      const wantLuma = same((s) => s === "lucun" || c.sihua[s as StarId] === "lu");
+      const wantMakong = same((s) => ["dikong", "dijie", "xunkong", "jiekong"].includes(s));
+      expect(f.has("c.luma")).toBe(wantLuma);
+      expect(f.has("c.makong")).toBe(wantMakong);
+      if (wantLuma) luma++;
+      if (wantMakong) makong++;
+    }
+    expect(luma).toBeGreaterThan(0);
+    expect(makong).toBeGreaterThan(0);
   });
 });

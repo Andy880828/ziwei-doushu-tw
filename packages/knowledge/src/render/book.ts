@@ -4,6 +4,8 @@
 //   - parts：家族樣板切開後的固定文字，槽位夾在中間（parts.length = slots.length + 1）。文字全部來自資料，渲染器不寫死任何字。
 //   - presence：出現條件（DNF，元素是事實名稱，「!」前綴＝否定）。為真就出現一行，為假就不出現；每個產生器至多一行。
 //   - slots：每個槽位怎麼由事實算出值——const（固定值）、switch（每個值一個 DNF，恰好一個成立）、run（星曜串列）。
+//   - select（P2-3d2c，可省略）：這個產生器是某個「清單」的一員（例：〔关键推导〕之後的幾行）。這時 presence 是自然條件，
+//     實際出現還要看清單上限：清單裡排在它前面、最後會出現的行數 < cap 才出現（見 render.ts 的 selectInList）。
 // 星名、宮名、四化、亮度的字面值放在 values（由管線從 domain 與資料填入），渲染器只查表。
 import type { AnyBrightnessId, PalaceId, SihuaId, StarId, TopicId } from "@ziwei/domain";
 import type { SingleRoleId } from "../facts/vocabulary.ts";
@@ -17,9 +19,10 @@ export type RefExpr = { role: SingleRoleId } | { palace: PalaceId } | { where: s
 /**
  * 取哪些星：
  *   major＝本宮主星；eff＝有效主星（空宮時改取對宮，亮度與四化也看對宮）；minor＝主星以外的全部星；
- *   set＝指定集合；hua＝帶生年四化的星（huaOf 限定某一化）；kill＝V4_SHA 加化忌的星；star＝指定的一顆（在該宮才出現）。
+ *   set＝指定集合；hua＝帶生年四化的星（huaOf 限定某一化）；kill＝V4_SHA 加化忌的星；star＝指定的一顆（在該宮才出現）；
+ *   majorHua＝帶生年四化的主星（P2-3d2c：「大限走到有本命四化的宫」只列主星，同宮的文昌文曲化科化忌不列）。
  */
-export type PickExpr = "major" | "eff" | "minor" | "hua" | "kill" | { set: readonly StarId[] } | { huaOf: SihuaId } | { star: StarId };
+export type PickExpr = "major" | "eff" | "minor" | "hua" | "majorHua" | "kill" | { set: readonly StarId[] } | { huaOf: SihuaId } | { star: StarId };
 
 export interface RunExpr {
   refs: readonly RefExpr[];
@@ -39,6 +42,13 @@ export type SlotExpr =
   | { kind: "switch"; cases: readonly { when: DnfNames; value: string }[] }
   | { kind: "run"; run: RunExpr };
 
+/** 清單選句：group＝清單（結構行單元 id＋主題，管線給的字串）；rank＝清單內次序（小的在前）；cap＝排在前面的行數上限。 */
+export interface SelectSpec {
+  group: string;
+  rank: number;
+  cap: number;
+}
+
 export interface RenderGenerator {
   id: number;
   /** 家族鍵（kg.templates.family 再接上頭尾空白），供報告與追查 */
@@ -47,6 +57,8 @@ export interface RenderGenerator {
   parts: readonly string[];
   slots: readonly SlotExpr[];
   presence: DnfNames;
+  /** 清單選句；省略＝不屬於有上限的清單，presence 成立就出現 */
+  select?: SelectSpec;
 }
 
 export interface RenderValues {
@@ -58,7 +70,8 @@ export interface RenderValues {
 }
 
 export interface RenderBook {
-  version: 1;
+  /** 2：產生器可帶 select（P2-3d2c）。版本 1 的讀取端不懂 select，會把清單上限當成不存在，所以版本要升 */
+  version: 2;
   values: RenderValues;
   generators: readonly RenderGenerator[];
 }

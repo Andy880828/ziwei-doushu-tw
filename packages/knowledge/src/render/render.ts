@@ -4,7 +4,7 @@
 // 本檔不含任何斷語文字（test/render.test.ts 檢查本目錄沒有中日韓文字）。
 import { PALACES, SIHUA, STAR_IDS, STEMS, STARS, TOPICS, type StarId, type TopicId } from "@ziwei/domain";
 import { MAJOR_IDS, SINGLE_ROLES, V4_SHA, tryFactId } from "../facts/vocabulary.ts";
-import type { DnfNames, PickExpr, RefExpr, RenderBook, RenderGenerator, RenderValues, RunExpr, SlotExpr } from "./book.ts";
+import type { DnfNames, PickExpr, RefExpr, RenderBook, RenderGenerator, RenderValues, RunExpr, SelectSpec, SlotExpr } from "./book.ts";
 import { STAR_ORDER_BY_STEM } from "./order.ts";
 
 /** 事實查詢：這個事實（整數 id）在不在目前的盤＋主題上。 */
@@ -84,6 +84,7 @@ export interface PreparedGenerator {
   parts: readonly string[];
   slots: PreparedSlot[];
   presence: Dnf;
+  select?: SelectSpec;
 }
 
 export interface PreparedBook {
@@ -119,10 +120,13 @@ export function prepareSlot(s: SlotExpr, topic: TopicId): PreparedSlot {
 }
 
 export function prepareBook(book: RenderBook): PreparedBook {
-  if (book.version !== 1) throw new Error(`渲染書版本不支援：${String(book.version)}`);
+  if (book.version !== 2) throw new Error(`渲染書版本不支援：${String(book.version)}`);
   const generators = book.generators.map((g: RenderGenerator): PreparedGenerator => {
     if (g.parts.length !== g.slots.length + 1) throw new Error(`產生器 ${g.id} 的 parts 與 slots 數量對不上`);
-    return { id: g.id, family: g.family, topic: g.topic, parts: g.parts, slots: g.slots.map((s) => prepareSlot(s, g.topic)), presence: compileDnf(g.presence) };
+    if (g.select && !(Number.isInteger(g.select.rank) && Number.isInteger(g.select.cap) && g.select.cap > 0)) throw new Error(`產生器 ${g.id} 的 select 不合法`);
+    const out: PreparedGenerator = { id: g.id, family: g.family, topic: g.topic, parts: g.parts, slots: g.slots.map((s) => prepareSlot(s, g.topic)), presence: compileDnf(g.presence) };
+    if (g.select) out.select = g.select;
+    return out;
   });
   const byTopic = Object.fromEntries(TOPICS.map((t) => [t.id, generators.filter((g) => g.topic === t.id)])) as Record<TopicId, PreparedGenerator[]>;
   return { values: book.values, generators, byTopic };
@@ -135,7 +139,7 @@ function picks(run: PreparedRun, s: StarId, src: number, v: FactView): boolean {
   if (p === "major" || p === "eff") return MAJOR_SET.has(s);
   if (p === "minor") return !MAJOR_SET.has(s);
   const si = SI.get(s)!;
-  if (p === "hua") return P_HUA[src]![si]!.some((id) => id >= 0 && v.has(id));
+  if (p === "hua" || p === "majorHua") return (p === "hua" || MAJOR_SET.has(s)) && P_HUA[src]![si]!.some((id) => id >= 0 && v.has(id));
   if (p === "kill") return KILL_SET.has(s) || (P_HUA[src]![si]![JI]! >= 0 && v.has(P_HUA[src]![si]![JI]!));
   if (run.huaOf >= 0) {
     const id = P_HUA[src]![si]![run.huaOf]!;
@@ -205,13 +209,56 @@ export function renderGenerator(g: PreparedGenerator, values: RenderValues, v: F
 export interface RenderedLine {
   generator: number;
   result: RenderResult;
+  /** 清單選句的候選：自然條件成立，但還要由呼叫端用 selectInList 依清單上限決定去留 */
+  select?: SelectSpec;
 }
 
-/** 一個主題的全部渲染行（依產生器序）。出現條件不成立的產生器不出行。 */
+/**
+ * 一個主題的全部渲染行（依產生器序）。出現條件不成立的產生器不出行。
+ * 帶 select 的行是候選：清單裡還有內容單元（不在渲染書），上限要等整份讀本的行都到齊才能判，所以這裡不判。
+ */
 export function renderTopic(book: PreparedBook, topic: TopicId, v: FactView): RenderedLine[] {
   const out: RenderedLine[] = [];
-  for (const g of book.byTopic[topic]) if (evalDnf(g.presence, v)) out.push({ generator: g.id, result: renderGenerator(g, book.values, v) });
+  for (const g of book.byTopic[topic]) {
+    if (!evalDnf(g.presence, v)) continue;
+    const line: RenderedLine = { generator: g.id, result: renderGenerator(g, book.values, v) };
+    if (g.select) line.select = g.select;
+    out.push(line);
+  }
   return out;
+}
+
+/** 清單裡的一行：已經確定出現的（cap = null）或選句候選（cap = 上限）。 */
+export interface ListEntry {
+  group: string;
+  rank: number;
+  cap: number | null;
+}
+
+/**
+ * 清單上限：同一 group 依 rank 由小到大，候選在「前面已保留的行數 < cap」時保留；cap = null 的行一定保留。
+ * 保留的行（不論哪一種）都佔一個名額。回傳與輸入同序的保留與否。同 group 同 rank 視為錯誤（次序必須是全序）。
+ */
+export function selectInList(entries: readonly ListEntry[]): boolean[] {
+  const idx = entries.map((_, i) => i).sort((a, b) => {
+    const x = entries[a]!, y = entries[b]!;
+    return x.group < y.group ? -1 : x.group > y.group ? 1 : x.rank - y.rank;
+  });
+  const keep = new Array<boolean>(entries.length).fill(false);
+  let group: string | null = null, rank = 0, count = 0;
+  for (const i of idx) {
+    const e = entries[i]!;
+    if (e.group !== group) {
+      group = e.group;
+      count = 0;
+    } else if (e.rank === rank) throw new Error(`清單 ${e.group} 有兩行的次序相同：${e.rank}`);
+    rank = e.rank;
+    if (e.cap === null || count < e.cap) {
+      keep[i] = true;
+      count++;
+    }
+  }
+  return keep;
 }
 
 /** 由 domain 填 values 的星名、宮名（上游簡體名）；四化、亮度的字由呼叫端（管線）從資料給。 */

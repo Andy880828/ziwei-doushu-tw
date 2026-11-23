@@ -8,7 +8,7 @@
 //   pnpm --filter @ziwei/ontology-pipeline v4 induce-verify [--workers 16] [--suffix …] 逐盤重算 kg.rules 的誤判與漏判
 //   pnpm --filter @ziwei/ontology-pipeline v4 render-induce [--workers 16]              建渲染產生器（出現條件＋槽位算法），重建 kg.render_generators（P2-3d2b）
 //   pnpm --filter @ziwei/ontology-pipeline v4 render-verify [--workers 16] [--out f]    全量用正式渲染器逐字比對渲染行
-//   pnpm --filter @ziwei/ontology-pipeline v4 select-induce|select-verify [--probe-cap sid:主題:K]  選句規則（清單上限與次序）
+//   pnpm --filter @ziwei/ontology-pipeline v4 select-induce|select-verify [--probe-cap sid:主題:K] [--probe-swap sid:主題:i:j]  選句規則（清單上限與次序；render-induce 之後跑）
 // --manifest 讓探針可以拿一份改過預期值的 MANIFEST 證明斷言會擋；正式入庫用預設的 data/raw/v4/MANIFEST.json。
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -35,7 +35,7 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const [cmd = "", ...rest] = argv;
   const flags = new Map<string, string>();
-  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every", "out", "probe-cap"]);
+  const known = new Set(["years", "shapes", "workers", "suffix", "manifest", "raw-dir", "verbatim-every", "out", "probe-cap", "probe-swap"]);
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i]!;
     if (!a.startsWith("--")) throw new Error(`無法解析的參數：${a}`);
@@ -140,7 +140,7 @@ async function main(): Promise<number> {
     case "select-induce":
       return runSelectInduce({ norm: schemas.norm, workers: intFlag(flags.get("workers"), Math.max(1, cpus - 2), "workers") });
     case "select-verify":
-      return runSelectVerify({ norm: schemas.norm, probeCap: flags.get("probe-cap") });
+      return runSelectVerify({ norm: schemas.norm, probeCap: flags.get("probe-cap"), probeSwap: flags.get("probe-swap") });
     default:
       throw new Error(`未知的子命令：${cmd}（load、verify、status、units-build、units-verify、induce、induce-verify、render-induce、render-verify、select-induce、select-verify）`);
   }

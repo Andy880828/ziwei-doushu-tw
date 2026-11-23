@@ -47,13 +47,15 @@ export type GroupRoleId = (typeof GROUP_ROLES)[number]["id"];
  */
 export const V4_SHA: readonly StarId[] = ["qingyang", "tuoluo", "huoxing", "lingxing", "dikong", "dijie", "tiankong"];
 
-/** 計數集合。sha6、kill 是 v4 實際用到的口徑（見 V4_SHA）；sha4、sha7、ji8 是 P2-3a 歸納用的候選，保留給 P2-3d 選用。 */
+/** 計數集合。sha6、kill、kong4 是 v4 實際用到的口徑（見 V4_SHA）；sha4、sha7、ji8 是 P2-3a 歸納用的候選，保留給 P2-3d 選用。 */
 export const COUNT_SETS = [
   { id: "sha4", stars: ["qingyang", "tuoluo", "huoxing", "lingxing"], withJi: false },
   { id: "sha6", stars: ["qingyang", "tuoluo", "huoxing", "lingxing", "dikong", "dijie"], withJi: false },
   { id: "sha7", stars: V4_SHA, withJi: false },
   { id: "kill", stars: V4_SHA, withJi: true },
   { id: "ji8", stars: ["zuofu", "youbi", "wenchang", "wenqu", "tiankui", "tianyue", "lucun", "tianma"], withJi: false },
+  // P2-3d2c：v4「天马落空」的空亡星（「{天马}与{地空、旬空}同宫」列的就是這四顆裡同宮的那幾顆）
+  { id: "kong4", stars: ["dikong", "dijie", "xunkong", "jiekong"], withJi: false },
 ] as const satisfies readonly { id: string; stars: readonly StarId[]; withJi: boolean }[];
 /** 四化計數：hua＝任一化，hua_<化>＝某一化。 */
 export const HUA_COUNT_SETS = ["hua", ...SIHUA.map((h) => `hua_${h.id}` as const)] as const;
@@ -121,7 +123,7 @@ export const isSingleOnlyLocal = (local: string): boolean => local === "empty" |
 /**
  * 全部局部事實（排序）。
  * - star／bright／tone／v4tone／v4bright：星與亮度（見 starAtBranchLocals）
- * - hua.<化>、hua.<星>.<化>：生年四化
+ * - hua.<化>、hua.<星>.<化>：生年四化；huamajor（P2-3d2c）：有帶生年四化的主星（v4「大限走到有本命四化的宫」只看主星）
  * - combo.<組合>、empty、borrow.<組合>（空宮借對宮）、eff.<星>／effcombo.<組合>（有效主星：本宮主星，空宮時借對宮）
  * - branch.<地支>、shen（身宮在此）
  * - cur（asOf 的目前大限在此）、shamax（全盤 kill 數最多的宮之一）
@@ -133,7 +135,7 @@ export const LOCALS: readonly string[] = (() => {
   for (const [s, h] of SIHUA_PAIRS) for (const l of huaLocals(s, h)) set.add(l);
   for (const c of MAJOR_COMBOS) set.add(`combo.${c}`).add(`borrow.${c}`).add(`effcombo.${c}`);
   for (const s of MAJOR_IDS) set.add(`eff.${s}`);
-  set.add("empty").add("shen").add("cur").add("shamax");
+  set.add("empty").add("shen").add("cur").add("shamax").add("huamajor");
   for (const b of BRANCHES) set.add(`branch.${b.id}`);
   for (const id of COUNT_SET_IDS) for (let n = 0; n <= COUNT_MAX[id]; n++) for (const l of countLocals(id, n)) set.add(l);
   return [...set].sort();
@@ -157,12 +159,22 @@ function chartNames(): string[] {
   for (const [s, h] of SIHUA_PAIRS) out.push(`c.hua.${s}.${h}`);
   for (const p of PALACES) out.push(`c.cur.${p.id}`);
   out.push("c.cur.none");
+  // 衍生事實（P2-3d2c，v4 選句行的自然條件；「某宮同時有 A 與 B」寫成 DNF 要 12–24 項，歸納器的貪婪法找不到）：
+  //   c.cur.empty／c.cur.major：目前大限宮是空宮／有主星（〔倪师断法·应期〕「走【X宫】：空宫」與列主星的兩種行）
+  //   c.huabranch.<化>.<地支>：生年某化的星所在地支（〔疾厄真法〕「生年化忌（X）坐丑宫」）
+  //   c.luma：有一宮同時有天馬與祿（祿存或生年化祿）（〔倪师断法·格局〕【禄马交驰】）
+  //   c.makong：天馬與空亡星（kong4：地空地劫旬空截空）同宮（「天马落空」）
+  out.push("c.cur.empty", "c.cur.major", "c.luma", "c.makong");
+  for (const h of SIHUA) for (const b of BRANCHES) out.push(`c.huabranch.${h.id}.${b.id}`);
   for (const a of DECADAL_STARTS) out.push(`c.cur.start.${a}`);
   for (let n = 0; n <= COUNT_MAX.kill; n++) out.push(`c.shamax.n.eq${n}`);
   for (let n = 1; n <= PALACES.length; n++) out.push(`c.shamax.top.eq${n}`);
   // 衍生事實（P2-3d1）：shamax 宮所在的地支。v4 的「杀星分散（寅、卯…宫各 1 处）」「杀星分散在 **寅宫**…」以地支列出
   // kill 數最多（並列）的宮；只有宮名的 p.<宮>.shamax 要對每種宮位排列各寫一項，有地支事實就是單一合取。
   for (const b of BRANCHES) out.push(`c.shamax.branch.${b.id}`);
+  // 衍生事實（P2-3d2c）：並列最多的宮依地支「寅卯辰…丑」排，第 1、第 2 個的地支。v4 的〔疾厄真法〕「全盘杀星相对最集中在 X 宫」
+  // 並列時只列前兩個，次序就是這個（1990–1991 實測 6,136 份並列讀本全部相符，其餘 138 份是「杀星分散」不列宫）。
+  for (const b of BRANCHES) out.push(`c.shamax.first.${b.id}`, `c.shamax.second.${b.id}`);
   for (const p of MAIN_PATTERNS) {
     if (STAR_PATTERN_IDS.has(p.id)) for (const [s] of SIHUA_PAIRS) out.push(`g.${p.id}.${s}`);
     else out.push(`g.${p.id}`);

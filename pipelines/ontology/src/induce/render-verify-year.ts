@@ -2,11 +2,12 @@
 // 產生每個主題的渲染行，與該讀本實際的渲染行逐字比對。不用共享事實欄，與 induce 的歸納完全獨立。
 import readline from "node:readline";
 import { TOPICS, type TopicId } from "@ziwei/domain";
-import { FactBits, extractFacts, prepareBook, renderTopic, type PreparedBook, type RenderBook } from "@ziwei/knowledge";
+import { FactBits, extractFacts, prepareBook, renderTopic, selectInList, type ListEntry, type PreparedBook, type RenderBook, type RenderedLine } from "@ziwei/knowledge";
 import { to as copyTo } from "pg-copy-streams";
 import { connect } from "../db.ts";
 import { V4_AS_OF, chartOfKey } from "../derive/v4-scan.ts";
 import { parseIntArray } from "./verify-year.ts";
+import { blocks, genItem, groupKey } from "./select-run.ts";
 
 export interface RenderVerifyInit {
   book: RenderBook;
@@ -22,6 +23,10 @@ export interface RenderVerifyInit {
   text: SharedArrayBuffer;
   textOff: Int32Array;
   maxGen: number;
+  /** 行 id → select-run 的 KIND（切清單用，SharedArrayBuffer） */
+  kind: Uint8Array;
+  /** 有選句產生器的清單：組鍵 → 成員次序（內容單元 id；負數＝-產生器 id） */
+  listGroups: Record<string, number[]>;
 }
 
 export interface RenderVerifyPartial {
@@ -63,6 +68,38 @@ export async function renderVerifyYear(init: RenderVerifyInit, norm: string, y: 
   const sample = (s: RenderVerifyPartial["samples"][number]): void => {
     if (out.samples.length < 30) out.samples.push(s);
   };
+  const rankOf = new Map(Object.entries(init.listGroups).map(([k, order]) => [k, new Map(order.map((m, i) => [m, i]))]));
+  const selectGen = new Set(init.book.generators.filter((g) => g.select).map((g) => g.id));
+  /** 清單上限：讀本裡實際的成員（內容單元、一般產生器）照實際出現，選句候選依上限決定去留 */
+  const applyLists = (lines: RenderedLine[], lineIds: readonly number[], ti: number, topic: string): RenderedLine[] => {
+    const entries: ListEntry[] = [];
+    blocks(lineIds, init.kind, (sid, items) => {
+      const gk = groupKey(sid, topic);
+      const rk = rankOf.get(gk);
+      if (!rk) return;
+      for (const id of items) {
+        const ui = id < init.unitIdx.length ? init.unitIdx[id]! : -1;
+        const g = ui >= 0 ? init.genOf[ti * init.unitCount + ui]! : -1;
+        if (g > 0 && selectGen.has(g)) continue;
+        const item = g > 0 ? genItem(g) : id;
+        const r = rk.get(item);
+        if (r === undefined) throw new Error(`清單 ${gk} 出現次序表沒有的成員 ${item}：select-induce 之後讀本或單元變了`);
+        entries.push({ group: gk, rank: r, cap: null });
+      }
+    });
+    const cand: number[] = [];
+    lines.forEach((l, i) => {
+      if (!l.select) return;
+      cand.push(i);
+      entries.push({ group: l.select.group, rank: l.select.rank, cap: l.select.cap });
+    });
+    const keep = selectInList(entries);
+    const drop = new Set<number>();
+    cand.forEach((li, j) => {
+      if (!keep[entries.length - cand.length + j]) drop.add(li);
+    });
+    return lines.filter((_, i) => !drop.has(i));
+  };
   const db = await connect(`ontology-render-verify-${y}`);
   try {
     const stream = db.query(copyTo(`COPY (SELECT k, topic, line_ids FROM ${norm}.readings WHERE y = ${y} ORDER BY k, topic) TO STDOUT`));
@@ -95,7 +132,9 @@ export async function renderVerifyYear(init: RenderVerifyInit, norm: string, y: 
       }
       bits.load(facts!, topic);
       try {
-        for (const line of renderTopic(prepared, topic, bits)) {
+        let lines = renderTopic(prepared, topic, bits);
+        if (lines.some((l) => l.select)) lines = applyLists(lines, ids, ti, topic);
+        for (const line of lines) {
           const g = line.generator;
           const ui = actualOf.get(g);
           if (!line.result.ok) {

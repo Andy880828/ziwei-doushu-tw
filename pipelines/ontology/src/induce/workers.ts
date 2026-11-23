@@ -64,8 +64,13 @@ export interface LearnTask {
   topicPalace: string;
   /** 只在這些盤上歸納（渲染槽位的 switch：在「產生器出現的盤」裡分辨值）；省略＝全量 */
   universe?: Int32Array;
-  /** false＝不做留出驗證（switch 用；它的宇集是產生器出現的盤，不是全量） */
+  /**
+   * 留出驗證。沒有宇集時預設做（false 關掉）；有宇集時預設不做（switch 的宇集是產生器出現的盤），
+   * true 才做（選句的自然條件：兩半各自與宇集取交集）。
+   */
   holdout?: boolean;
+  /** 析取項數上限（見 learn.ts 的 LearnInput.maxTerms）；省略＝MAX_TERMS */
+  maxTerms?: number;
 }
 export interface LearnOutput {
   topic: number;
@@ -204,19 +209,28 @@ function runLearnTask(init: SharedInit, t: LearnTask): LearnOutput {
   const t0 = performance.now();
   const positives = bitsetOf(init.n, t.positives);
   const universe = t.universe ? bitsetOf(init.n, t.universe) : undefined;
-  const result = learn({ n: init.n, cols: v, topicCols, rank, positives, ...(universe ? { universe } : {}) });
+  const maxTerms = t.maxTerms === undefined ? {} : { maxTerms: t.maxTerms };
+  const result = learn({ n: init.n, cols: v, topicCols, rank, positives, ...(universe ? { universe } : {}), ...maxTerms });
   const ms = performance.now() - t0;
   const check = result.status === "none" ? null : evaluate({ n: init.n, cols: v, positives, ...(universe ? { universe } : {}) }, result.terms);
   let holdout: HoldoutResult | null = null;
-  if (t.holdout !== false && !universe && (result.status === "conj" || result.status === "dnf")) {
-    const ha = init.holdout!;
-    const hb = complement(ha, init.n);
+  // 留出：沒有宇集時預設要做；有宇集時只在 holdout === true 時做（選句的自然條件），兩半各自再與宇集取交集
+  const wantHoldout = universe ? t.holdout === true : t.holdout !== false;
+  if (wantHoldout && (result.status === "conj" || result.status === "dnf")) {
+    const ha = init.holdout!.slice();
+    const hb = complement(init.holdout!, init.n);
+    if (universe) {
+      for (let w = 0; w < ha.length; w++) {
+        ha[w]! &= universe[w]!;
+        hb[w]! &= universe[w]!;
+      }
+    }
     const side = (train: Int32Array, test: Int32Array): HoldoutSide | null => {
       const p = positives.slice();
       for (let w = 0; w < p.length; w++) p[w]! &= train[w]!;
       const k = countBits(p);
       if (k === 0) return null;
-      const r = learn({ n: init.n, cols: v, topicCols, rank, positives: p, universe: train });
+      const r = learn({ n: init.n, cols: v, topicCols, rank, positives: p, universe: train, ...maxTerms });
       if (r.status === "none") return { trainSupport: k, terms: 0, fp: -1, fn: -1 };
       const e = evaluate({ n: init.n, cols: v, positives, universe: test }, r.terms);
       return { trainSupport: k, terms: r.terms.length, fp: e.fp, fn: e.fn };

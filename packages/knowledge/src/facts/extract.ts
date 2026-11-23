@@ -44,7 +44,8 @@ const COMBO: ReadonlyMap<string, { combo: number; borrow: number; eff: number }>
 );
 const EFF: Int32Array = Int32Array.from(STAR_IDS, (s) => (MAJOR_IDS.includes(s) ? loc(`eff.${s}`) : -1));
 const BRANCH_LOC: Int32Array = Int32Array.from(BRANCHES, (b) => loc(`branch.${b.id}`));
-const L_EMPTY = loc("empty"), L_SHEN = loc("shen"), L_CUR = loc("cur"), L_SHAMAX = loc("shamax");
+const L_EMPTY = loc("empty"), L_SHEN = loc("shen"), L_CUR = loc("cur"), L_SHAMAX = loc("shamax"), L_HUAMAJOR = loc("huamajor");
+const IS_MAJOR: Uint8Array = Uint8Array.from(STAR_IDS, (s) => (MAJOR_IDS.includes(s) ? 1 : 0));
 
 const NSET = COUNT_SET_IDS.length;
 /** 計數集合 × n → 局部事實（eq<n>、ge1…ge<n>） */
@@ -85,8 +86,15 @@ const C_SHENZHU: Int32Array = Int32Array.from(STAR_IDS, (s) => factId(`c.shenzhu
 const C_HUA: Int32Array = Int32Array.from({ length: STAR_IDS.length * NH }, (_, i) => tryFactId(`c.hua.${STAR_IDS[Math.floor(i / NH)]}.${SIHUA[i % NH]!.id}`) ?? -1);
 const C_CUR: Int32Array = Int32Array.from(PALACES, (p) => factId(`c.cur.${p.id}`));
 const C_CUR_NONE = factId("c.cur.none");
+const C_CUR_EMPTY = factId("c.cur.empty"), C_CUR_MAJOR = factId("c.cur.major"), C_LUMA = factId("c.luma"), C_MAKONG = factId("c.makong");
+const C_HUABRANCH: Int32Array = Int32Array.from({ length: SIHUA.length * BRANCHES.length }, (_, i) => factId(`c.huabranch.${SIHUA[Math.floor(i / BRANCHES.length)]!.id}.${BRANCHES[i % BRANCHES.length]!.id}`));
+const KONG4: ReadonlySet<StarId> = new Set(COUNT_SETS.find((x) => x.id === "kong4")!.stars);
 const C_SHAMAX_N: Int32Array = Int32Array.from({ length: COUNT_MAX.kill + 1 }, (_, n) => factId(`c.shamax.n.eq${n}`));
 const C_SHAMAX_BRANCH: Int32Array = Int32Array.from(BRANCHES, (b) => factId(`c.shamax.branch.${b.id}`));
+const C_SHAMAX_FIRST: Int32Array = Int32Array.from(BRANCHES, (b) => factId(`c.shamax.first.${b.id}`));
+const C_SHAMAX_SECOND: Int32Array = Int32Array.from(BRANCHES, (b) => factId(`c.shamax.second.${b.id}`));
+/** 地支序（子=0）→ 從寅起算的序（寅=0…丑=11）：c.shamax.first／second 的排法 */
+const FROM_YIN = (b: number): number => (b + 10) % 12;
 const C_SHAMAX_TOP: Int32Array = Int32Array.from({ length: PALACES.length + 1 }, (_, n) => (n === 0 ? -1 : factId(`c.shamax.top.eq${n}`)));
 
 // ── 抽取時的工作區（模組層級重用，避免每次配置；抽取是同步的，不會重入） ──
@@ -138,7 +146,8 @@ function comboOf(majors: readonly StarId[]): { combo: number; borrow: number; ef
  * 抽出一張本命盤的全部事實。asOf 是「現在」的民用日期（時區換算由呼叫端先做完），只影響 cur 類事實。
  * 「有效主星」：本宮有主星就是本宮主星；空宮時借對宮主星（eff、effcombo、borrow）。
  * 「shamax」：全盤 kill 數（V4_SHA＋化忌星）最多的宮，並列時每一宮都算；c.shamax.n／top 記最大數與並列宮數，
- * c.shamax.branch.<地支> 記這些宮所在的地支（最大數為 0 時三者都不發，只發 c.shamax.n.eq0）。
+ * c.shamax.branch.<地支> 記這些宮所在的地支，c.shamax.first／second 記其中依「寅起」地支序的第 1、2 個
+ * （最大數為 0 時這些都不發，只發 c.shamax.n.eq0）。
  */
 export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
   const P = chart.palaces;
@@ -154,6 +163,7 @@ export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
     orderOfPalace[pi] = o;
     const b = branchIndex(p.branch.id);
     const cb = o * NSET;
+    let huaMajor = false;
     for (const s of p.stars) {
       const si = STAR_INDEX.get(s)!;
       pushAll(o, SAB[si * NB + b]!);
@@ -165,6 +175,7 @@ export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
         counts[cb + HUA_SET]!++;
         counts[cb + HUA_SET + 1 + hi]!++;
         if (hi === JI) mask |= WITH_JI_MASK;
+        if (IS_MAJOR[si]) huaMajor = true;
       }
       for (let k = 0; mask !== 0; k++, mask >>>= 1) if (mask & 1) counts[cb + k]!++;
     }
@@ -181,6 +192,7 @@ export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
       push(o, comboOf(eff).eff);
       for (const s of eff) push(o, EFF[STAR_INDEX.get(s)!]!);
     }
+    if (huaMajor) push(o, L_HUAMAJOR);
     push(o, BRANCH_LOC[b]!);
     if (p.isShen) push(o, L_SHEN);
     if (o === cur.decadalOrder) push(o, L_CUR);
@@ -207,15 +219,34 @@ export function extractFacts(chart: NatalChart, asOf: Ymd): ChartFacts {
   emit(C_MINGZHU[STAR_INDEX.get(f.mingZhu.id)!]!);
   emit(C_SHENZHU[STAR_INDEX.get(f.shenZhu.id)!]!);
   for (const [s, h] of Object.entries(chart.sihua) as [StarId, SihuaId][]) emit(C_HUA[STAR_INDEX.get(s)! * NH + HUA_INDEX.get(h)!]!);
+  for (let o = 0; o < 12; o++) {
+    const p = P[o]!;
+    let ma = false, lu = false, kong = false;
+    for (const s of p.stars) {
+      const h = chart.sihua[s];
+      if (h !== undefined) emit(C_HUABRANCH[HUA_INDEX.get(h)! * BRANCHES.length + branchIndex(p.branch.id)]!);
+      if (s === "tianma") ma = true;
+      if (s === "lucun" || h === "lu") lu = true;
+      if (KONG4.has(s)) kong = true;
+    }
+    if (ma && lu) emit(C_LUMA);
+    if (ma && kong) emit(C_MAKONG);
+  }
   if (cur.decadalOrder === null) emit(C_CUR_NONE);
   else {
+    emit(P[cur.decadalOrder]!.isEmpty ? C_CUR_EMPTY : C_CUR_MAJOR);
     emit(C_CUR[palaceOfOrder[cur.decadalOrder]!]!);
     emit(factId(`c.cur.start.${chart.decadal.sequence[cur.decadalIndex]!.startAge}`));
   }
   emit(C_SHAMAX_N[killMax]!);
   if (killMax > 0) {
     emit(C_SHAMAX_TOP[killTop]!);
-    for (let o = 0; o < 12; o++) if (counts[o * NSET + KILL] === killMax) emit(C_SHAMAX_BRANCH[branchIndex(P[o]!.branch.id)]!);
+    const tied: number[] = [];
+    for (let o = 0; o < 12; o++) if (counts[o * NSET + KILL] === killMax) tied.push(branchIndex(P[o]!.branch.id));
+    for (const b of tied) emit(C_SHAMAX_BRANCH[b]!);
+    tied.sort((a, b) => FROM_YIN(a) - FROM_YIN(b));
+    emit(C_SHAMAX_FIRST[tied[0]!]!);
+    if (tied.length > 1) emit(C_SHAMAX_SECOND[tied[1]!]!);
   }
   for (const e of detectMainPatterns(chart)) {
     if (e.kind !== "main") continue;

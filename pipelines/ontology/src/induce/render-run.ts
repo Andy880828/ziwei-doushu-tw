@@ -3,9 +3,11 @@
 // 流程：
 //   1. 讀 kg 的全部渲染單元，拆成家族＋槽位值（render-common.ts 的 decompose，並斷言還原等於原行）。
 //   2. scan（與 induce 共用 worker）：全量事實欄＋每個（主題, 渲染單元）出現的盤。
-//   3. 分組：（家族, 主題）。同一讀本有兩行以上的，依純量槽位值拆開；拆完仍有兩行以上就記為失敗。
+//   3. 分組：（家族, 主題）。同一讀本有兩行以上的，依純量槽位值拆開；還拆不開就依整組槽位值（含串列）拆；
+//      拆完仍有兩行以上就記為失敗。
 //   4. 每個產生器：
-//      - 出現條件：正例＝出現的盤，在全量上歸納精確 DNF（learn.ts，含留出驗證）。
+//      - 出現條件：正例＝出現的盤，在全量上歸納精確 DNF（learn.ts，含留出驗證）。歸納不出、但槽位都做得出來的，
+//        記為 status = 'select'，交給 select-induce 以「清單次序＋上限＋自然條件」決定（P2-3d2c）。
 //      - 純量槽位：只有一個值＝const；多個值＝switch，每個值在「產生器出現的盤」上各歸納一個 DNF（恰好分辨該值）。
 //      - 串列槽位（{STARS}）：在抽樣的盤上試算法目錄（宮位 × 取星方式 × 第幾顆），第一個全對的就用；
 //        都不對才退成 switch（值不超過 MAX_SWITCH_VALUES 個），再不行就記為失敗。抽樣只用來選算法，正確性由 render-verify 全量驗。
@@ -52,6 +54,8 @@ interface Gen {
   slots: (SlotExpr | { kind: "pending"; values: string[]; tasks: number[] })[];
   detail: Record<string, unknown>;
   presenceTask?: number;
+  /** 出現條件歸納不出、但槽位都有算法：status = 'select'，出現與否由選句模型決定 */
+  select?: boolean;
 }
 
 // ── 串列算法目錄 ──
@@ -63,7 +67,8 @@ const REF_LISTS: RefExpr[][] = [...ROLE_REFS.map((r) => [r]), [{ role: "triA" },
 
 const STAR_NAME = renderValues().star;
 
-function runCandidates(values: readonly string[]): RunExpr[] {
+/** ctx＝這個產生器其他槽位與固定文字裡提到的星（例「天马落空」的天马）：可當「該星所在的宮」（where star.<星>） */
+function runCandidates(values: readonly string[], ctx: ReadonlySet<StarId>): RunExpr[] {
   const hua = values.some((v) => /化[禄权科忌]/u.test(v));
   const marks: RunExpr["mark"][] = [];
   if (values.some((v) => /（(?:庙旺|落陷)）/u.test(v))) marks.push({ by: "tone", open: "（", close: "）" });
@@ -73,9 +78,12 @@ function runCandidates(values: readonly string[]): RunExpr[] {
   const sep = values.map((v) => /[、，,/／+＋]/u.exec(v)?.[0]).find((x) => x !== undefined) ?? "、";
   const named = new Set<StarId>();
   for (const v of values) for (const s of STAR_IDS) if (v.includes(STAR_NAME[s])) named.add(s);
-  const picks: PickExpr[] = ["major", "eff", "minor", "hua", "kill", ...SIHUA.map((h) => ({ huaOf: h.id })), ...[...named].map((s) => ({ star: s }))];
+  const picks: PickExpr[] = ["major", "eff", "minor", "hua", "majorHua", "kill", ...SIHUA.map((h) => ({ huaOf: h.id })), ...[...named].map((s) => ({ star: s }))];
+  // 值裡出現過的星當成一個集合（P2-3d2c：「天马落空」的空亡星＝地空、地劫、旬空、截空裡同宮的那幾顆）
+  if (named.size >= 2) picks.push({ set: [...named].sort() });
+  const refLists = [...REF_LISTS, ...[...ctx].filter((s) => !named.has(s)).sort().map((s): RefExpr[] => [{ where: `star.${s}` }])];
   const out: RunExpr[] = [];
-  for (const refs of REF_LISTS) for (const pick of picks) for (const index of [undefined, 0, 1]) for (const mark of marks) {
+  for (const refs of refLists) for (const pick of picks) for (const index of [undefined, 0, 1]) for (const mark of marks) {
     out.push({ refs, pick, hua, mark, sep, ...(index === undefined ? {} : { index }) });
   }
   return out;
@@ -201,8 +209,23 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
       l.push(ui);
     }
     for (const [k, l] of [...byKey.entries()].sort()) {
-      const g = newGen(fam, ti, k === "" ? "（無純量）" : k, l);
-      if (isMulti(ti, l)) g.fail = { reason: "multi_line", detail: { why: "依純量槽位拆開後，同一讀本仍有兩行以上" } };
+      if (!isMulti(ti, l)) {
+        newGen(fam, ti, k === "" ? "（無純量）" : k, l);
+        continue;
+      }
+      // 純量拆不開（P2-3d2c，辅弼单星：同一讀本「只有左辅」「只有右弼」各一行，純量槽位相同、差在串列）：
+      // 再依整組槽位值（含串列）拆。拆完仍有兩行以上才記為失敗。
+      const byAll = new Map<string, number[]>();
+      for (const ui of l) {
+        const ka = units[ui]!.dec.values.join("｜");
+        let la = byAll.get(ka);
+        if (!la) byAll.set(ka, (la = []));
+        la.push(ui);
+      }
+      for (const [ka, la] of [...byAll.entries()].sort()) {
+        const g = newGen(fam, ti, `全值：${ka}`, la);
+        if (isMulti(ti, la)) g.fail = { reason: "multi_line", detail: { why: "依整組槽位值拆開後，同一讀本仍有兩行以上" } };
+      }
     }
   }
   log("INFO", MOD, `產生器 ${gens.length}（拆分後）；同讀本多行而拆不開 ${gens.filter((g) => g.fail).length}`);
@@ -253,7 +276,13 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
           for (const c of cs) if (want.has(c)) sample.set(c, valueOf(ui));
         });
         const order = [...sample.entries()].sort((a, b) => a[0] - b[0]);
-        let alive = runCandidates(distinct).map((run) => ({ run, prep: prepareSlot({ kind: "run", run }, topic) }));
+        const ctx = new Set<StarId>();
+        for (const ui of g.units.slice(0, 50)) {
+          const d = units[ui]!.dec;
+          const text = d.parts.join("") + d.values.filter((_, k) => k !== j).join("");
+          for (const s of STAR_IDS) if (text.includes(STAR_NAME[s])) ctx.add(s);
+        }
+        let alive = runCandidates(distinct, ctx).map((run) => ({ run, prep: prepareSlot({ kind: "run", run }, topic) }));
         for (const [c, val] of order) {
           const f = factsOf(c);
           bits.load(f, topic);
@@ -318,11 +347,8 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
   for (const g of gens) {
     if (g.fail) continue;
     const pr = results[g.presenceTask!]!;
-    if (pr.result.status === "none") {
-      g.fail = { reason: "presence_none", detail: { learn: pr.result } };
-      continue;
-    }
-    g.detail.presence = { status: pr.result.status, tier: pr.result.tier, holdout: pr.holdout };
+    if (pr.result.status === "none") g.detail.presence = { status: "none", learn: pr.result };
+    else g.detail.presence = { status: pr.result.status, tier: pr.result.tier, holdout: pr.holdout };
     for (let j = 0; j < g.slots.length; j++) {
       const s = g.slots[j]!;
       if (s.kind !== "pending") continue;
@@ -334,8 +360,11 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
       }
       g.slots[j] = { kind: "switch", cases: cases.map((c) => ({ when: names(c.r), value: c.v })) };
     }
+    // 出現條件歸納不出、槽位都做出來了：交給選句模型（select-induce 在清單裡歸納「自然條件」，見 select-run.ts）
+    if (!g.fail && pr.result.status === "none") g.select = true;
   }
   for (const g of gens) if (g.fail) fails[g.fail.reason] = (fails[g.fail.reason] ?? 0) + 1;
+  const selectCount = gens.filter((g) => g.select).length;
 
   // ── 寫表 ──
   const db = await connect("ontology-render-induce-write");
@@ -348,9 +377,10 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
       for (const g of gens) {
         const dec = famDec[g.fam]!;
         const ok = !g.fail;
-        const presence = ok ? names(results[g.presenceTask!]!.result) : null;
+        const presence = ok && !g.select ? names(results[g.presenceTask!]!.result) : null;
+        const status = !ok ? "fail" : g.select ? "select" : "ok";
         const fields = [
-          String(g.id), copyText(dec.family), TOPICS[g.topic]!.id, copyText(g.splitKey), ok ? "ok" : "fail", copyText(JSON.stringify(dec.parts)),
+          String(g.id), copyText(dec.family), TOPICS[g.topic]!.id, copyText(g.splitKey), status, copyText(JSON.stringify(dec.parts)),
           presence ? copyText(JSON.stringify(presence)) : COPY_NULL, ok ? copyText(JSON.stringify(g.slots)) : COPY_NULL,
           `{${g.units.map((ui) => units[ui]!.id).join(",")}}`, String(g.charts.length), String(g.occ),
           ok ? COPY_NULL : g.fail!.reason, copyText(JSON.stringify(ok ? g.detail : g.fail!.detail)),
@@ -370,6 +400,7 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
       ["families", String(famDec.length), "家族數（含頭尾空白）"],
       ["generators", String(gens.length), "產生器數（含失敗）"],
       ["generators_failed", String(gens.filter((g) => g.fail).length), JSON.stringify(fails)],
+      ["generators_select", String(selectCount), "出現條件歸納不出、交給選句模型的產生器（status = 'select'，select-induce 歸納自然條件）"],
       ["occurrences", String(occurrences), "渲染行在全量讀本的出現次數"],
     ];
     for (const [k, v, note] of stats) await db.query(`INSERT INTO ${KG}.render_stats (key, value, note) VALUES ($1, $2, $3)`, [k, v, note]);
@@ -380,7 +411,8 @@ export async function runRenderInduce(opt: { norm: string; workers: number }): P
   } finally {
     await db.end();
   }
-  log("INFO", MOD, `寫入 ${gens.length} 個產生器；失敗 ${JSON.stringify(fails)}；列摘要 ${rowsDigest.digest("hex")}`);
+  log("INFO", MOD, `寫入 ${gens.length} 個產生器；交給選句 ${selectCount}；失敗 ${JSON.stringify(fails)}；列摘要 ${rowsDigest.digest("hex")}`);
+  if (selectCount > 0) log("WARN", MOD, `kg.select_groups／kg.select_rules 已隨產生器表一起移除（它們引用產生器 id）：接著要重跑 select-induce`);
   log("INFO", MOD, `總耗時 ${((Date.now() - t0) / 1000).toFixed(0)} 秒`);
   return 0;
 }

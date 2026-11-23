@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0 探針全部做完。**P1（領域模型與引擎）全部完成，待使用者審查**：P1-1 到 P1-14 都已驗收並 commit。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
+- **交接狀態**：P0、P1 完成（P1 使用者 2026-11-23 審查通過）。**P2（資料入庫與 ontology）進行中**。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
   2. AI 指盤做成後端工具加共享狀態，不用 AG-UI 的前端工具。
@@ -24,41 +24,35 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：使用者審查 P1（重點見下方「已知問題」裡標「待審」的四項）。審查通過後開 P2（資料入庫與 ontology），先在本檔加 P2 工作包。
+- **下一步**：P2-1（簡轉繁），之後 P2-2（v4 入庫，需要 Docker 實驗庫）。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
-## P1 工作包
+## P1 結案摘要
 
-每一列是一個可以獨立驗收的工作包，大小以一個新 context 做得完為準。驗收指令裡的 `<候選>` 是 `baseline/candidates/engine.ts`（P1-2 建立，之後每包往裡面加；路徑寫法見 AGENTS.md「引擎」）。
+✅ P1-1 到 P1-14 全部完成並驗證（使用者 2026-11-23 審查通過）。每一包的範圍、探針與決策理由在各自的 commit message。之後改引擎仍適用的規則：
+- 上游 clone 唯讀。不可加 iztro 與 lunar-javascript 相依，不可手改 `golden-manifest.json`。除了 `candidates/engine.ts`，`baseline/` 只有在「先加關卡」時才可改。
+- 驗收只認不帶 `--suite` 的全量差分：不一致 0、未覆蓋無。不可用 `--allow-missing` 或縮小 `--shard` 讓它過。主線收到回報後自己重跑，才 commit。
+- 新行為沒有關卡就先加關卡（`suites.ts`＋`upstream.ts`＋重建基準＋self-test），再實作。
 
-**每一包都適用的規則**
+## P2 工作包
 
-- 上游 clone（`E:\github_and_my_repo\ziwei-doushu`）唯讀。規則的出處是它的 `lib/ziwei/` 與 `node_modules/iztro/`、`node_modules/lunar-javascript/` 的原始碼（都是 MIT）。
-- 不可把 iztro 或 lunar-javascript 加進本 repo 的相依；不可改 `golden-manifest.json`；除了 `candidates/engine.ts`，不可改 `baseline/` 底下的檔案（標明「先加關卡」的包除外）。
-- 引擎是純函式：不讀時鐘、不讀本機時區、不做 IO。
-- 回報：改了哪些檔、驗收指令輸出的最後一行（「差分結果：…」）、沒做到的部分。驗收不過不算完成，也不可用 `--allow-missing` 或縮小 `--shard` 讓它過。
-- 主線收到回報後自己重跑驗收指令，再 commit。
+規則同 P1：一包一列、主線自己重跑驗收才 commit、子 agent 的完整輸出寫進 scratchpad 的報告檔。另外：
+- 離線管線住 `pipelines/ontology`，執行期程式不可 import 它（ARCHITECTURE「分層」第 4 條）。
+- 讀 v4 一律照 AGENTS.md「上游與資料」：libzstd、`windowLogMax` 明確設 27、嚴格 UTF-8、逐年對 `MANIFEST.json` 斷言 `charts` 與 `rawBytes`。解壓內容不落地。
+- 實驗庫是 `docker-compose.lab.yml`（`127.0.0.1:54329`，密碼在 `.env`）。連線字串與密碼不寫進程式碼、不寫進 log。
+- 每個知識單元在匯入時就帶 `license` 與 `source`。
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
-| P1-1 | ✅ 完成並驗證 | `packages/domain`：天干、地支、宮位、星曜（識別碼、分類、繁體名、上游名）、亮度、四化、五行局、時間層、性別。把 vitest 裝進 workspace。值以 `baseline/upstream-inventory.json` 為準。**未對照清單**：時間層與性別在清單裡沒有，是自訂值，P1-11 定輸出形狀時要重審時間層 | `packages/domain/**`、根目錄的測試設定 | typecheck 0 錯誤；`pnpm test` 14/14（70 星＝14＋28＋6＋22、12 宮、7 級亮度雙向對照）；刪掉天府的探針讓 2 個測試變紅並指出「天府」 |
-| P1-2 | ✅ 完成並驗證 | 曆法層：資料表產生器（開發期工具，讀上游的 lunar-javascript 匯出 1899–2101 年的農曆月表與節氣時刻）、公曆轉農曆、閏月、干支、兩種四柱。建立 `<候選>`。放進上游與兩個套件的 MIT 授權全文，README 的來源標註補上 iztro 與 lunar-javascript。建議派工時指定 `model: "opus"` | `packages/engine/src/calendar/**`、`packages/engine/tools/**`、`packages/engine/LICENSES/**`、`<候選>`、`README.md` | `pnpm baseline diff --candidate <候選> --suite calendar,natal@lunar` → 主線全量重跑：1,555,944 筆、不一致 0、未覆蓋無；把閏月口徑換成 prev-month 的探針，有 22,176 筆變紅。`gen:calendar --check` 對 lunar-javascript 比 74,104 天 × 12 時辰，加上每個交節時刻的前一秒與當秒，0 筆不一致；產生器重跑逐位元組相同。**未驗**：另外三種閏月口徑要到 P1-8 的 `natal-leap` 才驗 |
-| P1-3 | ✅ 完成並驗證 | 骨架：命宮、身宮、十二宮宮名與宮干、五行局、命主身主、陰陽男女。含預設閏月口徑（月中分界）對月份的影響 | `packages/engine/src/chart/**`、`<候選>` | `--suite natal@frame` → 主線全量 674,976 筆不一致 0；探針宮干差一位只紅在 `palaces[i].stem` |
-| P1-4 | ✅ 完成並驗證 | 主星：紫微定位、十四主星、空宮與借對宮 | 同上 | `--suite natal@majors` → 主線全量 674,976 筆不一致 0；探針天府軸差一位紅在 `palaces[i].majors` 等 |
-| P1-5 | ✅ 完成並驗證 | 十四顆輔星煞星（左右昌曲魁鉞祿馬、羊陀火鈴空劫），含上游對魁鉞的修正與吉煞分類 | 同上 | `--suite natal@aux` → 主線全量 674,976 筆不一致 0；探針把辛年魁鉞改回 iztro，紅 721 筆全在辛年寅午宮（`--sample`） |
-| P1-6 | ✅ 完成並驗證 | 其餘 42 顆雜曜（非主星共 56 顆，扣掉 P1-5 的 14 顆），含上游對截空、副截、大耗、旬空、副旬的修正與補上的劫煞、龍德 | 同上 | `--suite natal@misc` → 主線全量 674,976 筆不一致 0；探針拿掉截空陰干對調、大耗移位各自紅在對應星（`--sample`） |
-| P1-7 | ✅ 完成並驗證 | 亮度表、生年四化、大限（年齡區間與順逆） | 同上 | `--suite natal@brightness,natal@sihua,natal@decadal` → 主線全量 674,976 筆不一致 0；三個探針（天機丑宮亮度、辛年四化順序、大限順逆）各自紅在對應欄位（`--sample`）。亮度只做全書派一套（上游預設） |
-| P1-8 | ✅ 完成並驗證 | 組裝成整張盤（含各宮內星曜的順序、輸入的回顯）、三種非預設閏月口徑、虛歲與目前大限（「現在」是參數）。排盤用的年干支、月、日、時辰支只在 `src/chart/basis.ts` 決定。非預設口徑上游走 `byLunar`：日超過該月天數就夾到月底（之前各包只錯在日用了 `raw.day`）。宮內星序：主星、輔煞、雜曜 early、被搬動的魁鉞、雜曜 late | 同上 | `--suite natal,natal-wide,natal-leap,as-of` → 773,930 筆不一致 0；探針（星序調換只紅完整 `natal`；byLunar 日改回 `raw.day` 紅 `natal-leap`；虛歲偷讀時鐘紅 `as-of`）。未驗：閏十二月（資料表範圍內不存在，只有斷言守著） |
-| P1-9 | ✅ 完成並驗證 | 真太陽時：均時差、經度與時區修正、四種晚子時規則、換日。不依賴 P1-2 以後的包 | `packages/engine/src/time/**`、`<候選>` | `--suite true-solar` → 主線全量 200,000 筆不一致 0；三個探針（經度符號、子時邊界、next-day 不進位）各自紅在對應欄位。**未驗**：鐘點不合法丟錯與不存在日期只有單元測試，關卡沒覆蓋 |
-| P1-10 | ✅ 完成並驗證 | 整體驗收（主線自己做，不派工） | — | `pnpm baseline diff --candidate <候選>`（不帶 `--suite`、不帶 `--sample`）→ 主線 2026-11-23：1,854,898 筆輸入、121 個分片，不一致 0，未覆蓋無。加上時間層、格局、農曆輸入後重跑：2,895,762 筆、231 個分片，不一致 0，未覆蓋無（55 秒） |
-| P1-11 | ✅ 完成並驗證 | 拆兩段：a 加 `horoscope` 關卡並重建基準（200,000 筆；manifest +220／−0；self-test 7/7；探針 liunian-ji 只紅 horoscope/0）；b 實作：`--suite horoscope` 200,000 筆不一致 0，探針（童限偏移、閏月下半月）全量各自紅在對應欄位。domain 的 `TIME_LAYERS` 沒有童限，等 P3 有消費端時再決定要不要加。**先加關卡**：大限、流年、流月的時間層（命宮移位、各層四化）。輸出形狀由主線先定，再加進 `baseline/suites.ts` 與 `upstream.ts`、重建基準，然後實作 | `baseline/suites.ts`、`baseline/upstream.ts`、`packages/engine/src/horoscope/**`、`<候選>` | 新關卡不一致 0；`pnpm baseline self-test` 全過 |
-| P1-12 | ✅ 完成並驗證 | a ✅ 加 `patterns` 關卡（natal 全母體 674,976 筆、77 片；manifest +2959／−0；self-test 9/9；探針 pattern-never 只紅 `patterns@main`）。每個可判定格局至少命中 566 次；命中 0 的只有上游標 unreachable 的 6 條。b ✅ 定貴 27／定富 6／定貧賤 8 條（探針君子在野門檻只紅 `@dingpin` 12,250 筆＝該格命中數）；c ✅ 定雜局 8 格（探針只紅 `@dingza`）；主線併進 `<候選>` 後 `--suite patterns@dinggui,dingfu,dingpin,dingza,lunar-input` 840,864 筆不一致 0。d ✅ 主格局 41 個偵測器（48 種格名）與嚴格版合併（比 `quanshu` 參照不比格名；domain 測試保證兩者結果相同）；探針天同天梁格加分改判只紅 `@main` 24,850 筆於 `bonus`。`--suite patterns` 674,976 筆五視角不一致 0。domain 的繁體格名與約 130 條條件標籤是人工由簡轉繁，差分只比簡體，**繁體字沒有機械驗證**，上線前要人工校或接上簡轉繁術語保護表。格局名稱與條件標籤的上游簡體字串只放 `<候選>` | `packages/engine/src/patterns/**`、`packages/domain/**`（格局列舉）、`<候選>` | 各包 `--suite` 對應視角不一致 0；d 完成後 `--suite patterns` 不一致 0 |
-| P1-13 | ✅ 完成並驗證 | a 加 `lunar-input` 關卡（1895–2105 × 月 × 閏 × 日 0–31 全格點加 3,840 筆異常值，165,888 筆、23 片；探針 leap-missing:2023 只紅 1,008 筆）。b 實作：只查月表，受理年份為具名常數 1900–2050（上游口徑）；查不到時引擎回 null、候選才換成上游的 0。`--suite lunar-input` 165,888 筆不一致 0；探針閏月天數取非閏月紅 57,864 筆於 `dayCount` | `packages/engine/src/calendar/**`、`<候選>` | `--suite lunar-input` 不一致 0 |
-| P1-14 | ✅ 完成並驗證 | 台灣設定組：台灣日光節約時間、台灣城市經緯度、民國年、宮名慣用語。上游沒有對應的行為，不走差分，走邊界案例測試，依據來源寫在測試裡。切兩包：**b** ✅ 台灣日光節約 40 筆轉換（`gen:taiwan-dst --check` 由 ICU tz 2026e 重算，測試逐筆對照 IANA tzdb 2026f 的 `asia` 檔，兩者一致）、22 個縣市經緯度、`resolveTaiwanBirthClock`（結果分 resolved／needs-overlap-choice／needs-input-fix）；探針手改 1946 轉換日，`--check` 與 3 個測試變紅；**a** ✅ 設定組 `upstream`／`taiwan`（`src/config/profiles.ts`，只放 `chartFromBirth` 真的會讀且兩組不同的四個欄位：宮名慣用語、origin-month 閏日溢位、農曆受理年份、是否接受民國年；預設閏月口徑與晚子時規則查無台灣慣例不同的來源，沒放）；民國年（民前 n 年＝1912−n）；入口 `chartFromBirth`。探針候選改讀台灣口徑：`natal-leap/origin-month` 紅 72 筆、`lunar-input` 只紅 2051 年以後 | `packages/engine/src/config/**`、`packages/domain/**` | `pnpm test` 313/313；上游口徑下不帶 `--suite` 全量差分 2,895,762 筆不一致 0 |
+| P2-1 | ⬜ 未開始 | 簡轉繁的唯一決定點：新套件 `@ziwei/zh`，內容是字典、術語保護表、正反例測試。字典要能離線使用、授權可商用，授權全文放進 `LICENSES/`。另外對照 domain 的列舉：每個帶上游簡體名的值（星曜、宮位、亮度、四化、格局名、主格局條件標籤）轉出來必須等於它的繁體名，不等就逐筆列成例外並寫理由。這一步結清 P1 留下的「格局繁體名沒有機械驗證」 | `packages/zh/**`、`packages/engine/test/**`（新增對照測試）、`packages/engine/package.json`（devDependency）、domain 繁體名的錯字修正 | 保護表每個字都有正反例且全過；對照測試 0 筆未列例外的不一致；探針拿掉「斗」的保護，指定測試變紅 |
+| P2-2 | ⬜ 未開始 | v4 全量串流入庫，兩種形狀。**原樣**：一盤一列（`k`、`y`、`m`、`d`、`h`、`g`、`ms`、`t`、13 維原文）。**正規化**：去重後的行表，加上「盤 × 維度 → 依序排列的行 id」。要能續跑與冪等；先檢查磁碟空間 | `pipelines/ontology/**`、`pnpm-lock.yaml` | 674,976 盤、8,774,688 維；以普查的口徑（逐行 trim、去掉空行）算，不重複行 996,321、出現總數 442,420,554，都與 `data/derived/census/census.json` 相等；全量逐盤由正規化重組回原文、與原樣逐字相等（比雜湊）；探針（漏一盤、改一個字）各自讓驗證變紅 |
+| P2-3 | ⬜ 未開始 | 產品管線：解析標記 → 歸納適用條件 → 對全量驗證 → 編譯成圖譜檔，加上 `packages/knowledge` 的載入與查詢。P2-2 完成後，主線先做 P2-3a：用入庫資料定條件鍵格式與單元切分粒度，寫進 ARCHITECTURE「知識圖譜」，再把 b 之後切成小包 | 由 P2-3a 定 | PRD 的「圖譜完整性」：對全部命盤，依條件推出的單元集合等於資料集實際出現的集合；行程內查詢 p99 < 1 ms |
+| P2-4 | ⬜ 未開始 | 匯入古籍原文、倪師原話、17 集康奈爾筆記（上游 `docs/tianji-ziwei/`），逐筆標授權。倪師層要能用一個設定值整層關閉 | 由 P2-3a 定單元 schema 後再寫 | 每個單元都有 `license` 與 `source`（測試斷言）；關閉倪師層後查詢結果裡沒有 NC 授權的單元 |
+| P2-5 | ⬜ 未開始 | 對照實驗：NVIDIA auto-ontology 對兩種形狀各跑一次，先用官方預設模型，再換 Claude（經 LiteLLM）。只產報告，不進產品路徑 | `pipelines/ontology/experiments/**` | 4 次執行（2 形狀 × 2 模型）的產出與比較寫進報告；結論摘要回寫 ARCHITECTURE 的決策表 |
 
-相依：P1-1 → P1-2 → P1-3 → P1-4 → P1-5、P1-6 → P1-7 → P1-8 → P1-10。P1-9 只需要 P1-1。P1-11 到 P1-14 在 P1-8 之後。
+相依：P2-1 與 P2-2 互相獨立，但都會改 `pnpm-lock.yaml`，所以依序派。P2-2 → P2-3a → P2-3b 以後、P2-4。P2-2 → P2-5。
 
-重評觸發條件：任一包的子 agent 讀改超過約 15 個檔，或用量超過約 20 萬 token，就把下一個同類的包再切小（P1-6 最可能，可依「年干系／年支系／月系／日系／時系」拆，拆之前要在 `suites.ts` 加對應的視角並重建 `natal`，約 25 分鐘）。
+重評觸發條件：P2-2 全量入庫超過 3 小時，或實驗庫的 volume 超過 C 槽剩餘空間的一半，就停下來改成只存正規化形狀，原樣改為逐年串流驗證。
 
 ## 阻塞中
 
@@ -72,14 +66,14 @@
 - **差分沒有覆蓋到的**：
   - 還沒有關卡的行為：十二神、中國日光節約時間與鐘點換算、城市表。十二神與中國日光節約時間還沒排進工作包。
   - `patterns` 只用預設閏月口徑、1950–2026 年出生的盤；說明文字（`description`、`why`、`detail`）沒有比。上游 `patterns.ts` 的 `description` 內嵌 6 句倪師引文（第 863、881、898、933、986、1000 行），屬禁止商用，匯入知識單元時要標；`Ding*Hit.note` 是《全書》注文（公有領域）。`detectDingZa` 上游畫面沒有呼叫，帶 age 與不帶 age 兩種寫法都比。
-  - **待審**：台灣口徑的宮名只把僕役改交友、官祿改事業（依據：科技紫微網〈紫微斗數宮位解說〉、大紀元 2009 年文章，寫在 `PALACE_NAMINGS` 註解）。
-  - **待審**：主格局的繁體格名與約 130 條條件標籤由子 agent 人工從簡體轉，差分只比簡體，繁體字沒有機械驗證；P2 的簡轉繁術語保護表做好後要接上重驗。
-  - **待審**：台灣縣市座標取自中文維基百科各縣市政府條目的資訊框（CC BY-SA，每筆帶 URL；data.gov.tw 是瀏覽器端渲染，讀不到）。只到縣市、沒有鄉鎮；澎湖只精確到秒。公開前若要改用政府開放資料，換 `packages/domain/src/taiwan-cities.ts` 的值與來源即可。台灣日光節約 1937-10-01 至 1945-09-21 的 +540 是日本標準時，不是日光節約，同樣要扣回 UTC+8。
-  - `lunar-input` 的值由上游 `lunar-solar.ts` 算出，上游同樣沒有呼叫端，只證明「與上游函式一致」。上游只受理 1900–2050 年，比產品的 2100 窄；台灣設定組要不要放寬，P1-14 決定。
+  - 台灣口徑的宮名（使用者 2026-11-23 認可）只把僕役改交友、官祿改事業（依據：科技紫微網〈紫微斗數宮位解說〉、大紀元 2009 年文章，寫在 `PALACE_NAMINGS` 註解）。
+  - 主格局的繁體格名與約 130 條條件標籤由子 agent 人工從簡體轉，差分只比簡體，繁體字沒有機械驗證。由 P2-1 的對照測試結清。
+  - 台灣縣市座標（使用者 2026-11-23 認可）取自中文維基百科各縣市政府條目的資訊框（CC BY-SA，每筆帶 URL；data.gov.tw 是瀏覽器端渲染，讀不到）。只到縣市、沒有鄉鎮；澎湖只精確到秒。公開前若要改用政府開放資料，換 `packages/domain/src/taiwan-cities.ts` 的值與來源即可。台灣日光節約 1937-10-01 至 1945-09-21 的 +540 是日本標準時，不是日光節約，同樣要扣回 UTC+8。
+  - `lunar-input` 的值由上游 `lunar-solar.ts` 算出，上游同樣沒有呼叫端，只證明「與上游函式一致」。上游只受理 1900–2050 年，比產品的 2100 窄；台灣口徑已放寬到 1900–2100（P1-14）。
   - `natal-wide`（1900–1949、2027–2100 年出生）是每 37 筆取 1 筆的抽樣；`natal-leap` 只涵蓋 1950–2026 年的閏月；`true-solar` 是固定種子的 20 萬筆抽樣。它們不能證明抽樣以外的輸入沒問題。
   - 浮點數只比到小數 9 位。
   - `horoscope` 關卡的值由上游 `sihua.ts`／`yunxian-context.ts` 的函式算出，但**上游沒有呼叫端**（畫面只用目前大限與公曆年的流年干），哪個函式吃哪些參數是本關卡自己的接法（`upstream.ts` 的 `horoscopeView`）。它證明「與上游函式一致」，不證明「與上游畫面一致」。閏十二月在 1950–2100 不存在，跨年取次年干的分支沒有被驗到。
-  - `natal-leap` 的 72 筆上游例外是**上游的錯誤**：origin-month 口徑下，閏月三十出生、而所閏的那個月只有 29 天（1952-07-21、1955-05-21、2017-08-21；3 天 × 12 時辰 × 2 性別）。lunar-lite 先用非閏月建日期，因此丟錯。新引擎在 `chartBasis` 這一處重現（`UpstreamOriginMonthDayError`）。**待審**：台灣口徑改成正常排盤，日取閏月本身的三十日（不夾到所閏之月的 29 日）——三十日是真實的出生日，夾到 29 會改變紫微的位置。
+  - `natal-leap` 的 72 筆上游例外是**上游的錯誤**：origin-month 口徑下，閏月三十出生、而所閏的那個月只有 29 天（1952-07-21、1955-05-21、2017-08-21；3 天 × 12 時辰 × 2 性別）。lunar-lite 先用非閏月建日期，因此丟錯。新引擎在 `chartBasis` 這一處重現（`UpstreamOriginMonthDayError`）。台灣口徑改成正常排盤（使用者 2026-11-23 認可），日取閏月本身的三十日（不夾到所閏之月的 29 日）——三十日是真實的出生日，夾到 29 會改變紫微的位置。
   - 基準綁在特定版本的上游與兩個套件上；這些版本的錯誤會被當成正確答案照抄。
 - **上游 clone 的工作目錄不乾淨**：`next-env.d.ts`、`package-lock.json`、`tsconfig.json` 被先前跑基準測試時的工具改過。引擎目錄 `lib/ziwei` 是乾淨的（產生基準時會檢查，不乾淨就拒絕）。實際安裝的 iztro 是 2.6.1，上游 `package.json` 寫的是 `^2.5.8`。
 - **AG-UI 探針沒有覆蓋到的**：

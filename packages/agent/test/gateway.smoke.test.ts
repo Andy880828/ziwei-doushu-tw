@@ -80,6 +80,53 @@ describe.skipIf(!enabled)("smoke：真的閘道", () => {
     total.push(`aborted ${h.records[0]?.litellmCallId} ${JSON.stringify(h.records[0]?.cost)}`);
   }, 60_000);
 
+  // P5-1b：量 agent 迴圈 emit 出來的文字事件時間（不經 apps/api；api 這一層由 apps/api/test/agent.test.ts 的「串流不聚團」守）。
+  // 2026-11-24 實測：閘道對「最後一則是 tool_result」的請求會收齊整段才送出（上游 Anthropic 的回應標頭 245 ms 就到，
+  // 閘道卻在整段生成完才送第一個位元組）；其他請求是逐段到達。所以工具呼叫之後的回答在畫面上是整段一次出現。
+  // 這是閘道的行為，repo 裡沒有能修的地方，也不可以自己切段假裝在串流。下面第二個情境斷言的是「目前的閘道行為」：
+  // 哪天它變紅（工具後的文字也分散到達了），代表閘道修好了，把斷言改成與第一個情境相同。
+  const timedHarness = (): { h: ReturnType<typeof liveHarness>; texts: { at: number; messageId: string }[]} => {
+    const h = liveHarness();
+    h.deps.options = { ...h.deps.options, effort: "medium" }; // 與正式的 RUN_LIMITS 相同
+    const texts: { at: number; messageId: string }[] = [];
+    const t0 = performance.now();
+    h.deps.emit = (e) => {
+      h.events.push(e);
+      if (e.type === "TEXT_MESSAGE_CONTENT") texts.push({ at: performance.now() - t0, messageId: e.messageId });
+    };
+    return { h, texts };
+  };
+  const timing = (texts: readonly { at: number }[]): { count: number; firstMs: number; lastMs: number; distinctArrivals: number; gapsMs: number[] } => ({
+    count: texts.length,
+    firstMs: Math.round(texts[0]?.at ?? NaN),
+    lastMs: Math.round(texts.at(-1)?.at ?? NaN),
+    distinctArrivals: new Set(texts.map((t) => Math.round(t.at))).size,
+    gapsMs: texts.slice(1).map((t, i) => Math.round(t.at - texts[i]!.at)),
+  });
+
+  it("文字串流時間：沒有工具呼叫的回答逐段到達；工具呼叫之後的回答（目前的閘道）整段一次到達", async () => {
+    const plain = timedHarness();
+    const r1 = await runAgent(runInput({ userText: "不要呼叫工具，用約一百五十字介紹紫微斗數的命宮。" }), EMPTY_THREAD, plain.h.deps);
+    expect(r1.outcome, JSON.stringify(plain.h.logger.lines)).toBe("success");
+    const t1 = timing(plain.texts);
+    console.log(`[smoke] 無工具：${JSON.stringify(t1)}`);
+    expect(t1.count).toBeGreaterThanOrEqual(10);
+    // 逐段：真的串流也是一批批到（實測約每 370 ms 一批、每批約 10 段），所以斷言「至少 3 個不同的到達時間點、頭尾相隔超過 300 ms」
+    expect(t1.distinctArrivals).toBeGreaterThanOrEqual(3);
+    expect(t1.lastMs - t1.firstMs).toBeGreaterThan(300);
+
+    const tool = timedHarness();
+    const r2 = await runAgent(runInput({ userText: "先呼叫 lookup_palace 查財帛宮，再用約一百五十字說明財帛宮。" }), EMPTY_THREAD, tool.h.deps);
+    expect(r2.outcome, JSON.stringify(tool.h.logger.lines)).toBe("success");
+    expect(tool.h.events.some((e) => e.type === "TOOL_CALL_RESULT")).toBe(true);
+    const lastId = tool.texts.at(-1)?.messageId;
+    const t2 = timing(tool.texts.filter((t) => t.messageId === lastId));
+    console.log(`[smoke] 工具之後：${JSON.stringify(t2)}`);
+    expect(t2.count).toBeGreaterThanOrEqual(10);
+    expect(t2.distinctArrivals, "工具之後的文字分散到達了：閘道可能已修好，改成與無工具情境相同的斷言").toBeLessThanOrEqual(3); // 實測閘道把整段放在 2 個 TCP 區塊送出
+    for (const rec of [...plain.h.records, ...tool.h.records]) total.push(`timing ${rec.litellmCallId} ${JSON.stringify(rec.cost)}`);
+  }, 180_000);
+
   it("錯的金鑰 → 401 分類為 configuration，閘道訊息不外洩", async () => {
     const h = liveHarness();
     h.deps.client = createGatewayClient({ ...c().gateway, apiKey: "sk-smoke-does-not-exist" });

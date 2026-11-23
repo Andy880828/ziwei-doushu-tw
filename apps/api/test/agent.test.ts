@@ -40,6 +40,8 @@ interface SseResult {
   status: number;
   contentType: string | null;
   events: BaseEvent[];
+  /** 每個事件被 client 讀到的時間（performance.now()，毫秒）；用來守「串流不聚團」 */
+  arrivals: { at: number; event: BaseEvent }[];
   json: any;
 }
 
@@ -51,8 +53,9 @@ async function run(c: Client | null, input: unknown, opts: { abortWhen?: (events
   if (c?.cookie) headers.cookie = c.cookie;
   const res = await fetch(`${env.baseUrl}/agent/run`, { method: "POST", headers, body: JSON.stringify(input), signal: ctl.signal });
   const contentType = res.headers.get("content-type");
-  if (!contentType?.startsWith("text/event-stream")) return { status: res.status, contentType, events: [], json: await res.json() };
+  if (!contentType?.startsWith("text/event-stream")) return { status: res.status, contentType, events: [], arrivals: [], json: await res.json() };
   const events: BaseEvent[] = [];
+  const arrivals: SseResult["arrivals"] = [];
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = "";
@@ -60,13 +63,17 @@ async function run(c: Client | null, input: unknown, opts: { abortWhen?: (events
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      const at = performance.now();
       buf += dec.decode(value, { stream: true });
       let i: number;
       while ((i = buf.indexOf("\n\n")) >= 0) {
         const frame = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const data = frame.split("\n").find((l) => l.startsWith("data: "));
-        if (data) events.push(JSON.parse(data.slice(6)) as BaseEvent);
+        if (!data) continue;
+        const event = JSON.parse(data.slice(6)) as BaseEvent;
+        events.push(event);
+        arrivals.push({ at, event });
       }
       if (opts.abortWhen?.(events)) {
         ctl.abort();
@@ -76,7 +83,7 @@ async function run(c: Client | null, input: unknown, opts: { abortWhen?: (events
   } catch (err) {
     if (!(err instanceof Error && err.name === "AbortError")) throw err;
   }
-  return { status: res.status, contentType, events, json: null };
+  return { status: res.status, contentType, events, arrivals, json: null };
 }
 
 function input(threadId: string, over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -335,6 +342,35 @@ describe("指盤工具與 STATE_DELTA", () => {
     expect(results[0]!.content).toMatch(/decadalIndex 要是 0–\d+ 的整數/);
     expect(JSON.parse(results[2]!.content).四化.map((x: { sihua: string }) => x.sihua)).toEqual(["lu", "ji"]);
     expect(JSON.parse(results[3]!.content)).toMatchObject({ 流年: 2026, 虛歲: 37 });
+  });
+});
+
+describe("串流不聚團", () => {
+  // P5-1b：閘道每 100 ms 才給一段文字時，api 送出的 TEXT_MESSAGE_CONTENT 也要隔開到達，不可以收齊才一次寫出。
+  // 工具呼叫前（同一次 LLM 呼叫裡的文字）與工具呼叫後（第二次 LLM 呼叫）各守一次：兩者在 agent 迴圈裡走不同的路。
+  const INTERVAL_MS = 100;
+  it("替身閘道逐段吐字：每一段文字事件都在前一段之後至少半個間隔才到達", async () => {
+    const threadId = randomUUID();
+    gw.enqueue(
+      { blocks: [{ type: "text", text: "先看命盤結構。" }, { type: "tool_use", name: "read_chart", input: {} }], paced: { chunks: 4, deltaIntervalMs: INTERVAL_MS } },
+      { blocks: [{ type: "text", text: "財帛宮有武曲與天相，偏務實穩健。" }], paced: { chunks: 6, deltaIntervalMs: INTERVAL_MS } },
+    );
+    const r = await run(users.carol.c, input(threadId, { state: { chartId: users.carol.chartId }, messages: [userMsg("看財帛宮")] }));
+    await expectContract(r.events);
+    expect(ofType(r.events, "RUN_FINISHED")[0].outcome).toEqual({ type: "success" });
+    const byMessage = new Map<string, number[]>();
+    for (const a of r.arrivals) {
+      if (a.event.type !== "TEXT_MESSAGE_CONTENT") continue;
+      const id = (a.event as unknown as { messageId: string }).messageId;
+      byMessage.set(id, [...(byMessage.get(id) ?? []), a.at]);
+    }
+    // 兩次 LLM 呼叫各一則 assistant 訊息：4 段、6 段
+    expect([...byMessage.values()].map((g) => g.length)).toEqual([4, 6]);
+    for (const group of byMessage.values()) {
+      const gaps = group.slice(1).map((at, i) => Math.round(at - group[i]!));
+      // 間隔下限取一半：容許計時誤差，但聚成一團（間隔近 0）一定紅
+      for (const g of gaps) expect(g, `文字事件的到達間隔 ${JSON.stringify(gaps)}`).toBeGreaterThanOrEqual(INTERVAL_MS / 2);
+    }
   });
 });
 

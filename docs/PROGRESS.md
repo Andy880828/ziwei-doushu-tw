@@ -25,7 +25,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）、P5-1b（串流整段湧出）平行進行；P3-4b 要等 P2-3e。
+- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2c（剩下 3% 的渲染行與 26 對選句）進行中，之後是 P2-3e、P2-3f、P3-4b、P5-2；P3-4b 要等 P2-3e。
 - **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -99,7 +99,7 @@
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
 | P5-1 | ✅ 完成並驗證 | 檔案：`deploy/Dockerfile`（多階段，target 為 api 與 web，都以非 root 執行）、`deploy/compose.yml`、`deploy/caddy/Caddyfile`；白名單式的 `.dockerignore`。api 先用 esbuild 打包，映像裡沒有 dev 相依；打包偵測器會擋下沒登記的檔案與死條目。Caddy 同時負責靜態檔與代理，SSE 不緩衝。apps/api 只加了 `APP_TRUST_PROXY`：放在代理後面卻不設的話，速率限制會變成全站共用一個額度。指令：`pnpm deploy:local:up｜down｜admin`。`KNOWLEDGE_GRAPH_PATH` 只預留，api 還沒讀 | `deploy/**`、`.dockerignore`、`apps/api/src/{config,server}.ts` | agent 實測（主線在 P5-2 重建時再驗一次）：compose 全部 healthy；down 再 up 資料還在；映像裡沒有 `.env`、`pipelines`、`.git`；api 440 MB、web 103 MB，api 啟動約 3.5 秒；容器內完整流程花 US$0.094。主線確認 apps/api 97 項過。**發現的問題**：AI 文字是整段一次出現，同一輪 63 個文字事件在 1 ms 內全部到達；直連 api 也一樣，代理沒有緩衝。已另開 P5-1b 追查 |
-| P5-1b | 🔄 進行中 | 追查 AI 文字整段一次湧出的根因，可能在閘道、SDK 串流或 apps/api 的寫出，修好後量第一個字的時間與逐段到達的情形 | `packages/agent/**`、`apps/api/src/agent/**` | 文字事件逐段到達（量時間分佈）；P0 探針當時是逐段到達，要拿來對照 |
+| P5-1b | ⛔ 暫緩 | 根因在閘道（LiteLLM），repo 裡沒有緩衝。只有「最後一則訊息是 `tool_result`」的請求，閘道會收齊整段才送出；我們的 AI 一定先呼叫 `read_chart`，所以回答總是整段出現。上游的回應標頭約 0.2 秒就到，閘道卻要約 3 秒（約等於整段生成完）。直打閘道 15 次、涵蓋 10 種情境都重現。**重評觸發條件**：使用者調整 LiteLLM 設定或升級版本後，跑 `AGENT_SMOKE=1 pnpm vitest run packages/agent/test/gateway.smoke.test.ts -t 文字串流時間`；工具之後那一項變紅，就代表閘道修好了，屆時把斷言改成逐段 | `apps/api/test/**`、`packages/agent/test/**`（只加測試） | 主線：agent 與 apps/api 的測試全過。新的「串流不聚團」測試用替身閘道每 100 ms 給一段，兩個探針（controller 收齊才寫、迴圈先收進陣列）都紅在間隔的斷言 |
 | P5-2 | ⬜ 未開始 | 端到端驗收：Playwright 走主要流程並截圖錄影；個資的三種刪除、健康聲明出現在兩處、倪師層關閉後服務正常、來源標註出現在對外頁面 | `e2e/**` | PRD 成功標準逐條對到證據 |
 
 ## 阻塞中
@@ -107,6 +107,7 @@
 需要使用者操作的事：
 
 1. **決定這個 repo 自己的授權條款**。上游、iztro、lunar-javascript 都是 MIT，改寫後必須保留它們的版權聲明；新程式碼用什麼授權還沒決定。不擋目前的工作，公開前要定。
+2. **LiteLLM 在工具結果之後的回應會整段才送出**（P5-1b 實測），所以使用者看到的 AI 回答不會逐字出現。這要看你的 LiteLLM 設定或版本，例如只對工具結果請求生效的 callback、guardrail 或轉換路徑。repo 這邊有一個可以重跑的 smoke 測試，修好的話它會變紅。
 
 ## 已知問題
 

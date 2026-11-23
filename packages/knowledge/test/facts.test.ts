@@ -1,0 +1,203 @@
+// 事實層：空宮借星、asOf、字典穩定、v4 亮度表與產生器一致、輸出集合的形狀。
+// 全量正確性（同坐行、三方四正行對 674,976 盤逐字相等）由 pipelines/ontology/src/derive/verify-render.ts 把關；
+// 這裡釘住不需要資料庫就能驗的性質。
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ALL_BRIGHTNESSES, BRIGHTNESS_TONES, DEFAULT_LEAP_MONTH_POLICY, PALACES, STAR_IDS, TOPICS, type GenderId, type StarId } from "@ziwei/domain";
+import { natalChart, type NatalChart, type Ymd } from "@ziwei/engine";
+import {
+  FACT_COUNT, FACT_NAMES, V4_BRIGHTNESS_SOURCE, V4_LEVEL_TABLE, V4_TONE_TABLE, comboName, extractFacts, factDictionary, factId, factName,
+  type ChartFacts,
+} from "../src/index.ts";
+import { renderV4BrightnessFile } from "../../../pipelines/ontology/src/derive/v4-brightness-render.ts";
+
+const chart = (year: number, month: number, day: number, hourBranchIndex: number, gender: GenderId = "male"): NatalChart =>
+  natalChart({ year, month, day, hourBranchIndex, gender, leapMonthPolicy: DEFAULT_LEAP_MONTH_POLICY });
+const AS_OF: Ymd = { year: 2026, month: 6, day: 1 };
+const names = (ids: Int32Array): Set<string> => new Set([...ids].map(factName));
+
+/** 一批涵蓋各種主星排列的盤（日期 × 時辰），不靠特定一張盤 */
+const SAMPLE: NatalChart[] = [];
+for (let d = 0; d < 60; d++) SAMPLE.push(chart(1960 + (d % 50), 1 + (d % 12), 1 + ((d * 7) % 28), d % 12, d % 2 ? "female" : "male"));
+
+describe("有效主星：空宮借對宮", () => {
+  it("1990-05-15 午時男：官祿空宮，借夫妻的天機巨門（v4 也這樣寫：「官禄空宫」＋對宮天机、巨门）", () => {
+    const c = chart(1990, 5, 15, 6);
+    const f = names(extractFacts(c, AS_OF).topics.career);
+    expect(f.has("t.career.self.empty")).toBe(true);
+    expect(f.has("t.career.self.borrow.tianji+jumen")).toBe(true);
+    expect(f.has("t.career.self.effcombo.tianji+jumen")).toBe(true);
+    expect(f.has("t.career.self.eff.tianji") && f.has("t.career.self.eff.jumen")).toBe(true);
+    expect([...f].some((n) => n.startsWith("t.career.self.combo."))).toBe(false);
+    // 借來的星不算落在本宮
+    expect(f.has("t.career.self.star.tianji")).toBe(false);
+    expect(f.has("t.career.opp.star.tianji")).toBe(true);
+  });
+  it("每一宮：eff＝本宮主星，空宮時＝對宮主星；只有空宮有 borrow，只有非空宮有 combo", () => {
+    let empties = 0;
+    for (const c of SAMPLE) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      for (const p of c.palaces) {
+        const own = p.majors;
+        const eff = p.isEmpty ? c.palaces[p.borrowedFromOrder!]!.majors : own;
+        const got = STAR_IDS.filter((s) => f.has(`p.${p.palace.id}.eff.${s}`));
+        expect(got.sort()).toEqual([...eff].sort());
+        expect(f.has(`p.${p.palace.id}.empty`)).toBe(p.isEmpty);
+        expect(f.has(`p.${p.palace.id}.borrow.${comboName(eff)}`)).toBe(p.isEmpty && eff.length > 0);
+        expect(f.has(`p.${p.palace.id}.combo.${comboName(own)}`)).toBe(!p.isEmpty);
+        if (p.isEmpty) empties++;
+      }
+    }
+    expect(empties).toBeGreaterThan(100); // 空跑防護：樣本裡真的有空宮
+  });
+});
+
+describe("asOf：與「現在」有關的事實只隨參數變", () => {
+  const c = chart(1990, 5, 15, 6);
+  const cur = (f: ChartFacts) => [...names(f.chart)].filter((n) => n.startsWith("c.cur."));
+  it("同一張盤、asOf 差十年，目前大限換宮；cur 事實跟著移", () => {
+    const a = extractFacts(c, { year: 2026, month: 6, day: 1 });
+    const b = extractFacts(c, { year: 2036, month: 6, day: 1 });
+    expect(cur(a)).not.toEqual(cur(b));
+    const pa = cur(a).find((n) => !n.startsWith("c.cur.start."))!.slice("c.cur.".length);
+    const pb = cur(b).find((n) => !n.startsWith("c.cur.start."))!.slice("c.cur.".length);
+    expect(names(a.chart).has(`p.${pa}.cur`)).toBe(true);
+    expect(names(b.chart).has(`p.${pa}.cur`)).toBe(false);
+    expect(names(b.chart).has(`p.${pb}.cur`)).toBe(true);
+    // 本命事實（不含 cur）完全相同
+    const strip = (f: ChartFacts) => [...names(f.chart)].filter((n) => !n.startsWith("c.cur") && !n.endsWith(".cur")).sort();
+    expect(strip(a)).toEqual(strip(b));
+  });
+  it("v4 的口徑：農曆 2026 年算虛歲。1990 年生（農曆庚午）虛歲 37，大限起歲落在 35（土五局）", () => {
+    expect(names(extractFacts(c, AS_OF).chart).has("c.cur.start.35")).toBe(true);
+  });
+  it("asOf 早於出生：沒有目前大限（c.cur.none），任何宮都沒有 cur", () => {
+    const f = names(extractFacts(c, { year: 1980, month: 1, day: 1 }).chart);
+    expect(f.has("c.cur.none")).toBe(true);
+    expect([...f].some((n) => n.endsWith(".cur"))).toBe(false);
+  });
+  it("同樣的輸入兩次結果相同（不讀時鐘）", () => {
+    const x = extractFacts(c, AS_OF), y = extractFacts(c, AS_OF);
+    expect([...x.chart].sort()).toEqual([...y.chart].sort());
+    for (const t of TOPICS) expect([...x.topics[t.id]].sort()).toEqual([...y.topics[t.id]].sort());
+  });
+});
+
+describe("字典", () => {
+  it("排序、不重複，id＝排序位置，名稱與 id 互逆", () => {
+    expect([...FACT_NAMES].sort()).toEqual(FACT_NAMES);
+    expect(new Set(FACT_NAMES).size).toBe(FACT_COUNT);
+    for (const i of [0, 1, 12345, FACT_COUNT - 1]) expect(factId(factName(i))).toBe(i);
+    expect(() => factId("t.career.self.star.notAStar")).toThrow();
+  });
+  it("摘要釘住：事實增減會改動 id，圖譜（P2-3e）要重新編譯；改了這裡要同時說明為什麼", () => {
+    const digest = createHash("sha256").update(FACT_NAMES.join("\n")).digest("hex");
+    expect({ count: FACT_COUNT, digest }).toEqual({ count: 92146, digest: "7172c160e7bca262001591f3c5215aba7d9c487a549288f8ca8c9b67d6471999" });
+  });
+  it("可序列化：JSON 來回後相同", () => {
+    const d = factDictionary();
+    expect(JSON.parse(JSON.stringify(d))).toEqual({ format: d.format, names: [...FACT_NAMES] });
+  });
+  it("名稱格式：c./p./t./g. 四類，宮與主題用 domain 的 id", () => {
+    const palaceIds = new Set<string>(PALACES.map((p) => p.id));
+    const topicIds = new Set<string>(TOPICS.map((t) => t.id));
+    for (const n of FACT_NAMES) {
+      const [kind, a] = n.split(".");
+      expect(["c", "p", "t", "g"]).toContain(kind);
+      if (kind === "p") expect(palaceIds.has(a!)).toBe(true);
+      if (kind === "t") expect(topicIds.has(a!)).toBe(true);
+    }
+  });
+});
+
+describe("輸出集合", () => {
+  it("每組不重複；全盤組只有 c./p./g.，主題組只有自己的 t.<主題>", () => {
+    for (const c of SAMPLE.slice(0, 10)) {
+      const f = extractFacts(c, AS_OF);
+      expect(new Set(f.chart).size).toBe(f.chart.length);
+      for (const n of names(f.chart)) expect(/^[cpg]\./.test(n)).toBe(true);
+      for (const t of TOPICS) {
+        const ids = f.topics[t.id];
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const n of names(ids)) expect(n.startsWith(`t.${t.id}.`)).toBe(true);
+      }
+    }
+  });
+  it("t.<主題>.self 與該主題宮位的 p.<宮> 是同一組局部事實（主題相對座標的定義）", () => {
+    const c = SAMPLE[3]!;
+    const f = extractFacts(c, AS_OF);
+    const chartNames = names(f.chart);
+    for (const t of TOPICS) {
+      const self = [...names(f.topics[t.id])].filter((n) => n.startsWith(`t.${t.id}.self.`)).map((n) => n.slice(`t.${t.id}.self.`.length)).sort();
+      const pal = [...chartNames].filter((n) => n.startsWith(`p.${t.palace}.`)).map((n) => n.slice(`p.${t.palace}.`.length)).sort();
+      expect(self).toEqual(pal);
+    }
+  });
+  it("sf 的計數＝本宮、兩個三合、對宮的加總", () => {
+    for (const c of SAMPLE.slice(0, 10)) {
+      const f = names(extractFacts(c, AS_OF).topics.career);
+      const eq = (role: string, set: string) => Number([...f].find((n) => n.startsWith(`t.career.${role}.n.${set}.eq`))!.split(".eq")[1]);
+      for (const set of ["sha6", "sha7", "kill", "hua"]) expect(eq("sf", set)).toBe(eq("self", set) + eq("triA", set) + eq("triB", set) + eq("opp", set));
+    }
+  });
+  it("shamax：kill 數最多的宮（並列全算），c.shamax.n／top 記最大值與並列數", () => {
+    for (const c of SAMPLE.slice(0, 20)) {
+      const f = names(extractFacts(c, AS_OF).chart);
+      const kill = (pid: string) => Number([...f].find((n) => n.startsWith(`p.${pid}.n.kill.eq`))!.split(".eq")[1]);
+      const max = Math.max(...PALACES.map((p) => kill(p.id)));
+      const top = PALACES.filter((p) => kill(p.id) === max).map((p) => p.id);
+      expect(PALACES.filter((p) => f.has(`p.${p.id}.shamax`)).map((p) => p.id)).toEqual(max > 0 ? top : []);
+      expect(f.has(`c.shamax.n.eq${max}`)).toBe(true);
+      if (max > 0) expect(f.has(`c.shamax.top.eq${top.length}`)).toBe(true);
+    }
+  });
+});
+
+describe("v4 亮度表", () => {
+  const file = new URL("../src/facts/v4-brightness.generated.ts", import.meta.url);
+  it("產出檔＝產生器的渲染（手改任何一格或檔頭都會紅：檔內的表摘要由產生器寫入；表與入庫資料一致由產生器 --check 把關）", () => {
+    const text = renderV4BrightnessFile({
+      dataset: V4_BRIGHTNESS_SOURCE.dataset,
+      releaseTag: V4_BRIGHTNESS_SOURCE.releaseTag,
+      license: V4_BRIGHTNESS_SOURCE.license,
+      observed: V4_BRIGHTNESS_SOURCE.observed,
+      tone: V4_TONE_TABLE,
+      level: V4_LEVEL_TABLE,
+    });
+    expect(readFileSync(file, "utf8")).toBe(text);
+  });
+  it("帶 CC BY 4.0 來源與產生器路徑", () => {
+    expect(V4_BRIGHTNESS_SOURCE.license).toBe("CC-BY-4.0");
+    expect(V4_BRIGHTNESS_SOURCE.releaseTag).toMatch(/^v4\./);
+    expect(readFileSync(new URL("../../../" + V4_BRIGHTNESS_SOURCE.generator, import.meta.url), "utf8")).toContain("renderV4BrightnessFile");
+  });
+  it("十四主星 × 12 地支兩張表都滿格，值都是 domain 的 id", () => {
+    const tones = new Set<string>(BRIGHTNESS_TONES.map((t) => t.id));
+    const levels = new Set<string>([...ALL_BRIGHTNESSES.map((b) => b.id), "unmarked"]);
+    let cells = 0;
+    for (const [s, row] of Object.entries(V4_TONE_TABLE) as [StarId, readonly (string | null)[]][]) {
+      expect(row).toHaveLength(12);
+      for (const v of row) { expect(v !== null && tones.has(v)).toBe(true); cells++; }
+      for (const v of V4_LEVEL_TABLE[s]!) expect(v !== null && levels.has(v)).toBe(true);
+    }
+    expect(cells).toBe(168);
+  });
+  it("7 級的粗分與 v4 自己的粗分表一致（「闲」歸 dim）", () => {
+    for (const [s, row] of Object.entries(V4_LEVEL_TABLE) as [StarId, readonly (string | null)[]][]) {
+      row.forEach((lv, b) => {
+        const tone = ALL_BRIGHTNESSES.find((x) => x.id === lv)?.tone;
+        if (tone) expect(`${s}@${b}:${tone}`).toBe(`${s}@${b}:${V4_TONE_TABLE[s]![b]}`);
+      });
+    }
+  });
+  it("事實用的是 v4 表，不是上游表：七殺在卯 v4 落陷（上游旺）", () => {
+    // P2-3a 主線抽查過的那一格：命宮在卯、武曲七殺同宮
+    const c = SAMPLE.concat([chart(1990, 5, 15, 6)]).find((x) => x.palaces.some((p) => p.branch.id === "mao" && p.stars.includes("qisha")));
+    expect(c).toBeDefined();
+    const p = c!.palaces.find((x) => x.branch.id === "mao" && x.stars.includes("qisha"))!;
+    const f = names(extractFacts(c!, AS_OF).chart);
+    expect(f.has(`p.${p.palace.id}.v4tone.qisha.dim`)).toBe(true);
+    expect(f.has(`p.${p.palace.id}.tone.qisha.bright`)).toBe(true);
+  });
+});

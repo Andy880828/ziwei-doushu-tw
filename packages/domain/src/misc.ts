@@ -25,6 +25,21 @@ export const BRIGHTNESS_TONES = [
 export type BrightnessTone = (typeof BRIGHTNESS_TONES)[number];
 export type BrightnessToneId = BrightnessTone["id"];
 
+/**
+ * 上游亮度表不會輸出、但其他來源用到的級別。目前只有 v4 資料集的「闲」（紫微在辰、廉貞在卯，P2-3a／P2-3b 實測）。
+ * 刻意不併進 BRIGHTNESSES：那份與上游實際輸出一一對應（domain.test 對 upstream-inventory.json 驗雙射），
+ * 引擎的亮度表也只會查到那七級，所以加在這裡不影響引擎與差分。
+ * tone 取 dim：上游 mapBrightness 把「閒」歸為 dim（見 engine 的 chart/brightness.ts 檔頭），v4 的粗分表在這兩格也是落陷。
+ */
+export const BRIGHTNESSES_DATASET_ONLY = [
+  { id: "xianIdle", name: "閒", upstream: "闲", tone: "dim" },
+] as const satisfies readonly { tone: "bright" | "normal" | "dim"; [k: string]: unknown }[];
+
+/** 上游七級加上資料集專有的級別；知識層（v4 亮度表、亮度事實）用這一份，引擎只用 BRIGHTNESSES。 */
+export const ALL_BRIGHTNESSES = [...BRIGHTNESSES, ...BRIGHTNESSES_DATASET_ONLY] as const;
+export type AnyBrightness = (typeof ALL_BRIGHTNESSES)[number];
+export type AnyBrightnessId = AnyBrightness["id"];
+
 /** 四化。上游以空字串表示「無四化」，不是列舉項（見 SIHUA_NONE_UPSTREAM）。 */
 export const SIHUA = [
   { id: "lu", name: "祿", upstream: "禄" },

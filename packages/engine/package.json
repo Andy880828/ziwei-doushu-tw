@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": { ".": "./src/index.ts" },
   "scripts": {
     "typecheck": "tsc -p .",
     "baseline": "node --import tsx baseline/cli.ts",

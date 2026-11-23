@@ -209,7 +209,7 @@
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-3);
 }
 .field-legend {
@@ -303,7 +303,7 @@
   color: var(--color-text-secondary);
 }
 
-/* 命盤：預報圖的圖框，格線細、直角、地支標在每格右下 */
+/* 命盤：預報圖的圖框，格線細、直角 */
 .board {
   margin: 0;
   container-type: inline-size;
@@ -326,28 +326,160 @@
   padding: var(--spacing-2);
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: var(--spacing-1-5);
+  gap: var(--spacing-1);
+  min-width: 0;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.palace:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.palace[aria-current='true'] {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
-/* 固定家具：每格同一位置放同一種資訊，掃視時不用重新找。骨架階段只標出位置與名稱 */
-.palace-slot {
-  display: block;
-  inline-size: fit-content;
-  align-self: start;
-  padding: 0 var(--spacing-1);
-  border: 1px dashed var(--ziwei-grid-line);
-  border-radius: var(--radius-inner);
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-disabled);
+/* 固定家具：左上宮名與標記、中間星曜、左下大限歲數、右下宮干支 */
+.palace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1);
 }
-.palace-branch {
-  justify-self: end;
+.palace-name {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-label-size);
+}
+.palace[data-ming] .palace-name {
+  color: var(--color-text-accent);
+}
+.palace-tag {
+  font-size: var(--font-size-2xs);
+  padding: 0 var(--spacing-1);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.palace-tag-layer {
+  border-color: var(--color-accent);
+  color: var(--color-text-accent);
+}
+
+.palace-stars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+.star-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-2);
+}
+.star {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-0-5);
+  white-space: nowrap;
+}
+.star-major {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
+}
+.star-aux {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+.star-misc {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+.star-brightness {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+/* 借來的主星：字色降一階，前面有「空宮・借○」標籤，不只靠顏色 */
+.star[data-borrowed] .star-name {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+.palace-borrowed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+}
+.borrowed-tag {
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-secondary);
+}
+
+/* 四化是資料系列，不是狀態：顏色之外一定帶字（祿權科忌）；生年四化實心，時間層四化外框並多帶「限」「年」「童」 */
+.star-sihua {
+  display: inline-block;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  padding: 0 var(--spacing-0-5);
+  border-radius: var(--radius-inner);
+  color: var(--color-background-surface);
+  white-space: nowrap;
+}
+.sihua-lu {
+  background: var(--ziwei-sihua-lu);
+}
+.sihua-quan {
+  background: var(--ziwei-sihua-quan);
+}
+.sihua-ke {
+  background: var(--ziwei-sihua-ke);
+}
+.sihua-ji {
+  background: var(--ziwei-sihua-ji);
+}
+.star-layer-sihua {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.star-layer-sihua.sihua-lu {
+  color: var(--ziwei-sihua-lu);
+}
+.star-layer-sihua.sihua-quan {
+  color: var(--ziwei-sihua-quan);
+}
+.star-layer-sihua.sihua-ke {
+  color: var(--ziwei-sihua-ke);
+}
+.star-layer-sihua.sihua-ji {
+  color: var(--ziwei-sihua-ji);
+}
+
+.palace-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--spacing-1);
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
+.palace-ganzhi {
+  color: var(--color-text-primary);
+}
 
-/* AI 指盤的註記層（P4 接上）：註記畫在格子上方一層，不改宮格本身的顏色 */
+/* 時間層的命宮：畫在格子上方一層的粗外框，不改格子底色；旁邊有「大限命宮」等文字標籤 */
+.palace[data-layer-ming]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--color-accent);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+/* AI 指盤的註記層（P4-4 接上）：註記畫在格子上方一層，不改宮格本身的顏色 */
 .palace[data-annotated='true']::after {
   content: '';
   position: absolute;
@@ -363,21 +495,225 @@
   grid-row: 2 / span 2;
   background: var(--color-background-surface);
   padding: var(--spacing-4);
-  display: grid;
-  place-items: center;
+  min-width: 0;
 }
 
-@container (max-width: 30rem) {
+.center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  font-size: var(--text-supporting-size);
+}
+.center p,
+.center dl {
+  margin: 0;
+}
+.center-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding-block-end: var(--spacing-2);
+  border-block-end: 1px solid var(--ziwei-grid-line);
+}
+.center-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.center-ju {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+.center-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+}
+.center-facts div,
+.center-birth div {
+  display: flex;
+  gap: var(--spacing-2);
+}
+.center dt {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.center dd {
+  margin: 0;
+  min-width: 0;
+}
+.center-pillars {
+  border-collapse: collapse;
+  inline-size: 100%;
+  max-inline-size: 16rem;
+  text-align: center;
+}
+.center-pillars th {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+.center-pillars td {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+.center-birth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 時間層說明列、圖例、宮位詳情 */
+.chart-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.layer-summary p {
+  margin: 0 0 var(--spacing-1);
+}
+.layer-transforms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  font-size: var(--text-supporting-size);
+}
+.layer-transforms li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+}
+.board-legend {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.palace-detail {
+  padding: var(--spacing-3) var(--spacing-4);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.detail-title {
+  margin: 0 0 var(--spacing-2);
+  font-size: var(--font-size-lg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+}
+.detail-sub {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+.detail-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.detail-group dt {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.detail-group dd {
+  margin: 0;
+}
+.detail-stars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+}
+.detail-star-extra {
+  color: var(--color-text-secondary);
+}
+
+/*
+ * 窄螢幕（盤寬小於 36rem，例如 390px 手機）：盤仍是 4×4，格內縮小留白與字級；
+ * 雜曜不在格內顯示（格寬只剩約五個字），完整清單在盤下方的「宮位詳情」，點一下或聚焦哪一宮就列出哪一宮。
+ */
+@container (max-width: 36rem) {
   .palace {
     padding: var(--spacing-1);
-    gap: var(--spacing-1);
+    gap: var(--spacing-0-5);
+  }
+  .palace-name {
+    font-size: var(--font-size-xs);
+  }
+  .star-major {
+    font-size: var(--font-size-sm);
+  }
+  .star-aux {
+    font-size: var(--font-size-2xs);
+  }
+  .star-row {
+    gap: 0 var(--spacing-1);
+  }
+  .star-row-misc {
+    display: none;
+  }
+  .palace-foot {
+    font-size: var(--font-size-3xs);
+    flex-wrap: wrap;
   }
   .board-center {
     padding: var(--spacing-2);
   }
-  .board-center .pending {
-    padding: var(--spacing-2);
+  .center {
+    gap: var(--spacing-2);
+    font-size: var(--font-size-2xs);
   }
+  .center-title,
+  .center-ju,
+  .center-pillars td {
+    font-size: var(--font-size-sm);
+  }
+}
+
+/* ---------- 排盤表單的欄位群組 ---------- */
+.field-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.field-group > [role='radiogroup'] {
+  align-self: flex-start;
+}
+.year-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--spacing-3);
+}
+.field-error {
+  color: var(--color-text-error);
+}
+.overlap-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border-warning);
+  border-radius: var(--radius-container);
 }
 
 /* ---------- 帳號 ---------- */

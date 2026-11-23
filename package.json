@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "baseline": "pnpm --filter @ziwei/engine baseline",
-    "test": "vitest run",
+    "test": "vitest run && pnpm --filter @ziwei/web test",
     "db:migrate": "pnpm --filter @ziwei/api db:migrate",
     "api": "pnpm --filter @ziwei/api start",
     "web": "pnpm --filter @ziwei/web dev"

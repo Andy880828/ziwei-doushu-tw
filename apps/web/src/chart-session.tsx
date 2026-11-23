@@ -1,0 +1,34 @@
+// 這次瀏覽排出來的命盤：排盤頁寫入、命盤頁讀出。
+// 只放在記憶體：出生資料是個資，不寫進 localStorage／sessionStorage，也不放進網址。
+// 代價是重新整理命盤頁就要回去重排；登入後的保存命盤由帳號 API 負責（P4-4）。
+import {createContext, useContext, useMemo, useState} from 'react';
+import type {ReactNode} from 'react';
+import type {ChartDto, ComputeChartRequest, TimeLayersDto} from '@ziwei/contracts';
+
+export interface ChartSession {
+  /** 送出的請求（回顯使用者輸入的民國年、鐘點與縣市） */
+  request: ComputeChartRequest;
+  chart: ChartDto;
+  timeLayers: TimeLayersDto;
+  /** 使用者填的稱呼；不送後端 */
+  nickname: string;
+}
+
+interface ChartSessionValue {
+  session: ChartSession | null;
+  setSession: (s: ChartSession) => void;
+}
+
+const Ctx = createContext<ChartSessionValue | null>(null);
+
+export function ChartSessionProvider({children}: {children: ReactNode}) {
+  const [session, setSession] = useState<ChartSession | null>(null);
+  const value = useMemo(() => ({session, setSession}), [session]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useChartSession(): ChartSessionValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useChartSession 必須在 ChartSessionProvider 內使用');
+  return v;
+}

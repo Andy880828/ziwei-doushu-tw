@@ -42,7 +42,7 @@ PostgreSQL 17
 （掛掉：無法登入與存取已存命盤；匿名排盤與圖譜內容仍可用）
 ```
 
-實驗環境在開發機的 Docker，與上面的產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與 NVIDIA auto-ontology 自己的儲存。
+開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與 NVIDIA auto-ontology 自己的儲存。
 
 ## 分層
 

@@ -35,24 +35,21 @@ export type LayerView =
   /** 後端沒帶 asOf 的結果（理論上前端每次都會帶），或這一天不在任何大限內 */
   | {kind: 'none'; message: string};
 
-export function layerView(tab: TimeLayerTabId, layers: TimeLayersDto): LayerView {
-  if (tab === 'natal') return {kind: 'natal'};
-  if (layers.kind === 'needs-as-of') return {kind: 'none', message: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
-  if (tab === 'yearly') {
-    const y = layers.yearly;
-    return {
-      kind: 'active',
-      layer: 'yearly',
-      mingLabel: '流年命宮',
-      prefix: '年',
-      palaceBranch: y.branch,
-      stem: y.stem,
-      transforms: y.transforms,
-      summary: `農曆 ${y.year} 年`,
-    };
+type ResolvedLayers = Extract<TimeLayersDto, {kind: 'resolved'}>;
+/** 一層的原始資料（DTO 的大限、童限或流年） */
+export type LayerSource =
+  | {kind: 'decadal'; decadal: NonNullable<ResolvedLayers['decadal']>}
+  | {kind: 'childhood'; childhood: NonNullable<ResolvedLayers['childhood']>}
+  | {kind: 'yearly'; yearly: ResolvedLayers['yearly']};
+
+/** DTO 的一層 → 畫面用的 LayerView（標籤、前綴、命宮格、四化） */
+export function layerViewOf(src: LayerSource): LayerView {
+  if (src.kind === 'yearly') {
+    const y = src.yearly;
+    return {kind: 'active', layer: 'yearly', mingLabel: '流年命宮', prefix: '年', palaceBranch: y.branch, stem: y.stem, transforms: y.transforms, summary: `農曆 ${y.year} 年`};
   }
-  if (layers.decadal !== null) {
-    const d = layers.decadal;
+  if (src.kind === 'decadal') {
+    const d = src.decadal;
     return {
       kind: 'active',
       layer: 'decadal',
@@ -64,19 +61,17 @@ export function layerView(tab: TimeLayerTabId, layers: TimeLayersDto): LayerView
       summary: `第 ${d.index + 1} 個大限，虛歲 ${d.startAge}–${d.endAge}（農曆 ${d.startYear} 年起）`,
     };
   }
-  if (layers.childhood !== null) {
-    const c = layers.childhood;
-    return {
-      kind: 'active',
-      layer: 'childhood',
-      mingLabel: '童限命宮',
-      prefix: '童',
-      palaceBranch: c.palaceBranch,
-      stem: c.stem,
-      transforms: c.transforms,
-      summary: '童限（還沒進入第一個大限）',
-    };
-  }
+  const c = src.childhood;
+  return {kind: 'active', layer: 'childhood', mingLabel: '童限命宮', prefix: '童', palaceBranch: c.palaceBranch, stem: c.stem, transforms: c.transforms, summary: '童限（還沒進入第一個大限）'};
+}
+
+/** 分頁 → LayerView（「大限」分頁在童限期間顯示童限） */
+export function layerView(tab: TimeLayerTabId, layers: TimeLayersDto): LayerView {
+  if (tab === 'natal') return {kind: 'natal'};
+  if (layers.kind === 'needs-as-of') return {kind: 'none', message: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
+  if (tab === 'yearly') return layerViewOf({kind: 'yearly', yearly: layers.yearly});
+  if (layers.decadal !== null) return layerViewOf({kind: 'decadal', decadal: layers.decadal});
+  if (layers.childhood !== null) return layerViewOf({kind: 'childhood', childhood: layers.childhood});
   return {
     kind: 'none',
     message: layers.nominalAge <= 0 ? `今天還在出生之前（虛歲 ${layers.nominalAge}），沒有大限。` : `虛歲 ${layers.nominalAge} 已超過最後一個大限。`,

@@ -1,0 +1,222 @@
+// 命盤視覺狀態的轉換（board-state）、三方四正（relations）、四化路徑（sihua-path）、安星順序（reveal）。
+import {describe, expect, it} from 'vitest';
+import {SIHUA, STARS} from '@ziwei/domain';
+import type {TimeLayersDto} from '@ziwei/contracts';
+import {
+  defaultBoardState,
+  focusPalace,
+  resolveLayerView,
+  selectTimeLayer,
+  tabAvailability,
+  tabOf,
+  timeLayerForTab,
+  toggleSanfang,
+  toggleSihuaPath,
+} from '../src/chart/board-state';
+import type {BoardState} from '../src/chart/board-state';
+import {sanfangOf} from '../src/chart/relations';
+import {chartRevealKey, isPending, revealAdvance, revealDone, revealStart, revealSteps, starStep} from '../src/chart/reveal';
+import {laneOf, lineBetween, sihuaPathView, unwrapAngle} from '../src/chart/sihua-path';
+import {CHART, TIME_LAYERS} from './fixture';
+
+if (TIME_LAYERS.kind !== 'resolved' || TIME_LAYERS.decadal === null) throw new Error('fixture 應該落在大限內');
+const RESOLVED = TIME_LAYERS;
+const DECADAL = TIME_LAYERS.decadal;
+const palaceAtBranch = (b: string) => CHART.palaces.find((p) => p.branch === b)!.palace;
+const ming = CHART.palaces.find((p) => p.isMing)!;
+
+describe('視覺狀態：形狀同 AG-UI 共享狀態', () => {
+  it('預設：本命、聚焦命宮、沒有三方四正與四化路徑', () => {
+    expect(defaultBoardState(CHART)).toEqual({timeLayer: {layer: 'natal'}, focusPalace: ming.palace, sihuaPath: null, sanfang: null});
+  });
+
+  it('欄位與 ui-state 的 UiState（扣掉 chartId）一致', () => {
+    // apps/api/src/agent/ui-state.ts 的 UI_STATE_KEYS 是 chartId、timeLayer、focusPalace、sihuaPath、sanfang
+    expect(Object.keys(defaultBoardState(CHART)).sort()).toEqual(['focusPalace', 'sanfang', 'sihuaPath', 'timeLayer']);
+  });
+});
+
+describe('視覺狀態：轉換', () => {
+  it('打開三方四正與四化路徑後，聚焦換宮時兩者跟著換', () => {
+    let s = defaultBoardState(CHART);
+    s = toggleSanfang(s, CHART);
+    s = toggleSihuaPath(s, CHART);
+    expect(s.sanfang).toBe(ming.palace);
+    expect(s.sihuaPath).toEqual({fromPalace: ming.palace, sihua: SIHUA.map((h) => h.id)});
+    s = focusPalace(s, 'caibo');
+    expect(s).toMatchObject({focusPalace: 'caibo', sanfang: 'caibo', sihuaPath: {fromPalace: 'caibo'}});
+  });
+
+  it('沒打開時，聚焦換宮不會冒出三方四正或四化路徑', () => {
+    const s = focusPalace(defaultBoardState(CHART), 'caibo');
+    expect(s.sanfang).toBeNull();
+    expect(s.sihuaPath).toBeNull();
+  });
+
+  it('同一宮再聚焦一次回傳同一個物件（不觸發重畫）', () => {
+    const s = defaultBoardState(CHART);
+    expect(focusPalace(s, ming.palace)).toBe(s);
+  });
+
+  it('再按一次是關掉', () => {
+    const s = toggleSanfang(toggleSanfang(defaultBoardState(CHART), CHART), CHART);
+    expect(s.sanfang).toBeNull();
+    expect(toggleSihuaPath(toggleSihuaPath(s, CHART), CHART).sihuaPath).toBeNull();
+  });
+
+  it('切到大限：時間層帶今天所在的大限序號，聚焦與打開中的標示移到大限命宮', () => {
+    let s = toggleSanfang(defaultBoardState(CHART), CHART);
+    s = selectTimeLayer(s, timeLayerForTab('decadal', TIME_LAYERS)!, CHART, TIME_LAYERS);
+    expect(s.timeLayer).toEqual({layer: 'decadal', decadalIndex: DECADAL.index});
+    expect(s.focusPalace).toBe(palaceAtBranch(DECADAL.palaceBranch));
+    expect(s.sanfang).toBe(palaceAtBranch(DECADAL.palaceBranch));
+    expect(tabOf(s.timeLayer)).toBe('decadal');
+  });
+
+  it('切到流年、再切回本命：聚焦移到流年命宮、再回到本命命宮', () => {
+    let s = selectTimeLayer(defaultBoardState(CHART), timeLayerForTab('yearly', TIME_LAYERS)!, CHART, TIME_LAYERS);
+    expect(s.timeLayer).toEqual({layer: 'yearly', year: RESOLVED.yearly.year});
+    expect(s.focusPalace).toBe(palaceAtBranch(RESOLVED.yearly.branch));
+    s = selectTimeLayer(s, {layer: 'natal'}, CHART, TIME_LAYERS);
+    expect(s.focusPalace).toBe(ming.palace);
+  });
+
+  it('狀態指向 DTO 沒帶的大限或年份（P4-4 由 AI 切換）：寫明尚未接上，不拿今天的資料冒充，也不移動聚焦', () => {
+    const other = DECADAL.index + 1;
+    const v = resolveLayerView({layer: 'decadal', decadalIndex: other}, TIME_LAYERS);
+    expect(v.kind).toBe('none');
+    if (v.kind === 'none') expect(v.message).toContain('尚未接上');
+    expect(resolveLayerView({layer: 'yearly', year: RESOLVED.yearly.year + 1}, TIME_LAYERS).kind).toBe('none');
+    const s0: BoardState = {...defaultBoardState(CHART), focusPalace: 'caibo'};
+    expect(selectTimeLayer(s0, {layer: 'decadal', decadalIndex: other}, CHART, TIME_LAYERS).focusPalace).toBe('caibo');
+  });
+
+  it('沒帶 asOf：大限、流年分頁不能選，並給出原因', () => {
+    const none: TimeLayersDto = {kind: 'needs-as-of', field: 'asOf'};
+    expect(timeLayerForTab('decadal', none)).toBeNull();
+    expect(timeLayerForTab('natal', none)).toEqual({layer: 'natal'});
+    const a = tabAvailability('yearly', none);
+    expect(a.ok).toBe(false);
+    if (!a.ok) expect(a.reason).toContain('沒有帶入今天的日期');
+  });
+
+  it('童限期間「大限」分頁顯示童限（ui-state 沒有童限，見 board-state.ts 檔頭）', () => {
+    const child: TimeLayersDto = {...RESOLVED, decadal: null, childhood: {palaceBranch: ming.branch, stem: ming.stem, transforms: DECADAL.transforms}};
+    const layer = timeLayerForTab('decadal', child)!;
+    expect(layer).toEqual({layer: 'childhood'});
+    expect(tabOf(layer)).toBe('decadal');
+    const v = resolveLayerView(layer, child);
+    expect(v.kind === 'active' && v.layer).toBe('childhood');
+  });
+});
+
+describe('三方四正：讀 DTO 的 sanfang（規則在後端，apps/api 的 chart-dto 測試以 1,000 張盤守住）', () => {
+  it('每一格回傳的就是 DTO 那一宮的 sanfang，本宮是自己', () => {
+    for (const p of CHART.palaces) {
+      expect(sanfangOf(CHART, p.branch)).toEqual({self: p.branch, trines: p.sanfang.trines, opposite: p.sanfang.opposite});
+    }
+  });
+
+  it('fixture 的正例：寅午戌三合、申為寅的對宮', () => {
+    const s = sanfangOf(CHART, 'yin');
+    expect([...s.trines].sort()).toEqual(['wu', 'xu']);
+    expect(s.opposite).toBe('shen');
+  });
+});
+
+describe('四化路徑', () => {
+  it('本命：生年四化依祿權科忌，落點是星所在的格（不算空宮借來的副本）', () => {
+    const v = sihuaPathView(CHART, {kind: 'natal'}, {fromPalace: ming.palace, sihua: SIHUA.map((h) => h.id)})!;
+    expect(v.segments.map((s) => s.sihua)).toEqual(SIHUA.map((h) => h.id));
+    for (const seg of v.segments) {
+      const p = CHART.palaces.find((x) => x.branch === seg.to)!;
+      expect([...p.majorStars, ...p.auxStars, ...p.miscStars].find((s) => s.id === seg.star)?.natalSihua).toBe(seg.sihua);
+    }
+    expect(v.isPalaceStemFlight).toBe(false);
+  });
+
+  it('大限：用 DTO 的大限四化；起點是大限命宮且宮干等於大限干時，標成宮干飛化', () => {
+    const view = resolveLayerView({layer: 'decadal', decadalIndex: DECADAL.index}, TIME_LAYERS);
+    const v = sihuaPathView(CHART, view, {fromPalace: palaceAtBranch(DECADAL.palaceBranch), sihua: ['lu', 'ji']})!;
+    expect(v.segments.map((s) => [s.sihua, s.star, s.to])).toEqual(
+      DECADAL.transforms.filter((t) => t.sihua === 'lu' || t.sihua === 'ji').map((t) => [t.sihua, t.star, t.palaceBranch]),
+    );
+    const stem = CHART.palaces.find((p) => p.branch === DECADAL.palaceBranch)!.stem;
+    expect(v.isPalaceStemFlight).toBe(stem === DECADAL.stem);
+    // 起點換到宮干不同的宮：仍是大限四化的落點，但不能說是那一宮的宮干飛化
+    const other = CHART.palaces.find((p) => p.stem !== DECADAL.stem)!;
+    expect(sihuaPathView(CHART, view, {fromPalace: other.palace, sihua: ['lu']})!.isPalaceStemFlight).toBe(false);
+  });
+
+  it('資料缺的層畫不出路徑（回 null，不畫假的線）', () => {
+    expect(sihuaPathView(CHART, {kind: 'none', message: 'x'}, {fromPalace: 'ming', sihua: ['lu']})).toBeNull();
+  });
+
+  it('角度展開：從 170° 換到 −170° 只轉 20°', () => {
+    expect(unwrapAngle(170, -170)).toBe(190);
+    expect(unwrapAngle(-170, 170)).toBe(-190);
+    expect(unwrapAngle(10, 30)).toBe(30);
+    expect(unwrapAngle(undefined, -90)).toBe(-90);
+    expect(unwrapAngle(720, 0)).toBe(720);
+  });
+
+  it('線段幾何與車道', () => {
+    expect(lineBetween({x: 0, y: 0}, {x: 3, y: 4})).toEqual({x: 0, y: 0, length: 5, angle: (Math.atan2(4, 3) * 180) / Math.PI});
+    // 落點就在起點：長度 0，角度沿用前一次
+    expect(lineBetween({x: 1, y: 1}, {x: 1, y: 1}, 42)).toEqual({x: 1, y: 1, length: 0, angle: 42});
+    expect([0, 1, 2, 3].map((i) => laneOf(i, 4))).toEqual([-1.5, -0.5, 0.5, 1.5]);
+  });
+});
+
+describe('安星順序', () => {
+  const steps = revealSteps(CHART);
+
+  it('步驟依序：命宮與身宮 → 十四主星 → 輔星 → 煞星 → 雜曜', () => {
+    expect(steps.map((s) => s.id)).toEqual(['frame', 'major', 'aux', 'sha', 'misc']);
+  });
+
+  it('每顆盤上的星恰好屬於一步；步驟由 DTO 的分組與 domain 的分類推得', () => {
+    const all = CHART.palaces.flatMap((p) => [...p.majorStars, ...p.auxStars, ...p.miscStars].map((s) => s.id));
+    const listed = steps.flatMap((s) => s.stars);
+    expect([...listed].sort()).toEqual([...new Set(all)].sort());
+    expect(listed.length).toBe(new Set(listed).size);
+    const major = steps.find((s) => s.id === 'major')!.stars;
+    expect(major.every((id) => STARS[id].category === 'major')).toBe(true);
+    expect(major).toHaveLength(14);
+    expect(steps.find((s) => s.id === 'sha')!.stars.every((id) => STARS[id].category === 'sha')).toBe(true);
+  });
+
+  it('輔煞組的星：category 為 sha 歸煞星，其餘歸輔星；雜曜組一律歸雜曜', () => {
+    expect(starStep('aux', 'qingyang')).toBe('sha');
+    expect(starStep('aux', 'zuofu')).toBe('aux');
+    expect(starStep('misc', 'tianxing')).toBe('misc');
+    expect(starStep('major', 'ziwei')).toBe('major');
+  });
+
+  it('每一步的說明列出正在安的星名', () => {
+    const aux = steps.find((s) => s.id === 'aux')!;
+    for (const id of aux.stars) expect(aux.detail).toContain(STARS[id].name);
+    expect(steps[0]!.detail).toContain('命宮在');
+  });
+
+  it('播放：從頭開始所有步驟都藏著，一步一步顯示，最後一步後停下', () => {
+    let s = revealStart();
+    expect(steps.every((x) => isPending(s, steps, x.id))).toBe(true);
+    for (let i = 0; i < steps.length; i++) s = revealAdvance(s, steps.length);
+    // 最後一步（雜曜）也要播：此時還在播，說明列顯示最後一步
+    expect(s).toEqual({step: steps.length - 1, playing: true});
+    s = revealAdvance(s, steps.length);
+    expect(s).toEqual({step: steps.length - 1, playing: false});
+    expect(steps.some((x) => isPending(s, steps, x.id))).toBe(false);
+    expect(revealAdvance(s, steps.length)).toBe(s);
+  });
+
+  it('跳過＝直接到完成；看過的盤一開始就是完成狀態', () => {
+    expect(revealDone(steps.length)).toEqual({step: steps.length - 1, playing: false});
+  });
+
+  it('同一張盤的鍵相同；換出生資料就不同', () => {
+    expect(chartRevealKey(CHART)).toBe(chartRevealKey({...CHART}));
+    expect(chartRevealKey({...CHART, birth: {...CHART.birth, hourBranch: 'zi'}})).not.toBe(chartRevealKey(CHART));
+  });
+});

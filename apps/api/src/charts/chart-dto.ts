@@ -8,7 +8,7 @@
 //   - 宮名慣用語：引擎的設定組（CHART_PROFILE_SETTINGS[profile].palaceNaming）
 //   - 時間層：引擎 natalAsOf（虛歲）與 horoscope（大限、童限、流年），兩者都經過 baseline 差分驗證
 // 與引擎輸出的一致性由 test/chart-dto.test.ts 以 1,000 組固定種子的輸入守住。
-import type { ChartDto, ChartStarDto, ComputeChartResponse, TimeLayersDto } from "@ziwei/contracts";
+import type { ChartDto, ChartPalaceDto, ChartStarDto, ComputeChartResponse, TimeLayersDto } from "@ziwei/contracts";
 import { BRANCHES, SIHUA, STEMS, branchIndex, type BranchId, type ChartProfileId, type Sexagenary, type StarId, type StemId } from "@ziwei/domain";
 import {
   CALENDAR_RANGE,
@@ -18,6 +18,7 @@ import {
   daysFromCivil,
   horoscope,
   natalAsOf,
+  sanFang,
   solarToLunar,
   type BirthInput,
   type ChartFromBirthResult,
@@ -40,6 +41,13 @@ function v4BrightnessOf(star: StarId, branchIdx: number): ChartStarDto["brightne
   const levelRow = V4_LEVEL_TABLE[star];
   if (toneRow === undefined && levelRow === undefined) return null;
   return { tone: toneRow?.[branchIdx] ?? "unobserved", level: levelRow?.[branchIdx] ?? "unobserved" };
+}
+
+/** 三方四正：引擎 sanFang 的順序是本宮、+4、+8、對宮 */
+function sanfangOf(branchIdx: number): ChartPalaceDto["sanfang"] {
+  const [, a, b, opposite] = sanFang(branchIdx);
+  if (a === undefined || b === undefined || opposite === undefined) throw new Error(`chart-dto: 引擎 sanFang 應回 4 宮（地支序 ${branchIdx}）`);
+  return { opposite: branchIdAt(opposite), trines: [branchIdAt(a), branchIdAt(b)] };
 }
 
 export function toChartDto(r: ChartResult): ChartDto {
@@ -87,6 +95,7 @@ export function toChartDto(r: ChartResult): ChartDto {
         isEmpty: p.isEmpty,
         borrowedFromBranch: p.borrowedFromOrder === undefined ? null : c.palaces[p.borrowedFromOrder]!.branch.id,
         decadal: { startAge: p.decadal.startAge, endAge: p.decadal.endAge },
+        sanfang: sanfangOf(b),
       };
     }),
   };

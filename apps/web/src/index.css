@@ -318,6 +318,7 @@
   grid-template-rows: repeat(4, minmax(calc(var(--spacing-12) * 2.5), auto));
   gap: 1px;
   background: var(--ziwei-grid-line);
+  position: relative;
 }
 
 .palace {
@@ -469,14 +470,198 @@
   color: var(--color-text-primary);
 }
 
-/* 時間層的命宮：畫在格子上方一層的粗外框，不改格子底色；旁邊有「大限命宮」等文字標籤 */
-.palace[data-layer-ming]::before {
+/*
+ * 命盤動畫（P4-3）。原則見 DESIGN.md「動畫原則」：只表達狀態變化，只動 transform 與 opacity，
+ * 時間與曲線一律取 Astryx 變數；reduced-motion 時全部歸零（檔尾），只換狀態、不移動。
+ */
+
+/* 時間層的命宮：註記層裡的一個外框，以 translate 從上一層的命宮滑到這一層的命宮（看得出命宮移到哪裡）。
+   尺寸直接換成新格子的大小（不過渡），只過渡位置與透明度。 */
+.board-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.layer-ming-frame {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  box-shadow: inset 0 0 0 3px var(--color-accent);
+  opacity: 0;
+  transition:
+    transform var(--duration-medium) var(--ease-move),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+.layer-ming-frame[data-visible] {
+  opacity: 1;
+}
+/* 時間層的文字標籤與四化標籤：換層時新的一組淡入（舊的直接撤下，退場比進場快） */
+.palace-tag-layer,
+.star-layer-sihua {
+  animation: ziwei-fade-in var(--duration-medium) var(--ease-entrance) backwards;
+}
+@keyframes ziwei-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 安星順序：還沒輪到的步驟藏起來（稍微下移），輪到時淡入就位；同一步內依宮序錯開 */
+.star,
+.borrowed-tag {
+  transition:
+    opacity var(--duration-medium) var(--ease-entrance),
+    transform var(--duration-medium) var(--ease-entrance);
+  transition-delay: calc(var(--reveal-order, 0) * var(--duration-fast) / 4);
+}
+[data-reveal='pending'] {
+  opacity: 0 !important;
+  transform: translateY(var(--spacing-1));
+}
+.reveal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-8);
+}
+.reveal-text {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.reveal-bar[data-playing] .reveal-text {
+  color: var(--color-text-primary);
+}
+.reveal-step {
+  margin-right: var(--spacing-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.board-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+/* 三方四正：四宮蓋上等壓線式的虛線框，其餘八宮的內容淡下去；連線也是虛線。只淡入淡出。 */
+.palace::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 0 3px var(--color-accent);
+  outline: 2px dashed var(--ziwei-trine-line);
+  outline-offset: calc(-1 * var(--spacing-1));
+  opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.palace[data-sanfang]::before {
+  opacity: 1;
+}
+.palace > * {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-entrance);
+}
+.board[data-sanfang-on] .palace:not([data-sanfang]) > * {
+  opacity: 0.4;
+}
+.sanfang-line {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  border-top: 2px dashed var(--ziwei-trine-line);
+  transform-origin: 0 0;
+  transform: translate(var(--x), var(--y)) rotate(var(--a));
+  animation: ziwei-fade-in var(--duration-fast) var(--ease-entrance) backwards;
+}
+.sanfang-line[data-kind='opposite'] {
+  border-top-style: dotted;
+}
+
+/* 四化路徑：1px 寬的線以 scaleX 拉成長度（第一次出現時從 0 畫出來，祿權科忌錯開）；
+   起點或落點改變時 transform 直接過渡到新位置，可中斷。四條線並排在各自的車道上（--lane × --spacing-1）。 */
+.sihua-line,
+.sihua-node,
+.sihua-origin {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+}
+.sihua-line {
+  width: 1px;
+  height: 2px;
+  margin-top: -1px;
+  transform-origin: 0 50%;
+  transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(calc(var(--lane) * var(--spacing-1))) scaleX(var(--len));
+  transition: transform var(--duration-medium) var(--ease-move);
+  animation: ziwei-sihua-draw var(--duration-slow) var(--ease-entrance) backwards;
+  animation-delay: calc(var(--i) * var(--duration-fast));
+}
+@keyframes ziwei-sihua-draw {
+  from {
+    transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(calc(var(--lane) * var(--spacing-1))) scaleX(0);
+  }
+}
+.sihua-node {
+  width: var(--spacing-2);
+  height: var(--spacing-2);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-background-surface);
+  transform: translate(var(--x), var(--y)) rotate(var(--a)) translate(calc(var(--len) * 1px), calc(var(--lane) * var(--spacing-1))) rotate(calc(-1 * var(--a)))
+    translate(-50%, -50%);
+  transition: transform var(--duration-medium) var(--ease-move);
+  animation: ziwei-fade-in var(--duration-fast) var(--ease-entrance) backwards;
+  animation-delay: calc(var(--i) * var(--duration-fast) + var(--duration-slow));
+}
+/* 落點就在起點宮：沒有線，節點畫成空心環 */
+.sihua-track[data-self] .sihua-node {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.sihua-track[data-self] .sihua-node.sihua-lu {
+  color: var(--ziwei-sihua-lu);
+}
+.sihua-track[data-self] .sihua-node.sihua-quan {
+  color: var(--ziwei-sihua-quan);
+}
+.sihua-track[data-self] .sihua-node.sihua-ke {
+  color: var(--ziwei-sihua-ke);
+}
+.sihua-track[data-self] .sihua-node.sihua-ji {
+  color: var(--ziwei-sihua-ji);
+}
+.sihua-origin {
+  width: var(--spacing-3);
+  height: var(--spacing-3);
+  border-radius: 50%;
+  background: var(--color-text-primary);
+  box-shadow: 0 0 0 2px var(--color-background-surface);
+  transition: transform var(--duration-medium) var(--ease-move);
+}
+
+.marks-caption p {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+}
+.marks-key {
+  display: inline-block;
+  width: var(--spacing-4);
+  margin-right: var(--spacing-1);
+  vertical-align: middle;
+}
+.marks-key-sanfang {
+  border-top: 2px dashed var(--ziwei-trine-line);
+}
+.marks-key-sihua {
+  border-top: 2px solid var(--color-text-primary);
 }
 
 /* AI 指盤的註記層（P4-4 接上）：註記畫在格子上方一層，不改宮格本身的顏色 */
@@ -490,7 +675,10 @@
   transition: opacity var(--duration-fast) var(--ease-entrance);
 }
 
+/* 中宮蓋在三方四正的等壓線上方（線從資訊底下穿過，不壓字）；四化路徑與時間層命宮外框再蓋在中宮上方 */
 .board-center {
+  position: relative;
+  z-index: 1;
   grid-column: 2 / span 2;
   grid-row: 2 / span 2;
   background: var(--color-background-surface);
@@ -856,10 +1044,18 @@
   }
 }
 
+/* reduced-motion：過渡與動畫全部歸零（含延遲），狀態直接切換、不移動。
+   安星順序仍一步一步換（那是說明，不是裝飾），只是每一步直接出現。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+  [data-reveal='pending'] {
+    transform: none;
   }
 }

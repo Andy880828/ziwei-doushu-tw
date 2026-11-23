@@ -74,6 +74,11 @@ export const chartPalaceSchema = z.strictObject({
   borrowedFromBranch: branchId.nullable(),
   /** 這一宮的大限區間（虛歲，頭尾都含） */
   decadal: z.strictObject({ startAge: int, endAge: int }),
+  /**
+   * 三方四正（不含本宮）：對宮與兩個三合宮的地支，由引擎的 sanFang 算出（本宮、+4、+8、對宮）。
+   * 前端不可自己推宮位關係（ARCHITECTURE「分層」：排盤規則只在後端），點亮三方四正一律讀這裡。
+   */
+  sanfang: z.strictObject({ opposite: branchId, trines: z.tuple([branchId, branchId]) }),
 });
 
 export const chartDtoSchema = z.strictObject({

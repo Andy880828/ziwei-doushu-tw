@@ -107,6 +107,9 @@ function expectChartMatchesEngine(dto: ChartDto, s: Sample, label: string): void
     expect(d.decadal, where).toEqual({ startAge: p.decadal.startAge, endAge: p.decadal.endAge });
     expect(d.borrowedFromBranch, where).toBe(p.borrowedFromOrder === undefined ? null : c.palaces[p.borrowedFromOrder]!.branch.id);
     if (d.isEmpty) expect(branchIndex(d.borrowedFromBranch!), where).toBe((b + 6) % 12);
+    // 三方四正：不走引擎的 sanFang，直接用地支序位移驗（對宮 +6、三合 +4／+8）；空宮借的就是對宮
+    expect(d.sanfang, where).toEqual({ opposite: BRANCHES[(b + 6) % 12]!.id, trines: [BRANCHES[(b + 4) % 12]!.id, BRANCHES[(b + 8) % 12]!.id] });
+    if (d.isEmpty) expect(d.sanfang.opposite, where).toBe(d.borrowedFromBranch);
     // 星曜落宮：三組依序合起來等於引擎的 stars；主星組等於引擎的 majors；分組依引擎的 aux／misc
     const all = [...d.majorStars, ...d.auxStars, ...d.miscStars];
     expect(all.map((x) => x.id).sort(), where).toEqual([...p.stars].sort());
@@ -196,5 +199,5 @@ describe("命盤 DTO 與引擎一致（固定種子）", () => {
     expect(counts.chart).toBe(CHARTS_WANTED);
     for (const k of ["needs-input-fix", "upstream", "taiwan", "clock", "empty", "withAsOf", "decadal"] as const) expect(counts[k], `${k} ${JSON.stringify(counts)}`).toBeGreaterThan(50);
     console.info(`[chart-dto] 抽了 ${n} 組：${JSON.stringify(counts)}`);
-  });
+  }, 60_000); // 1,000 張盤，單獨約 1.4 秒；整套平行跑時會超過 vitest 預設的 5 秒
 });

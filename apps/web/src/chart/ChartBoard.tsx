@@ -3,13 +3,19 @@
 // 版面（DESIGN.md「命盤的視覺語言」）：4×4 固定地支位置，中央 2×2 放命盤資訊。每格固定家具：
 //   左上 宮名與命／身標記 · 中間 星曜（主星、輔煞、雜曜三層）· 左下 大限歲數 · 右下 宮干支
 // 時間層（大限、流年）的命宮與四化畫在格子上方一層（data-layer-ming 與 .star-layer-sihua），不改格子本身的顏色。
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import type {ChartDto, ChartPalaceDto, ChartStarDto} from '@ziwei/contracts';
-import type {BranchId, SihuaId, StarId} from '@ziwei/domain';
+import type {BranchId, PalaceId, SihuaId, StarId} from '@ziwei/domain';
 import {displayedBrightness} from './brightness';
 import {branchName, ganzhiName, palaceFullName, palaceName, sihuaFullName, sihuaName, starName} from './labels';
 import type {LayerView} from './time-layers';
+import {BoardOverlay} from './BoardOverlay';
+import {defaultBoardState, focusPalace} from './board-state';
+import type {BoardState} from './board-state';
+import {sanfangOf} from './relations';
+import {starStep} from './reveal';
+import type {RevealStepId} from './reveal';
 
 /**
  * 十二地支在 4×4 盤面上的固定位置（巳午未申在上排，寅在左下，順時針）。
@@ -56,12 +62,22 @@ interface StarProps {
   layerSihua: SihuaId | undefined;
   layerPrefix: string;
   isBorrowed?: boolean;
+  /** 安星順序播放中：這顆星所屬的步驟還沒到 */
+  isPending: (step: RevealStepId) => boolean;
+  /** 同一步內的出場順序（宮序），錯開出現 */
+  order: number;
 }
 
-function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false}: StarProps) {
+function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false, isPending, order}: StarProps) {
   const brightness = displayedBrightness(star);
   return (
-    <li className={`star star-${tier}`} data-borrowed={isBorrowed || undefined}>
+    <li
+      className={`star star-${tier}`}
+      data-star={star.id}
+      data-borrowed={isBorrowed || undefined}
+      data-reveal={isPending(starStep(tier, star.id)) ? 'pending' : undefined}
+      style={{'--reveal-order': order} as React.CSSProperties}
+    >
       <span className="star-name">{starName(star.id)}</span>
       {brightness !== null && <span className="star-brightness">{brightness}</span>}
       {star.natalSihua !== null && (
@@ -70,7 +86,7 @@ function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false}: Sta
         </span>
       )}
       {layerSihua !== undefined && (
-        <span className={`star-sihua star-layer-sihua sihua-${layerSihua}`} title={`${layerPrefix}${sihuaFullName(layerSihua)}`}>
+        <span key={layerPrefix} className={`star-sihua star-layer-sihua sihua-${layerSihua}`} title={`${layerPrefix}${sihuaFullName(layerSihua)}`}>
           {layerPrefix}
           {sihuaName(layerSihua)}
         </span>
@@ -112,11 +128,15 @@ interface PalaceCellProps {
   view: LayerView;
   layerSihua: ReadonlyMap<StarId, SihuaId>;
   isSelected: boolean;
+  /** 三方四正中的角色；不在三方四正裡是 undefined */
+  sanfangRole: 'self' | 'trine' | 'opposite' | undefined;
+  isPending: (step: RevealStepId) => boolean;
+  order: number;
   onSelect: (b: BranchId) => void;
   onMove: (from: BranchId, key: string) => void;
 }
 
-function PalaceCell({chart, palace, view, layerSihua, isSelected, onSelect, onMove}: PalaceCellProps) {
+function PalaceCell({chart, palace, view, layerSihua, isSelected, sanfangRole, isPending, order, onSelect, onMove}: PalaceCellProps) {
   const pos = BRANCH_CELLS[palace.branch];
   const prefix = view.kind === 'active' ? view.prefix : '';
   const isLayerMing = view.kind === 'active' && view.palaceBranch === palace.branch;
@@ -130,36 +150,41 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, onSelect, onMo
   return (
     <section
       className="palace"
-      style={{gridColumn: pos.col, gridRow: pos.row}}
       tabIndex={0}
       aria-label={palaceSpeech(chart, palace, view, layerSihua)}
       aria-current={isSelected ? 'true' : undefined}
       data-branch={palace.branch}
       data-ming={palace.isMing || undefined}
       data-layer-ming={isLayerMing || undefined}
+      data-sanfang={sanfangRole}
+      style={{gridColumn: pos.col, gridRow: pos.row, '--reveal-order': order} as React.CSSProperties}
       onFocus={() => onSelect(palace.branch)}
       onClick={() => onSelect(palace.branch)}
       onKeyDown={onKeyDown}
     >
-      <header className="palace-head" aria-hidden="true">
+      <header className="palace-head" aria-hidden="true" data-reveal={isPending('frame') ? 'pending' : undefined}>
         <span className="palace-name">{palaceName(chart.palaceNaming, palace.palace)}</span>
         {palace.isShen && <span className="palace-tag">身宮</span>}
-        {isLayerMing && view.kind === 'active' && <span className="palace-tag palace-tag-layer">{view.mingLabel}</span>}
+        {isLayerMing && view.kind === 'active' && (
+          <span key={view.layer} className="palace-tag palace-tag-layer">
+            {view.mingLabel}
+          </span>
+        )}
       </header>
       <div className="palace-stars" aria-hidden="true">
         {palace.majorStars.length > 0 ? (
           <ul className="star-row star-row-major">
             {palace.majorStars.map((s) => (
-              <StarItem key={s.id} star={s} tier="major" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} />
+              <StarItem key={s.id} star={s} tier="major" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} isPending={isPending} order={order} />
             ))}
           </ul>
         ) : (
           <div className="palace-borrowed">
-            <span className="borrowed-tag">空宮・借{borrowed ? branchName(borrowed.branch) : ''}</span>
+            <span className="borrowed-tag" data-reveal={isPending('major') ? 'pending' : undefined}>空宮・借{borrowed ? branchName(borrowed.branch) : ''}</span>
             {borrowed && (
               <ul className="star-row star-row-major">
                 {borrowed.majorStars.map((s) => (
-                  <StarItem key={s.id} star={s} tier="major" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} isBorrowed />
+                  <StarItem key={s.id} star={s} tier="major" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} isBorrowed isPending={isPending} order={order} />
                 ))}
               </ul>
             )}
@@ -168,14 +193,14 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, onSelect, onMo
         {palace.auxStars.length > 0 && (
           <ul className="star-row star-row-aux">
             {palace.auxStars.map((s) => (
-              <StarItem key={s.id} star={s} tier="aux" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} />
+              <StarItem key={s.id} star={s} tier="aux" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} isPending={isPending} order={order} />
             ))}
           </ul>
         )}
         {palace.miscStars.length > 0 && (
           <ul className="star-row star-row-misc">
             {palace.miscStars.map((s) => (
-              <StarItem key={s.id} star={s} tier="misc" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} />
+              <StarItem key={s.id} star={s} tier="misc" layerSihua={layerSihua.get(s.id)} layerPrefix={prefix} isPending={isPending} order={order} />
             ))}
           </ul>
         )}
@@ -195,41 +220,59 @@ interface ChartBoardProps {
   view: LayerView;
   /** 中央 2×2 的內容（五行局、四柱、出生資料回顯） */
   center: React.ReactNode;
-  /** 選取的宮位改變時通知（宮位詳情用）；不給就只在盤內記住 */
-  onSelect?: (b: BranchId) => void;
+  /**
+   * 視覺狀態（聚焦宮位、四化路徑、三方四正；時間層由 view 帶入）。形狀同 AG-UI 共享狀態，見 board-state.ts。
+   * 不給就由盤內自己記住聚焦（測試與只看盤的場合）。
+   */
+  state?: BoardState;
+  /** 使用者聚焦（點選、Tab、方向鍵）某一宮 */
+  onFocusPalace?: (p: PalaceId) => void;
+  /** 安星順序播放中，哪些步驟還沒到；不給＝全部顯示 */
+  isPending?: (step: RevealStepId) => boolean;
 }
 
-export function ChartBoard({chart, view, center, onSelect}: ChartBoardProps) {
-  const ming = chart.palaces.find((p) => p.isMing);
-  const [selected, setSelected] = useState<BranchId>(ming?.branch ?? 'yin');
+const NEVER_PENDING = () => false;
+
+export function ChartBoard({chart, view, center, state: controlled, onFocusPalace, isPending = NEVER_PENDING}: ChartBoardProps) {
+  const [local, setLocal] = useState<BoardState>(() => defaultBoardState(chart));
+  const state = controlled ?? local;
+  const gridRef = useRef<HTMLDivElement>(null);
   const layerSihua = useMemo(() => layerSihuaByStar(view), [view]);
+  const focusedBranch = state.focusPalace === null ? null : (chart.palaces.find((p) => p.palace === state.focusPalace)?.branch ?? null);
+  const sf = state.sanfang === null ? null : sanfangOf(chart, chart.palaces.find((p) => p.palace === state.sanfang)!.branch);
+  const roleOf = (b: BranchId) => (sf === null ? undefined : sf.self === b ? 'self' : sf.opposite === b ? 'opposite' : sf.trines.includes(b) ? 'trine' : undefined);
   const select = (b: BranchId) => {
-    setSelected(b);
-    onSelect?.(b);
+    const p = chart.palaces.find((x) => x.branch === b)!.palace;
+    if (controlled) onFocusPalace?.(p);
+    else setLocal((s) => focusPalace(s, p));
   };
   const move = (from: BranchId, key: string) => {
     const to = neighbor(from, key);
-    if (to) document.querySelector<HTMLElement>(`.palace[data-branch="${to}"]`)?.focus();
+    if (to) gridRef.current?.querySelector<HTMLElement>(`.palace[data-branch="${to}"]`)?.focus();
   };
   return (
-    <figure className="board" aria-labelledby="board-caption">
+    <figure className="board" aria-labelledby="board-caption" data-sanfang-on={sf !== null || undefined}>
       <figcaption id="board-caption" className="visually-hidden">
         十二宮命盤。每一宮可以用 Tab 或方向鍵聚焦，聚焦後下方顯示這一宮的完整星曜。
       </figcaption>
-      <div className="board-grid">
-        {chart.palaces.map((p) => (
+      <div className="board-grid" ref={gridRef}>
+        {chart.palaces.map((p, i) => (
           <PalaceCell
             key={p.branch}
             chart={chart}
             palace={p}
             view={view}
             layerSihua={layerSihua}
-            isSelected={selected === p.branch}
+            isSelected={focusedBranch === p.branch}
+            sanfangRole={roleOf(p.branch)}
+            isPending={isPending}
+            order={i}
             onSelect={select}
             onMove={move}
           />
         ))}
         <div className="board-center">{center}</div>
+        <BoardOverlay chart={chart} view={view} state={state} gridRef={gridRef} />
       </div>
     </figure>
   );

@@ -89,3 +89,29 @@ describe('十二宮命盤：內容與可及性', () => {
     expect(document.activeElement).toBe(cellOf(container, 'you')); // 跳過中宮到右欄
   });
 });
+
+describe('十二宮命盤：視覺狀態由同一組 props 驅動', () => {
+  it('三方四正：恰好四格帶 data-sanfang，角色與 relations 一致', async () => {
+    const {defaultBoardState} = await import('../src/chart/board-state');
+    const {sanfangOf} = await import('../src/chart/relations');
+    const ming = CHART.palaces.find((p) => p.isMing)!;
+    const state = {...defaultBoardState(CHART), sanfang: ming.palace};
+    const {container} = render(<ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} state={state} />);
+    const lit = [...container.querySelectorAll<HTMLElement>('.palace[data-sanfang]')];
+    expect(lit).toHaveLength(4);
+    const sf = sanfangOf(CHART, ming.branch);
+    expect(cellOf(container, sf.opposite).dataset.sanfang).toBe('opposite');
+    expect(cellOf(container, ming.branch).dataset.sanfang).toBe('self');
+    expect(container.querySelector('.board')!.hasAttribute('data-sanfang-on')).toBe(true);
+  });
+
+  it('安星順序：還沒輪到的步驟標成 pending，主星與宮名分屬不同步', () => {
+    const {container} = render(
+      <ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} isPending={(id) => id !== 'frame'} />,
+    );
+    expect(container.querySelectorAll('.palace-head[data-reveal="pending"]')).toHaveLength(0);
+    const majors = container.querySelectorAll('.star-major');
+    expect(majors.length).toBeGreaterThan(0);
+    expect([...majors].every((e) => e.getAttribute('data-reveal') === 'pending')).toBe(true);
+  });
+});

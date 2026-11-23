@@ -25,7 +25,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2b（渲染樣板與選句）、P4-3（命盤動畫）平行進行；P3-4b 要等 P2-3e。
+- **下一步**：P2-3d2a（否定事實、結構規則、`units:build` 陷阱）→ P2-3d2b（渲染樣板出現條件與選句規則）→ P2-3e → P2-3f。P2-3d2b（渲染樣板與選句）進行中；P3-4b 要等 P2-3e。
 - **待審（上線後一次審）**：① 畫面亮度要用上游表還是 v4 表（主星 168 格中粗分 34 格不同，畫面若用上游表，會和斷語互相矛盾）；② 「基于倪师 168 主辅煞组合矩阵」整段算不算 NC（目前保守視為 NC）；③ 507 份去倪師草稿逐份審（報告 `scratchpad/p2-4-report.md` §7 有 10 筆對照）。起草規則是「只屬於倪師的論點整句刪掉，不轉述成一般斷語」，草稿全部是 pending，關閉倪師層時沒審過的 mixed 單元直接移除；④ 上游的古籍全部是改寫、沒有公有領域原文，要不要另外匯入維基文庫的原文；⑥ 設計方向「預報圖」由 Impeccable 抽籤指定，沒有經過使用者挑選（`apps/web/DESIGN.md`）；⑤ 歸納門檻（析取最多 32 項、留出兩半都錯才降級）由 agent 自定，沒有外部依據。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -88,7 +88,7 @@
 | P4-1 | ✅ 完成並驗證 | 設計方向「預報圖」（命盤是地形，AI 解讀是預報註記），寫在 `apps/web/DESIGN.md`；Impeccable 的產品脈絡輸入檔是 `apps/web/PRODUCT.md`（工具輸入，不是專案文件）。Astryx 主題 `yubao` 有亮色與暗色，中文字型 Noto Sans TC（OFL 1.1，自架）。`@ziwei/web` 有 `/`、`/chart`、`/account` 與 404；還沒接上的內容一律用 `<Pending>` 標「尚未接上」。頁尾有健康聲明（取自 contracts）、v4 CC BY 來源、倪師非商用聲明、三個 MIT 上游 | `apps/web/**` | 主線：build 成功、typecheck 0；看了命盤頁的截圖。Playwright 跑 11 個情境（三個畫面 × 亮色／暗色／390px），console、請求錯誤、橫向溢出都是 0。主線刪掉頁尾「古籍原文屬公有領域」，因為 P2-4 證實上游的古籍全部是改寫。**未覆蓋**：主 JS gzip 328 KB，超過 300 KB 預算；停用元件的對比偏低；Firefox、Safari、鍵盤與報讀器沒測；Impeccable 沒有做使用者訪談，方向是抽籤選的 |
 | P4-2 | ✅ 完成並驗證 | 排盤表單（公曆／民國含民前、國曆／農曆含閏月、台灣縣市加鐘點或直接選時辰、進階裡選設定組），處理三種結果：命盤、重疊二選一、指出要修的欄位。十二宮命盤元件吃 contracts 的 DTO，宮名取自 domain 的 `PALACE_NAMES`，亮度先顯示上游表（單一常數，沒有 UI 開關）。390px 仍是 4×4，雜曜移到盤下的宮位詳情。鍵盤可以操作。「今天」由瀏覽器日期轉成 asOf 送給後端。**缺口**：「沒有閏月的年份不能勾閏月」做不到，因為契約沒有年份的閏月資料，目前送出後才由後端回 `invalid-lunar-date`，由 P4-2b 補 | `apps/web/**` | 主線：web 24 項過、typecheck 0、build 成功；看了命盤截圖（民國 79 年 1 月 1 日 08:00 臺北 → 辰時、真太陽時 08:03）。Playwright 對真的 API 跑 10 個情境（含 429、500、斷線後重試），共 21 張截圖。探針：宮名寫死時，紅在「宮名等於 PALACE_NAMES」。根目錄 `pnpm test` 改成也跑 web 的測試。**未覆蓋**：主 JS gzip 379 KB（預算 300 KB）；Firefox、Safari、報讀器沒測 |
 | P4-2b | ✅ 完成並驗證 | 新增 `GET /calendar/lunar-years/:year?profile=&era=`，匿名，與排盤共用速率限制。回傳兩種：`lunar-year` 給 leapMonth（沒有閏月是 null）與各月天數；`not-accepted` 給受理區間。資料只讀引擎，民國年由後端換算。前端在沒有閏月的年份停用勾選框並寫出原因，閏月年只有選到該月才能勾；日數超過該月天數時在欄位上提示；查詢失敗時寫「無法預先確認」 | `apps/api/**`、`packages/contracts/**`、`apps/web/**` | 主線：實打 2023 年回閏二月、2024 年回 null、上游口徑查 2051 年回 not-accepted；apps/api 96 過、web 33 過、typecheck 0。Playwright 對真的 API 跑 22 項，console 0。探針：閏月固定回 null 時，API 測試紅 2 項。測試工具給 API 的啟動時限從 20 秒放寬到 60 秒，因為機器忙時 tsx 冷啟動會超過 20 秒 |
-| P4-3 | 🔄 進行中 | 動畫：安星順序、四化飛線、三方四正、時間層切換（遵守 reduced-motion） | `apps/web/**` | 錄影；reduced-motion 下不動 |
+| P4-3 | ✅ 完成並驗證 | 四種動畫由一組狀態驅動（`apps/web/src/chart/board-state.ts`，形狀照後端 `ui-state.ts`）：安星順序（命身宮 → 主星 → 輔星 → 煞星 → 雜曜，分步取自 DTO 分組與 domain 分類，可跳過、可重播）；時間層四化路徑；三方四正（DTO 的 `sanfang`，後端由 engine 的 `sanFang` 填入）；切換時間層時命宮外框跟著滑動。只動 transform 與 opacity，reduced-motion 下歸零。宮干飛化缺資料，標「尚未接上」 | `apps/web/**`、`packages/contracts`、`apps/api/src/charts/chart-dto.ts` | 主線：`pnpm test` 853 過、web 64 過、typecheck 0。偵測器 `apps/web/test/layering.test.ts` 禁止前端依賴 engine、knowledge、agent、pipelines；探針會紅。主線第一次驗收時發現前端 import 了 engine，退回修正。錄影 6 段 console 0，無長任務，最大 frame 間隔 17ms。sanfang 在 1,000 張盤上逐宮一致。主 JS gzip 392 KB。**未覆蓋**：390px 與暗色主題的動畫沒錄；四化線會壓到星名；安星順序約 14 秒，可能偏長 |
 | P4-4 | ⬜ 未開始 | 對話介面：接 AG-UI 的 `@ag-ui/client`；AI 指盤反映到命盤；反問 UI；取消（`code: "abort"` 不顯示成錯誤）；出處卡；帳號與命盤清單 | `apps/web/**` | 瀏覽器實測整個流程，含中斷、續跑、取消 |
 
 ## 阻塞中

@@ -48,6 +48,7 @@ PostgreSQL 17
 
 ```
 packages/domain      列舉與型別的唯一決定點
+packages/zh          簡轉繁的唯一決定點（不依賴其他套件）
       ▲
 packages/engine      排盤（純函式）
       ▲
@@ -74,6 +75,7 @@ apps/api             NestJS：帳號、額度、命盤、對話、AG-UI 端點
 | `apps/web` | React 前端 |
 | `apps/api` | NestJS 後端 |
 | `packages/domain` | 列舉、型別、繁體顯示名 |
+| `packages/zh` | 簡轉繁：OpenCC 字表＋術語保護表 |
 | `packages/engine` | 排盤引擎 |
 | `packages/knowledge` | 圖譜的載入與查詢 |
 | `packages/agent` | LLM 閘道、agent 迴圈、AG-UI 事件轉接 |

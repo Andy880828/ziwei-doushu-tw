@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "@ziwei/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@ziwei/zh": "workspace:*"
   }
 }

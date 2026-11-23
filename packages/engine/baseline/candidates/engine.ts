@@ -122,7 +122,7 @@ function upstreamHoroscope(input: HoroscopeInput): unknown {
  * 《全書》三張格表的上游格名（簡體，上游 patterns-ding{gui,fu,pin}.ts 的 name），依原書序號從 1 起排。
  * 只用在差分的轉換；引擎與 domain 只有繁體名。
  */
-const QUANSHU_UPSTREAM_NAMES: Readonly<Record<QuanshuTableId, readonly string[]>> = {
+export const QUANSHU_UPSTREAM_NAMES: Readonly<Record<QuanshuTableId, readonly string[]>> = {
   dinggui: ["日月夹命", "日出扶桑", "月落亥宫", "月生沧海", "辅弼拱主", "君臣庆会", "财印夹禄", "禄马佩印", "坐贵向贵", "马头带剑", "七杀朝斗", "日月并明", "明珠出海", "日月同临", "刑囚夹印", "科权禄拱", "贪火相逢", "武曲守垣", "府相朝垣", "紫府朝垣", "文星暗拱", "权禄生逢", "羊刃入庙", "巨机居卯", "明禄暗禄", "科明暗禄", "金舆扶驾"],
   dingfu: ["财荫夹印", "日月夹财", "财禄夹马", "荫印拱身", "日月照璧", "金灿光辉"],
   dingpin: ["生不逢时", "禄逢两杀", "马落空亡", "日月藏辉", "财与囚仇", "一生孤贫", "君子在野", "两重华盖"],
@@ -136,7 +136,7 @@ const upstreamGe = (table: QuanshuTableId) => (g: GeDef): { no: number; name: st
 };
 
 /** 上游〈定杂局〉的格名（簡體） */
-const UPSTREAM_ZA_NAME: Readonly<Record<DingZaNo, string>> = { 1: "风云际会", 2: "锦上添花", 3: "禄衰马困", 4: "衣锦还乡", 5: "步数无依", 6: "水上驾星", 7: "吉凶相伴", 8: "枯木逢春" };
+export const UPSTREAM_ZA_NAME: Readonly<Record<DingZaNo, string>> = { 1: "风云际会", 2: "锦上添花", 3: "禄衰马困", 4: "衣锦还乡", 5: "步数无依", 6: "水上驾星", 7: "吉凶相伴", 8: "枯木逢春" };
 /** 上游雜局的 unit 字串 */
 const UPSTREAM_ZA_UNIT = { decadal: "大限", yearly: "流年" } as const;
 
@@ -153,7 +153,7 @@ const upstreamZa = (h: DingZaHit): object => ({
 });
 
 /** 主格局的上游格名（簡體，上游 patterns.ts 的 Pattern.name）；{star} 代入上游星名 */
-const UPSTREAM_MAIN_NAME: Readonly<Record<MainPatternId, string>> = {
+export const UPSTREAM_MAIN_NAME: Readonly<Record<MainPatternId, string>> = {
   junChenQingHui: "君臣庆会", ziFuTongGong: "紫府同宫", fuXiangChaoYuan: "府相朝垣", yangLiangChangLu: "阳梁昌禄",
   huoTan: "火贪格", lingTan: "铃贪格", wuTan: "武贪格", shaPoLang: "杀破狼", jiYueTongLiang: "机月同梁",
   lianZhenTianXiang: "廉贞天相格", wuQuQiSha: "武曲七杀", tianTongTianLiang: "天同天梁格", riYueTongGong: "日月同宫",
@@ -169,7 +169,7 @@ const UPSTREAM_MAIN_NAME: Readonly<Record<MainPatternId, string>> = {
 };
 
 /** 主格局條件標籤的上游原字串（簡體，上游 patterns.ts 偵測器裡的 required／bonus／breaking）；{star} 代入上游星名 */
-const UPSTREAM_CONDITION: Readonly<Record<MainConditionId, string>> = {
+export const UPSTREAM_CONDITION: Readonly<Record<MainConditionId, string>> = {
   ziWeiRuMing: "紫微入命",
   zuoYouHuiSanFangSiZheng: "左辅右弼同会三方四正",
   zaiHuiChangHuoQu: "再会文昌或文曲",

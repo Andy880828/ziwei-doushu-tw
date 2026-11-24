@@ -7,11 +7,18 @@
 //   - RUN_ERROR 的 message 是後端的固定文案，這裡不顯示它；依 code 分類成固定文案（FAILURE_TEXT）。
 import {EventType} from '@ag-ui/core';
 import type {BaseEvent, Interrupt} from '@ag-ui/core';
+import type {PalaceId} from '@ziwei/domain';
+import {parseSummaryCard} from '../a2ui/summary-card';
 
 export type Segment =
   | {kind: 'text'; messageId: string; text: string}
   | {kind: 'thinking'; messageId: string; text: string}
-  | {kind: 'tool'; toolCallId: string; name: string; args: string; result: string | null};
+  | {kind: 'tool'; toolCallId: string; name: string; args: string; result: string | null}
+  /**
+   * ACTIVITY_SNAPSHOT（A2UI 小結卡）。content 是跨邊界輸入，原樣保存、渲染前才驗（a2ui/summary-card.ts）；
+   * messageId 同一個就是同一張卡（重送取代，不重複）。
+   */
+  | {kind: 'activity'; messageId: string; activityType: string; content: unknown};
 
 export type AssistantStatus = 'streaming' | 'done' | 'cancelled' | 'failed';
 
@@ -144,6 +151,25 @@ const appendTo = (segments: readonly Segment[], kind: 'text' | 'thinking', messa
 const updateTool = (segments: readonly Segment[], id: string, f: (s: Extract<Segment, {kind: 'tool'}>) => Segment): Segment[] =>
   segments.map((s) => (s.kind === 'tool' && s.toolCallId === id ? f(s) : s));
 
+/** 同一個 messageId 取代，沒有就接在最後（它前面一定是產生它的那個工具呼叫：後端先送 ACTIVITY_SNAPSHOT 才送該工具的 TOOL_CALL_RESULT） */
+export const upsertActivity = (segments: readonly Segment[], seg: Extract<Segment, {kind: 'activity'}>): Segment[] =>
+  segments.some((s) => s.kind === 'activity' && s.messageId === seg.messageId) ? segments.map((s) => (s.kind === 'activity' && s.messageId === seg.messageId ? seg : s)) : [...segments, seg];
+
+/** 最新一張（驗得過的）小結卡指到的宮位，順序就是盤上的編號；整段對話都沒有卡回 null */
+export function latestCardPalaces(items: readonly ChatItem[]): PalaceId[] | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]!;
+    if (it.kind !== 'assistant') continue;
+    for (let j = it.segments.length - 1; j >= 0; j--) {
+      const seg = it.segments[j]!;
+      if (seg.kind !== 'activity') continue;
+      const card = parseSummaryCard(seg.activityType, seg.content);
+      if (card) return card.palaces.map((p) => p.palace);
+    }
+  }
+  return null;
+}
+
 /** 結束這一輪的 assistant 項目；沒有任何內容又是正常結束的就拿掉（例如一開始就反問） */
 function finishStreaming(state: ChatState, status: AssistantStatus): ChatState {
   const i = lastAssistantIndex(state.items);
@@ -186,6 +212,8 @@ function onEvent(state: ChatState, e: BaseEvent): ChatState {
       return updateStreaming(state, (a) => ({...a, segments: updateTool(a.segments, String(ev.toolCallId), (s) => ({...s, args: s.args + String(ev.delta)}))}));
     case EventType.TOOL_CALL_RESULT:
       return updateStreaming(state, (a) => ({...a, segments: updateTool(a.segments, String(ev.toolCallId), (s) => ({...s, result: String(ev.content)}))}));
+    case EventType.ACTIVITY_SNAPSHOT:
+      return updateStreaming(state, (a) => ({...a, segments: upsertActivity(a.segments, {kind: 'activity', messageId: String(ev.messageId), activityType: String(ev.activityType), content: ev.content})}));
     case EventType.RUN_FINISHED: {
       const outcome = ev.outcome as {type?: string; interrupts?: Interrupt[]} | undefined;
       const done = finishStreaming(state, 'done');

@@ -1,6 +1,7 @@
 // 對話的讀取與刪除 API。寫入由 P3-3 的 AG-UI 端點經 conversations.repo.ts 進行，這裡不開放。
 // 別人的對話回 404，理由同 charts.controller.ts。
 import { Controller, Delete, Get, HttpCode, Inject, Param, Query } from "@nestjs/common";
+import { activityMessageId } from "@ziwei/agent";
 import { z } from "zod";
 import type { UserRow } from "../accounts/users.repo.ts";
 import type { Db } from "../db/pool.ts";
@@ -28,6 +29,13 @@ function publicInterrupts(pending: readonly unknown[]): unknown[] {
   });
 }
 
+interface ActivityView {
+  toolUseId: string;
+  messageId: string;
+  activityType: string;
+  content: Record<string, unknown>;
+}
+
 @Controller("conversations")
 export class ConversationsController {
   private readonly log: Logger;
@@ -46,10 +54,14 @@ export class ConversationsController {
   }
 
   @Get(":id")
-  async get(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<{ conversation: ReturnType<typeof view> & { messages: unknown[]; pendingInterrupts: unknown[] } }> {
+  async get(@CurrentUser() user: UserRow, @Param("id") rawId: string): Promise<{ conversation: ReturnType<typeof view> & { messages: unknown[]; pendingInterrupts: unknown[]; activities: ActivityView[] } }> {
     const conv = await getConversation(this.db, user.id, parseInput(idParam, rawId, "id"));
     if (!conv) throw notFound("這個對話");
-    return { conversation: { ...view(conv), messages: conv.messages, pendingInterrupts: publicInterrupts(conv.pendingInterrupts) } };
+    return { conversation: { ...view(conv), messages: conv.messages, pendingInterrupts: publicInterrupts(conv.pendingInterrupts),
+        // 依送出順序；前端用 toolUseId 對回對話裡的 tool_use 位置，messageId 與即時串流的 ACTIVITY_SNAPSHOT 相同
+        activities: conv.activities.map((a) => ({ toolUseId: a.toolUseId, messageId: activityMessageId(a.toolUseId), activityType: a.activityType, content: a.content })),
+      },
+    };
   }
 
   @Delete(":id")

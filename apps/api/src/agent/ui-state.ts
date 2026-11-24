@@ -7,9 +7,7 @@
 //   - 列舉值一律取自 @ziwei/domain。
 //
 // chartId 的權威來源是後端：既有對話用對話綁定的那張盤；新對話用驗證過所有權的那張盤。前端送別的值會被校正。
-// 出處卡（sourceCard）只放主題、asOf 與單元鍵；鍵必須是這張盤在這個主題、這個 asOf 查得到的（由呼叫端注入的 validCard 判斷），
-// 否則整欄退回 null。卡片內容由前端拿這些 id 打 GET /charts/:id/sources 取。
-import { sourceCardStateSchema, type SourceCardState } from "@ziwei/contracts";
+// 小結卡不在共享狀態裡：它是 activity（ACTIVITY_SNAPSHOT），由後端落庫，前端不送回來。
 import { PALACES, SIHUA, TIME_LAYERS, type PalaceId, type SihuaId, type TimeLayerId } from "@ziwei/domain";
 import type { StateAdapter } from "@ziwei/agent";
 import type { ChartContext } from "./chart-view.ts";
@@ -30,18 +28,16 @@ export interface UiState {
   sihuaPath: { fromPalace: PalaceId; sihua: SihuaId[] } | null;
   /** 點亮哪一宮的三方四正 */
   sanfang: PalaceId | null;
-  /** 畫面上的出處卡：AI 用 show_source 指出的單元（只有 id） */
-  sourceCard: SourceCardState | null;
 }
 
-export const UI_STATE_KEYS = ["chartId", "timeLayer", "focusPalace", "sihuaPath", "sanfang", "sourceCard"] as const satisfies readonly (keyof UiState)[];
+export const UI_STATE_KEYS = ["chartId", "timeLayer", "focusPalace", "sihuaPath", "sanfang"] as const satisfies readonly (keyof UiState)[];
 
 const isPalace = (v: unknown): v is PalaceId => typeof v === "string" && PALACES.some((p) => p.id === v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const sameKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).length === keys.length && keys.every((k) => k in o);
 
 export function defaultUiState(chartId: string): UiState {
-  return { chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null };
+  return { chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null };
 }
 
 /** 時間層是否落在這張盤的範圍內（大限序號、流年年份）。工具與 sanitize 共用。 */
@@ -73,11 +69,8 @@ export interface SanitizeReport {
   correctedFields: string[];
 }
 
-/** 出處卡的單元是否確實是這張盤查得到的（主題、asOf、每個鍵）。由端點用知識圖譜建好注入 */
-export type SourceCardCheck = (card: SourceCardState) => boolean;
-
 /** 逐欄驗證前端送來的 state。 */
-export function sanitizeUiState(ctx: ChartContext, raw: unknown, validCard: SourceCardCheck): SanitizeReport {
+export function sanitizeUiState(ctx: ChartContext, raw: unknown): SanitizeReport {
   const r = isRecord(raw) ? raw : {};
   const fields: string[] = [];
   if (!isRecord(raw)) fields.push("(root)");
@@ -110,21 +103,14 @@ export function sanitizeUiState(ctx: ChartContext, raw: unknown, validCard: Sour
   if (r.sanfang === null || isPalace(r.sanfang)) sanfang = r.sanfang;
   else fields.push("sanfang");
 
-  let sourceCard: SourceCardState | null = null;
-  if (r.sourceCard !== null) {
-    const c = sourceCardStateSchema.safeParse(r.sourceCard);
-    if (c.success && validCard(c.data)) sourceCard = c.data;
-    else fields.push("sourceCard");
-  }
-
-  return { state: { chartId: ctx.chartId, timeLayer, focusPalace, sihuaPath, sanfang, sourceCard }, corrected: fields.length > 0, correctedFields: fields };
+  return { state: { chartId: ctx.chartId, timeLayer, focusPalace, sihuaPath, sanfang }, corrected: fields.length > 0, correctedFields: fields };
 }
 
 /** 給 @ziwei/agent 迴圈用的 StateAdapter。onCorrected 只拿到欄位名稱（給 log）。 */
-export function uiStateAdapter(ctx: ChartContext, validCard: SourceCardCheck, onCorrected: (fields: string[]) => void): StateAdapter<UiState> {
+export function uiStateAdapter(ctx: ChartContext, onCorrected: (fields: string[]) => void): StateAdapter<UiState> {
   return {
     sanitize(raw) {
-      const r = sanitizeUiState(ctx, raw, validCard);
+      const r = sanitizeUiState(ctx, raw);
       if (r.corrected) onCorrected(r.correctedFields);
       return { state: r.state, corrected: r.corrected };
     },

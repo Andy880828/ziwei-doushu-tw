@@ -8,7 +8,7 @@ export const FAKE_MODEL = "fake-model";
 /** 單價：每百萬 token 輸入 2、輸出 10 美元（數字只是測試用） */
 export const FAKE_PRICE_TABLE = JSON.stringify({ [FAKE_MODEL]: { inputPerMTok: "2", outputPerMTok: "10", cacheReadPerMTok: "0.1", cacheWrite5mPerMTok: "2.5", cacheWrite1hPerMTok: "4" } });
 
-export type Block = { type: "text"; text: string } | { type: "tool_use"; name: string; input: unknown };
+export type Block = { type: "text"; text: string } | { type: "tool_use"; name: string; input: unknown; /** 指定 tool_use id（測試要對回 activity 時用）；不給就隨機 */ id?: string };
 
 export interface Script {
   blocks: Block[];
@@ -81,7 +81,7 @@ async function play(res: ServerResponse, s: Script, callId: string | null): Prom
         sse(res, "content_block_delta", { index, delta: { type: "text_delta", text: b.text.slice(half) } });
       }
     } else {
-      const id = `toolu_fake_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
+      const id = b.id ?? `toolu_fake_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
       sse(res, "content_block_start", { index, content_block: { type: "tool_use", id, name: b.name, input: {} } });
       sse(res, "content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(b.input) } });
     }

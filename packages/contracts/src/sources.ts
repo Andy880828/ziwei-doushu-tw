@@ -38,7 +38,7 @@ export const countUnitKeys = (text: string): number => text.match(embeddedUnitKe
 /**
  * 把 AI 文字裡的單元鍵拿掉（畫面不顯示內部鍵）。選「移除」而不是換成可點的標記：
  * 模型寫的鍵不保證在目前打開的出處卡裡（P5-2 實測 content:11551 就不在），可點的標記會指向不存在的東西；
- * 出處只有 show_source 打開的那張卡可信。
+ * 出處只有 show_summary 小結卡引用的單元可信。
  * 整組括號裡只有單元鍵與分隔符的（「（content:1、content:2）」）連括號一起拿掉；其餘的鍵只拿掉鍵本身與緊貼的分隔符。
  */
 export function stripUnitKeys(text: string): string {
@@ -51,7 +51,7 @@ export function stripUnitKeys(text: string): string {
 }
 export const readingUnitKey = (category: ReadingUnitCategory, id: number): string => `${category}:${id}`;
 
-/** 一張出處卡最多幾個單元：AI 一次指出處只指它正在講的那幾句 */
+/** 出處端點一次最多查幾個單元（小結卡的引文上限是 SUMMARY_CARD_MAX_QUOTES，這裡留有餘裕） */
 export const SOURCE_CARD_MAX_UNITS = 8;
 
 export const topicIdSchema = z.enum(ids(TOPICS));
@@ -61,13 +61,6 @@ export const readingUnitKeysSchema = z
   .min(1, { message: "至少要一個單元" })
   .max(SOURCE_CARD_MAX_UNITS, { message: `最多 ${SOURCE_CARD_MAX_UNITS} 個單元` })
   .refine((a) => new Set(a).size === a.length, { message: "單元 id 不可重複" });
-
-/**
- * 共享狀態裡的出處卡（AG-UI state 的 sourceCard 欄位）：只放 id，不放內容。
- * asOf 是 AI 查詢時用的「現在」（影響「目前大限」類的條件）；取卡片內容時用同一個 asOf 重查，才查得到同一份讀本。
- */
-export const sourceCardStateSchema = z.strictObject({ topic: topicIdSchema, asOf: asOfSchema, units: readingUnitKeysSchema });
-export type SourceCardState = z.infer<typeof sourceCardStateSchema>;
 
 /** GET /charts/:id/sources 的查詢參數。units 是逗號分隔的單元鍵 */
 export const sourceCardsQuerySchema = z.strictObject({
@@ -106,11 +99,18 @@ export const sourceCardSchema = z.strictObject({
 });
 export type SourceCardDto = z.infer<typeof sourceCardSchema>;
 
+/** 逐單元回報：查得到是 ok（帶內容），這張盤這個主題讀本裡沒有它是 unavailable（使用者沒有任何事可做，不影響其他單元） */
+export const sourceUnitResultSchema = z.discriminatedUnion("status", [
+  sourceCardSchema.extend({ status: z.literal("ok") }),
+  z.strictObject({ key: readingUnitKeySchema, status: z.literal("unavailable") }),
+]);
+export type SourceUnitResult = z.infer<typeof sourceUnitResultSchema>;
+
 export const sourceCardsResponseSchema = z.strictObject({
   topic: topicIdSchema,
   asOf: asOfSchema,
-  /** 依請求的順序 */
-  cards: z.array(sourceCardSchema),
+  /** 依請求的順序，每個鍵各一筆 */
+  cards: z.array(sourceUnitResultSchema),
 });
 export type SourceCardsResponse = z.infer<typeof sourceCardsResponseSchema>;
 

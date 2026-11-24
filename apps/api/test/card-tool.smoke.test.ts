@@ -1,4 +1,4 @@
-// P6-P3 探針：小結卡工具 show_summary 對真閘道、真圖譜的行為（預設跳過：要花錢，五輪約 US$0.2–0.4）。
+// P6-P3 探針、P6-W6 起用正式的提示與工具：小結卡工具 show_summary 對真閘道、真圖譜的行為（預設跳過：要花錢，五輪約 US$0.2–0.4）。
 //   CARD_SMOKE=1 pnpm vitest run apps/api/test/card-tool.smoke.test.ts
 // 閘道與圖譜設定由程式自己讀 repo 根目錄的 .env（不要在 shell 用 `. ./.env`，見 AGENTS.md「LLM」）。
 //
@@ -8,10 +8,10 @@
 //   - 交出來的參數有沒有被後端退回（is_error 次數）
 //   - 出卡之後模型有沒有接著寫解讀（textAfterCard）、一輪花幾次 LLM 呼叫
 // 第一輪（2026-11-24）的教訓：提示詞要求「先寫解讀、最後出卡」時，模型出了卡就不寫解讀；所以改成「先出卡、再解讀」。
-// 不起 API：直接跑 agent 迴圈，工具是正式的 chartTools、lookup_readings 與候選的 show_summary（show_source 拿掉）。
+// 不起 API：直接跑 agent 迴圈，工具與系統提示都是正式的（P6-W6 起 show_summary 已接進 AI 端點）。
 import { randomUUID } from "node:crypto";
 import type { Event } from "@ag-ui/core";
-import { createGatewayClient, readAgentConfig, runAgent, type AgentConfig, type BackendTool, type LlmCallRecord } from "@ziwei/agent";
+import { createGatewayClient, readAgentConfig, runAgent, type AgentConfig, type LlmCallRecord } from "@ziwei/agent";
 import { checkEventSequence, checkEventShapes } from "@ziwei/agent/contract";
 import { describe, expect, it } from "vitest";
 import { SUMMARY_CARD_TOOL, summaryCardTool } from "../src/agent/card-tool.ts";
@@ -20,7 +20,7 @@ import { buildChartContext } from "../src/agent/chart-view.ts";
 import { knowledgeTools } from "../src/agent/knowledge-tools.ts";
 import { RUN_LIMITS } from "../src/agent/runtime.ts";
 import { buildSystemPrompt } from "../src/agent/system-prompt.ts";
-import { uiStateAdapter, type UiState } from "../src/agent/ui-state.ts";
+import { uiStateAdapter } from "../src/agent/ui-state.ts";
 import { loadRootEnv } from "../src/config.ts";
 import { loadKnowledgeRuntime, type ReadyKnowledge } from "../src/knowledge/runtime.ts";
 
@@ -29,16 +29,6 @@ const enabled = process.env.CARD_SMOKE === "1";
 const QUESTIONS = ["我的事業運勢怎麼樣？", "感情方面要注意什麼？", "我的財運如何？", "我是什麼樣的個性？", "和父母長輩的關係怎麼看？"];
 const AS_OF = { year: 2026, month: 11, day: 24 };
 const TODAY = { todayTaipei: "2026-11-24", lunarYearToday: 2026 };
-
-/** 正式的系統提示，只把出處卡那一條換成小結卡（P6-W6 會改正式的提示詞） */
-function probeSystemPrompt(): string {
-  const lines = buildSystemPrompt(TODAY).split("\n");
-  const i = lines.findIndex((l) => l.includes("用 show_source 把你引用的"));
-  if (i < 0) throw new Error("系統提示裡找不到出處卡那一條，探針的替換失效");
-  lines[i] =
-    `- 解讀一個主題時，查完斷語後先呼叫一次 ${SUMMARY_CARD_TOOL}：palaces 放你要講的宮位、quotes 放你最倚重的幾個單元 id、followUps 放建議接著問的問題。它會在畫面上顯示引文的原文、來源與授權，並在命盤上標出那幾宮。呼叫之後，再用自己的話把解讀寫出來（引文的原文卡片上已經有了，不必照抄）。`;
-  return lines.join("\n").replaceAll("show_source", SUMMARY_CARD_TOOL);
-}
 
 interface RoundReport {
   question: string;
@@ -70,8 +60,7 @@ describe.skipIf(!enabled)("P6-P3：show_summary 對真閘道", () => {
 
     const lookup = knowledgeTools(ctx, knowledge, AS_OF).find((t) => t.definition.name === "lookup_readings");
     if (!lookup) throw new Error("找不到 lookup_readings");
-    const lookupForProbe: BackendTool<UiState> = { ...lookup, definition: { ...lookup.definition, description: (lookup.definition.description ?? "").replaceAll("show_source 打開出處卡", `${SUMMARY_CARD_TOOL} 放進小結卡`).replaceAll("show_source", SUMMARY_CARD_TOOL) } };
-    const tools = [...chartTools(ctx), lookupForProbe, summaryCardTool(ctx, knowledge, AS_OF)];
+    const tools = [...chartTools(ctx), ...knowledgeTools(ctx, knowledge, AS_OF), summaryCardTool(ctx, knowledge, AS_OF)];
     const client = createGatewayClient(cfg.gateway);
     const reports: RoundReport[] = [];
 
@@ -84,9 +73,9 @@ describe.skipIf(!enabled)("P6-P3：show_summary 對真閘道", () => {
         { transcript: [], seenUserMessageIds: new Set(), pendingInterrupts: [], heldResults: [] },
         {
           client,
-          options: { model: cfg.model, prices: cfg.prices, system: probeSystemPrompt(), ...RUN_LIMITS },
+          options: { model: cfg.model, prices: cfg.prices, system: buildSystemPrompt(TODAY), ...RUN_LIMITS },
           tools,
-          state: uiStateAdapter(ctx, () => true, () => {}),
+          state: uiStateAdapter(ctx, () => {}),
           emit: (e) => void events.push(e),
           recordUsage: async (rec) => void records.push(rec),
           logger: { warn: () => {}, error: () => {} },

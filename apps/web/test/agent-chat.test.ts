@@ -154,36 +154,26 @@ describe('對話紀錄載回（重新整理後）', () => {
 });
 
 describe('共享狀態 ↔ 命盤', () => {
-  const board: BoardState = {timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null};
+  const board: BoardState = {timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null, annotations: []};
 
   it('toWire 補上 chartId；童限送本命（後端沒有童限）', () => {
-    expect(toWire(board, 'c1', null)).toEqual({chartId: 'c1', ...board, sourceCard: null});
-    expect(toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1', null).timeLayer).toEqual({layer: 'natal'});
-  });
-
-  it('出處卡：toWire 原樣帶回；parseWire 用 contracts 的 schema 驗（缺欄位、壞的單元 id 都擋下）', () => {
-    const card = {topic: 'career', asOf: '2026-11-24', units: ['content:1', 'render:1']} as const;
-    expect(toWire(board, 'c1', {...card, units: [...card.units]}).sourceCard).toEqual(card);
-    const base = {chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: null, sihuaPath: null, sanfang: null};
-    expect(parseWire({...base, sourceCard: card})?.sourceCard).toEqual(card);
-    expect(parseWire(base)).toBeNull(); // 後端一定帶 sourceCard 欄位
-    expect(parseWire({...base, sourceCard: {...card, units: ['1']}})).toBeNull();
-    expect(parseWire({...base, sourceCard: {...card, topic: 'nope'}})).toBeNull();
-    expect(parseWire({...base, sourceCard: {...card, text: '內容不該在 state 裡'}})).toBeNull();
+    const {annotations: _local, ...wireFields} = board; // annotations 是純前端欄位，不進 wire
+    expect(toWire(board, 'c1')).toEqual({chartId: 'c1', ...wireFields});
+    expect(toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1').timeLayer).toEqual({layer: 'natal'});
   });
 
   it('parseWire 擋下認不得的值', () => {
-    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null, sourceCard: null})).not.toBeNull();
-    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: 'bogus', sihuaPath: null, sanfang: null, sourceCard: null})).toBeNull();
-    expect(parseWire({chartId: 'c', timeLayer: {layer: 'monthly'}, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null})).toBeNull();
-    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: null, sihuaPath: {fromPalace: 'ming', sihua: ['xx']}, sanfang: null, sourceCard: null})).toBeNull();
+    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null})).not.toBeNull();
+    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: 'bogus', sihuaPath: null, sanfang: null})).toBeNull();
+    expect(parseWire({chartId: 'c', timeLayer: {layer: 'monthly'}, focusPalace: null, sihuaPath: null, sanfang: null})).toBeNull();
+    expect(parseWire({chartId: 'c', timeLayer: {layer: 'natal'}, focusPalace: null, sihuaPath: {fromPalace: 'ming', sihua: ['xx']}, sanfang: null})).toBeNull();
   });
 
   it('mergeWire 只套用後端改了的欄位：AI 聚焦財帛宮；使用者在這一輪自己開的三方四正保留；童限不被代理的本命蓋掉', () => {
-    const sent = toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1', null);
+    const sent = toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1');
     const next: WireState = {...sent, focusPalace: 'caibo'};
     const local: BoardState = {...board, timeLayer: {layer: 'childhood'}, sanfang: 'ming'};
-    expect(mergeWire(local, sent, next)).toEqual({timeLayer: {layer: 'childhood'}, focusPalace: 'caibo', sihuaPath: null, sanfang: 'ming'});
+    expect(mergeWire(local, sent, next)).toEqual({timeLayer: {layer: 'childhood'}, focusPalace: 'caibo', sihuaPath: null, sanfang: 'ming', annotations: []});
     const layered: WireState = {...next, timeLayer: {layer: 'decadal', decadalIndex: 2}};
     expect(mergeWire(local, next, layered).timeLayer).toEqual({layer: 'decadal', decadalIndex: 2});
   });
@@ -200,7 +190,7 @@ describe('共享狀態 ↔ 命盤', () => {
     expect(describeTool('focus_palace', '{"pal', 'taiwan')).toBe('聚焦某一宮');
     expect(describeTool('unknown_tool', '{}', 'taiwan')).toBe('unknown_tool');
     expect(describeTool('lookup_readings', '{"topic":"career"}', 'taiwan')).toBe('查詢「事業職業」的斷語');
-    expect(describeTool('show_source', '{"topic":"health","unitIds":["content:1","content:2"]}', 'taiwan')).toBe('打開出處卡（健康狀況，2 則）');
+    expect(describeTool('show_summary', '{"topic":"health"}', 'taiwan')).toBe('整理「健康狀況」的小結');
   });
 });
 
@@ -222,7 +212,7 @@ function sseFetch(events: Record<string, unknown>[], opts: {hang?: boolean; bodi
   };
 }
 
-const WIRE: WireState = {chartId: 'c1', timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null, sourceCard: null};
+const WIRE: WireState = {chartId: 'c1', timeLayer: {layer: 'natal'}, focusPalace: 'ming', sihuaPath: null, sanfang: null};
 
 function harness() {
   const actions: ChatAction[] = [];

@@ -3,7 +3,8 @@
 //   GET /charts/:id/sources?topic=&asOf=&units=content:1,render:2
 //     要登入；只能看自己的盤，別人的盤回 404（與不存在相同，見 charts.controller.ts）。
 //     用保存的出生輸入重算命盤，以同一個主題、asOf 與全站的倪師層重查讀本，回傳每個單元的繁體文字、授權、來源、是否倪師內容。
-//     單元鍵不在這份讀本裡（不存在、屬於別的主題或別的盤、倪師層關閉時被移除）就 400，fields 指到那一個鍵。
+//     逐單元回報：每個鍵各自是 ok（帶內容）或 unavailable（不在這份讀本裡：不存在、屬於別的主題或別的盤、倪師層關閉時被移除），
+//     一個鍵不可用不影響其他鍵。鍵的格式不對、重複、超過上限仍是 400。
 //     圖譜不可用 503 knowledge_unavailable。
 //   GET /health
 //     不用登入。API 活著就 200；知識圖譜的狀態另外列（不可用時其餘功能照常）。
@@ -19,7 +20,7 @@ import { CurrentUser, Public } from "../http/auth.guard.ts";
 import { ApiError, notFound, parseInput, validationError } from "../http/errors.ts";
 import { DB, KNOWLEDGE, LOGGER } from "../http/tokens.ts";
 import type { Logger } from "../logging/logger.ts";
-import { cardsOf, readingFor, unknownKeys } from "./readings.ts";
+import { readingFor, sourceResultsOf, unknownKeys } from "./readings.ts";
 import { KNOWLEDGE_UNAVAILABLE, type KnowledgeRuntime } from "./runtime.ts";
 
 const idParam = z.uuid({ message: "不是合法的 id" });
@@ -58,11 +59,9 @@ export class SourcesController {
       throw new ApiError(409, "chart_unchartable", "這張命盤目前排不出來，請重新編輯出生資料");
     }
     const reading = readingFor(k, built.ctx.chart, asOf, q.topic);
-    const missing = unknownKeys(reading, q.units);
-    if (missing.length > 0) {
-      this.log.info("出處卡的單元不在讀本裡", { userId: user.id, chartId: chart.id, topic: q.topic, missing: missing.length });
-      throw validationError(missing.map((key) => ({ path: `units.${q.units.indexOf(key)}`, code: "not_in_reading", message: "這個單元不在這張盤這個主題的讀本裡" })));
-    }
-    return { topic: q.topic, asOf: q.asOf, cards: cardsOf(k, reading, q.units) };
+    const cards = sourceResultsOf(k, reading, q.units);
+    const unavailable = unknownKeys(reading, q.units).length;
+    if (unavailable > 0) this.log.info("出處的單元不在讀本裡", { userId: user.id, chartId: chart.id, topic: q.topic, unavailable, requested: q.units.length });
+    return { topic: q.topic, asOf: q.asOf, cards };
   }
 }

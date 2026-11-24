@@ -14,10 +14,6 @@ const DISCLAIMER_NAMES = ['HEALTH_DISCLAIMER', 'GENERAL_DISCLAIMER', 'NI_CONTENT
 /** 豁免：檔案 → 允許的常數與理由。每筆都要附理由，且必須真的用到（死條目會紅）。 */
 const EXEMPT: Record<string, {names: readonly string[]; reason: string}> = {
   'screens/AboutScreen.tsx': {names: DISCLAIMER_NAMES, reason: '聲明的唯一歸屬'},
-  'agent/ChatPanel.tsx': {
-    names: ['NI_CONTENT_NOTICE'],
-    reason: '出處卡腳註的倪師授權標示（每則引文旁的授權標註，AGENTS.md「授權」）；W7 重做出處卡時重評是否搬到 /about',
-  },
 };
 
 function walk(dir: string): string[] {

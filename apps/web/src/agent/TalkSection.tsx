@@ -83,7 +83,7 @@ function SavedTalk({session, chartId, board, setBoard, focusComposer}: SavedTalk
       if (!latest) return setLoaded({kind: 'ready', threadId: crypto.randomUUID(), initial: emptyChat()});
       const conv = await getConversation(latest.id, {signal: ac.signal});
       if (conv.kind !== 'response' || conv.response.threadId === null) return setLoaded({kind: 'failed'});
-      setLoaded({kind: 'ready', threadId: conv.response.threadId, initial: chatFromConversation(conv.response.messages, conv.response.pendingInterrupts)});
+      setLoaded({kind: 'ready', threadId: conv.response.threadId, initial: chatFromConversation(conv.response.messages, conv.response.pendingInterrupts, conv.response.activities)});
     })().catch((err: unknown) => {
       if (!(err instanceof DOMException && err.name === 'AbortError')) throw err;
     });
@@ -111,7 +111,7 @@ function SavedTalk({session, chartId, board, setBoard, focusComposer}: SavedTalk
       chartId={chartId}
       threadId={loaded.threadId}
       initial={loaded.initial}
-      naming={session.chart.palaceNaming}
+      chart={session.chart}
       board={board}
       setBoard={setBoard}
       quota={quota}

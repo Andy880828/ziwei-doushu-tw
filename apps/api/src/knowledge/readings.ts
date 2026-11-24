@@ -1,8 +1,8 @@
-// 讀本查詢的共用層：AI 工具（lookup_readings、show_source）、共享狀態的驗證與出處卡端點都走這裡，
+// 讀本查詢的共用層：AI 工具（lookup_readings、show_summary）與出處端點都走這裡，
 // 「這張盤在這個主題、這個 asOf 查得到哪些單元」只有這一個算法。
 //
 // 倪師層一律取 ReadyKnowledge.niLayer（全站設定）；呼叫端沒有參數可以改它。
-import { readingUnitKey, type ReadingUnitCategory, type SourceCardDto } from "@ziwei/contracts";
+import { readingUnitKey, type ReadingUnitCategory, type SourceUnitResult } from "@ziwei/contracts";
 import type { TopicId } from "@ziwei/domain";
 import type { NatalChart, Ymd } from "@ziwei/engine";
 import { queryChart, type GraphSource, type Reading, type ReadingItem } from "@ziwei/knowledge";
@@ -34,14 +34,15 @@ function sourceOf(k: ReadyKnowledge, id: number): GraphSource {
   return s;
 }
 
-/** 出處卡：鍵 → 卡片內容。鍵必須都在讀本裡（呼叫端先用 unknownKeys 擋） */
-export function cardsOf(k: ReadyKnowledge, r: Reading, keys: readonly string[]): SourceCardDto[] {
+/** 出處端點：每個鍵各自回報。讀本裡有就是 ok（帶內容），沒有就是 unavailable，不因為一個鍵缺席而整包失敗 */
+export function sourceResultsOf(k: ReadyKnowledge, r: Reading, keys: readonly string[]): SourceUnitResult[] {
   const m = itemsByKey(r);
-  return keys.map((key) => {
+  return keys.map((key): SourceUnitResult => {
     const x = m.get(key);
-    if (!x) throw new Error(`單元 ${key} 不在讀本裡`);
+    if (!x) return { key, status: "unavailable" };
     const s = sourceOf(k, x.source);
     return {
+      status: "ok",
       key,
       category: x.category,
       text: x.text,

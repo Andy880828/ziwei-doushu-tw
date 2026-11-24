@@ -30,9 +30,9 @@ import { KNOWLEDGE_UNAVAILABLE, type KnowledgeRuntime, type ReadyKnowledge } fro
 import type { Logger } from "../logging/logger.ts";
 import { aiEligibility, eligibilityRejection, ledgerRecorder } from "../quota/ledger.ts";
 import { buildChartContext } from "./chart-view.ts";
-import { asOfInRange } from "../charts/chart-dto.ts";
 import { chartTools } from "./chart-tools.ts";
-import { countUnitKeysIn, knowledgeTools, sourceCardCheck } from "./knowledge-tools.ts";
+import { summaryCardTool } from "./card-tool.ts";
+import { countUnitKeysIn, knowledgeTools } from "./knowledge-tools.ts";
 import { chartIdFromState, parseRunInput } from "./run-input.ts";
 import { RUN_LIMITS, type AgentRuntimeResult } from "./runtime.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
@@ -160,8 +160,8 @@ export class AgentController {
       result = (await runAgent(input, snapshot, {
         client: runtime.client,
         options: { model: runtime.model, prices: runtime.prices, system: buildSystemPrompt(today), ...RUN_LIMITS },
-        tools: [...chartTools(ctx), ...knowledgeTools(ctx, knowledge, today.asOf)],
-        state: uiStateAdapter(ctx, sourceCardCheck(ctx, knowledge, asOfInRange), (corrected) => this.log.info("前端送來的 state 被校正", { ...fields, correctedFields: corrected.join(",") })),
+        tools: [...chartTools(ctx), ...knowledgeTools(ctx, knowledge, today.asOf), summaryCardTool(ctx, knowledge, today.asOf)],
+        state: uiStateAdapter(ctx, (corrected) => this.log.info("前端送來的 state 被校正", { ...fields, correctedFields: corrected.join(",") })),
         emit,
         recordUsage: ledgerRecorder(this.db, user.id, this.log.child("quota"), fields),
         logger: agentLog,
@@ -189,6 +189,7 @@ export class AgentController {
             newUserMessageIds: r.newUserMessageIds,
             pendingInterrupts: r.pendingInterrupts,
             heldResults: r.heldResults,
+            activities: r.activities,
           }),
         );
         if (!persisted) this.log.warn("寫回時對話已不存在（這一輪進行中被刪除）", fields);

@@ -16,8 +16,8 @@ export type BoardTimeLayer =
   | {layer: 'natal'}
   | {layer: 'decadal'; decadalIndex: number}
   | {layer: 'yearly'; year: number}
-  /** ui-state 沒有的一種，見檔頭 */
-  | {layer: 'childhood'};
+  /** ui-state 沒有的一種，見檔頭。year＝看的是哪一個流年的童限層（童限期間每一年各有一份，DTO 的 years[].childhood） */
+  | {layer: 'childhood'; year: number};
 
 export interface BoardState {
   timeLayer: BoardTimeLayer;
@@ -79,8 +79,32 @@ export function timeLayerForTab(tab: TimeLayerTabId, layers: TimeLayersDto): Boa
   if (layers.kind !== 'resolved') return null;
   if (tab === 'yearly') return {layer: 'yearly', year: layers.yearly.year};
   if (layers.decadal !== null) return {layer: 'decadal', decadalIndex: layers.decadal.index};
-  if (layers.childhood !== null) return {layer: 'childhood'};
+  const child = childhoodYear(layers);
+  if (layers.childhood !== null && child !== null) return {layer: 'childhood', year: child};
   return null;
+}
+
+type ResolvedLayers = Extract<TimeLayersDto, {kind: 'resolved'}>;
+
+/** 點「童限」該看哪一年：優先今天所在的流年，其次範圍內第一個在童限的年份；範圍內沒有童限資料回 null */
+export function childhoodYear(layers: TimeLayersDto): number | null {
+  if (layers.kind !== 'resolved') return null;
+  const today = layers.years.find((y) => y.year === layers.yearly.year);
+  if (today?.childhood) return today.year;
+  return layers.years.find((y) => y.childhood !== null)?.year ?? null;
+}
+
+/** 某一年的流年能不能看；不能看時給原因（畫面照抄顯示）。資料只查 DTO 的 years，前端不推算 */
+export function yearAvailability(layers: ResolvedLayers, year: number): {ok: true} | {ok: false; reason: string} {
+  if (layers.years.some((y) => y.year === year)) return {ok: true};
+  const {min, max} = layers.yearRange;
+  if (year < min) return {ok: false, reason: `農曆 ${year} 年在出生之前，看不了；最早能看農曆 ${min} 年。`};
+  if (year > max) {
+    return max - min + 1 >= 120
+      ? {ok: false, reason: `流年只看到出生後 120 年（農曆 ${max} 年），再後面看不了。`}
+      : {ok: false, reason: `農曆 ${max + 1} 年以後超出曆法表，看不了；最晚能看農曆 ${max} 年。`};
+  }
+  return {ok: false, reason: `農曆 ${year} 年超出曆法表，看不了。`};
 }
 
 /** 時間層 → 分頁（童限顯示在「大限」分頁） */
@@ -99,23 +123,23 @@ export function tabAvailability(tab: TimeLayerTabId, layers: TimeLayersDto): {ok
 }
 
 /**
- * 時間層 → 畫面要畫的那一層。DTO 只帶「今天」所在的大限與流年；狀態指向別的大限或年份時（P4-4 由 AI 切換），
- * 明白寫出還沒接上，不拿今天的資料冒充。
+ * 時間層 → 畫面要畫的那一層。大限查 DTO 的 decadals（12 筆）、流年與童限查 years；查不到時明白寫出原因，不拿今天的資料冒充。
  */
 export function resolveLayerView(layer: BoardTimeLayer, layers: TimeLayersDto): LayerView {
   if (layer.layer === 'natal') return {kind: 'natal'};
   if (layers.kind !== 'resolved') return {kind: 'none', message: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
   if (layer.layer === 'yearly') {
-    return layers.yearly.year === layer.year
-      ? layerViewOf({kind: 'yearly', yearly: layers.yearly})
-      : {kind: 'none', message: `農曆 ${layer.year} 年的流年尚未接上：排盤結果只帶今天所在的流年（農曆 ${layers.yearly.year} 年）。`};
+    const y = layers.years.find((x) => x.year === layer.year);
+    if (y) return layerViewOf({kind: 'yearly', yearly: y});
+    const a = yearAvailability(layers, layer.year);
+    return {kind: 'none', message: a.ok ? `農曆 ${layer.year} 年沒有流年資料。` : a.reason};
   }
   if (layer.layer === 'childhood') {
-    return layers.childhood !== null ? layerViewOf({kind: 'childhood', childhood: layers.childhood}) : {kind: 'none', message: '今天不在童限內。'};
+    const c = layers.years.find((x) => x.year === layer.year)?.childhood ?? null;
+    return c !== null ? layerViewOf({kind: 'childhood', childhood: c}) : {kind: 'none', message: `農曆 ${layer.year} 年不在童限內。`};
   }
-  return layers.decadal !== null && layers.decadal.index === layer.decadalIndex
-    ? layerViewOf({kind: 'decadal', decadal: layers.decadal})
-    : {kind: 'none', message: `第 ${layer.decadalIndex + 1} 個大限尚未接上：排盤結果只帶今天所在的大限。`};
+  const d = layers.decadals.find((x) => x.index === layer.decadalIndex);
+  return d ? layerViewOf({kind: 'decadal', decadal: d}) : {kind: 'none', message: `沒有第 ${layer.decadalIndex + 1} 個大限（共 ${layers.decadals.length} 個）。`};
 }
 
 /** 這一層的命宮在哪一格（本命＝命宮；資料缺的層回 null） */

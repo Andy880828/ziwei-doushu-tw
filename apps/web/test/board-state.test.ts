@@ -12,6 +12,7 @@ import {
   timeLayerForTab,
   toggleSanfang,
   toggleSihuaPath,
+  yearAvailability,
   setAnnotations,
   annotationNumber,
 } from '../src/chart/board-state';
@@ -100,14 +101,43 @@ describe('視覺狀態：轉換', () => {
     expect(s.focusPalace).toBe(ming.palace);
   });
 
-  it('狀態指向 DTO 沒帶的大限或年份（P4-4 由 AI 切換）：寫明尚未接上，不拿今天的資料冒充，也不移動聚焦', () => {
-    const other = DECADAL.index + 1;
+  it('任一大限、任一年都畫得出來：查 DTO 的 decadals 與 years，不拿今天的資料冒充，聚焦跟著該層命宮', () => {
+    const other = (DECADAL.index + 1) % 12;
+    const od = RESOLVED.decadals[other]!;
     const v = resolveLayerView({layer: 'decadal', decadalIndex: other}, TIME_LAYERS);
-    expect(v.kind).toBe('none');
-    if (v.kind === 'none') expect(v.message).toContain('尚未接上');
-    expect(resolveLayerView({layer: 'yearly', year: RESOLVED.yearly.year + 1}, TIME_LAYERS).kind).toBe('none');
+    expect(v.kind === 'active' && v.layer === 'decadal' && v.palaceBranch === od.palaceBranch && v.stem === od.stem).toBe(true);
+    const oy = RESOLVED.years[RESOLVED.years.length - 1]!;
+    const yv = resolveLayerView({layer: 'yearly', year: oy.year}, TIME_LAYERS);
+    expect(yv.kind === 'active' && yv.layer === 'yearly' && yv.palaceBranch === oy.branch && yv.stem === oy.stem).toBe(true);
     const s0: BoardState = {...defaultBoardState(CHART), focusPalace: 'caibo'};
-    expect(selectTimeLayer(s0, {layer: 'decadal', decadalIndex: other}, CHART, TIME_LAYERS).focusPalace).toBe('caibo');
+    expect(selectTimeLayer(s0, {layer: 'decadal', decadalIndex: other}, CHART, TIME_LAYERS).focusPalace).toBe(palaceAtBranch(od.palaceBranch));
+  });
+
+  it('範圍外的年份、不存在的大限：kind none 並寫原因，不移動聚焦；yearAvailability 分得出出生前／上限／缺資料', () => {
+    const {min, max} = RESOLVED.yearRange;
+    const before = resolveLayerView({layer: 'yearly', year: min - 1}, TIME_LAYERS);
+    expect(before.kind === 'none' && before.message).toContain('在出生之前');
+    expect(resolveLayerView({layer: 'yearly', year: max + 1}, TIME_LAYERS).kind).toBe('none');
+    expect(resolveLayerView({layer: 'decadal', decadalIndex: 12}, TIME_LAYERS).kind).toBe('none');
+    const s0: BoardState = {...defaultBoardState(CHART), focusPalace: 'caibo'};
+    expect(selectTimeLayer(s0, {layer: 'yearly', year: max + 1}, CHART, TIME_LAYERS).focusPalace).toBe('caibo');
+    // 範圍內但 years 缺一年（探針）：該年不可選、原因講曆法表
+    const hole = {...RESOLVED, years: RESOLVED.years.filter((y) => y.year !== min + 3)};
+    const a = yearAvailability(hole, min + 3);
+    expect(a.ok).toBe(false);
+    if (!a.ok) expect(a.reason).toContain('超出曆法表');
+    expect(yearAvailability(RESOLVED, min + 4).ok).toBe(true);
+  });
+
+  it('yearRange 內每一年、每一個大限都選得到且畫得出來（防止誤停用某一年）', () => {
+    const {min, max} = RESOLVED.yearRange;
+    for (let y = min; y <= max; y++) {
+      expect(yearAvailability(RESOLVED, y).ok, `農曆 ${y} 年被停用`).toBe(true);
+      expect(resolveLayerView({layer: 'yearly', year: y}, TIME_LAYERS).kind, `農曆 ${y} 年畫不出來`).not.toBe('none');
+    }
+    for (let i = 0; i < 12; i++) {
+      expect(resolveLayerView({layer: 'decadal', decadalIndex: i}, TIME_LAYERS).kind, `第 ${i} 個大限畫不出來`).not.toBe('none');
+    }
   });
 
   it('沒帶 asOf：大限、流年分頁不能選，並給出原因', () => {
@@ -120,9 +150,10 @@ describe('視覺狀態：轉換', () => {
   });
 
   it('童限期間「大限」分頁顯示童限（ui-state 沒有童限，見 board-state.ts 檔頭）', () => {
-    const child: TimeLayersDto = {...RESOLVED, decadal: null, childhood: {palaceBranch: ming.branch, stem: ming.stem, transforms: DECADAL.transforms}};
+    const c = {palaceBranch: ming.branch, stem: ming.stem, transforms: DECADAL.transforms};
+    const child: TimeLayersDto = {...RESOLVED, decadal: null, childhood: c, years: RESOLVED.years.map((y) => ({...y, childhood: c}))};
     const layer = timeLayerForTab('decadal', child)!;
-    expect(layer).toEqual({layer: 'childhood'});
+    expect(layer).toEqual({layer: 'childhood', year: RESOLVED.yearly.year});
     expect(tabOf(layer)).toBe('decadal');
     const v = resolveLayerView(layer, child);
     expect(v.kind === 'active' && v.layer).toBe('childhood');

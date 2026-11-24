@@ -36,17 +36,26 @@ describe('時間軸：三態', () => {
     expect(onSelect).toHaveBeenLastCalledWith({layer: 'natal'});
   });
 
-  it('童限期間：「大限」分頁顯示童限（維持現有行為），十二段都不能選並說明原因', () => {
-    const childhood: TimeLayersDto = {
-      ...resolved,
-      decadal: null,
-      childhood: {palaceBranch: 'yin', stem: 'jia', transforms: resolved.decadal!.transforms},
-    };
+  it('童限期間：「大限」分頁顯示童限（帶年份），十二段大限仍全可選', () => {
+    const c = {palaceBranch: 'yin' as const, stem: 'jia' as const, transforms: resolved.decadal!.transforms};
+    const childhood: TimeLayersDto = {...resolved, decadal: null, childhood: c, years: resolved.years.map((y) => ({...y, childhood: c}))};
     const onSelect = renderAxis(childhood);
     fireEvent.click(screen.getByRole('radio', {name: '大限'}));
-    expect(onSelect).toHaveBeenLastCalledWith({layer: 'childhood'});
-    expect(segments().every((s) => s.getAttribute('aria-disabled') === 'true')).toBe(true);
-    expect(screen.getAllByTestId(TID.timeReason)[0]!.textContent).toBe('今天在童限內，還沒進入第一個大限。');
+    expect(onSelect).toHaveBeenLastCalledWith({layer: 'childhood', year: resolved.yearly.year});
+    expect(segments().every((s) => s.getAttribute('aria-disabled') !== 'true')).toBe(true);
+    const child = screen.getByTestId(TID.timeChildhood);
+    expect(child.getAttribute('aria-label')).toContain('童限，目前');
+  });
+
+  it('第一限起始歲數 > 1 時多一段童限（在十二段之前）；點了帶年份', () => {
+    const c = {palaceBranch: 'yin' as const, stem: 'jia' as const, transforms: resolved.decadal!.transforms};
+    const withChild: TimeLayersDto = {...resolved, years: resolved.years.map((y) => ({...y, childhood: y.year === resolved.yearly.year ? c : null}))};
+    const onSelect = renderAxis(withChild);
+    const child = screen.getByTestId(TID.timeChildhood);
+    expect(child.compareDocumentPosition(segments()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(segments()).toHaveLength(12);
+    fireEvent.click(child);
+    expect(onSelect).toHaveBeenLastCalledWith({layer: 'childhood', year: resolved.yearly.year});
   });
 
   it('沒帶 asOf：大限、流年停用，原因寫在軸下；點了不會選', () => {
@@ -76,54 +85,88 @@ describe('時間軸：十二段大限', () => {
     expect(current[0]!.getAttribute('aria-label')).toContain(`${resolved.decadal!.startAge}–${resolved.decadal!.endAge} 歲`);
   });
 
-  it('只有目前大限選得了；其餘停用，且每一段都有描述原因的元素', () => {
+  it('十二段全部可選，點哪段就帶那段的序號', () => {
     const onSelect = renderAxis(TIME_LAYERS);
     for (const s of segments()) {
-      const isCurrent = s.hasAttribute('data-current');
-      expect(s.getAttribute('aria-disabled') === 'true').toBe(!isCurrent);
-      if (isCurrent) continue;
-      const reason = document.getElementById(s.getAttribute('aria-describedby')!)!;
-      expect(reason.textContent).toContain('只帶今天所在的大限');
+      expect(s.getAttribute('aria-disabled')).toBeNull();
       fireEvent.click(s);
+      expect(onSelect).toHaveBeenLastCalledWith({layer: 'decadal', decadalIndex: Number(s.getAttribute('data-index'))});
     }
-    expect(onSelect).not.toHaveBeenCalled();
-    fireEvent.click(segments().find((s) => s.hasAttribute('data-current'))!);
-    expect(onSelect).toHaveBeenCalledWith({layer: 'decadal', decadalIndex: CURRENT});
+    expect(onSelect).toHaveBeenCalledTimes(12);
   });
 
-  it('在大限分頁時目前大限是被選取的；在本命分頁時它不被選取但仍是唯一的 Tab 停駐點', () => {
-    renderAxis(TIME_LAYERS, {layer: 'decadal', decadalIndex: CURRENT});
-    expect(segments().filter((s) => s.getAttribute('aria-checked') === 'true')).toHaveLength(1);
+  it('被選取的那段 aria-checked，也是唯一的 Tab 停駐點；在本命分頁時停駐在目前大限', () => {
+    renderAxis(TIME_LAYERS, {layer: 'decadal', decadalIndex: 3});
+    expect(segments().filter((s) => s.getAttribute('aria-checked') === 'true').map((s) => s.getAttribute('data-index'))).toEqual(['3']);
+    expect(segments().filter((s) => s.tabIndex === 0).map((s) => s.getAttribute('data-index'))).toEqual(['3']);
     cleanup();
     renderAxis(TIME_LAYERS, NATAL);
     expect(segments().every((s) => s.getAttribute('aria-checked') === 'false')).toBe(true);
-    expect(segments().filter((s) => s.tabIndex === 0)).toHaveLength(1);
+    expect(segments().filter((s) => s.tabIndex === 0).map((s) => s.getAttribute('data-index'))).toEqual([String(CURRENT)]);
   });
 
-  // 探針（AGENTS.md 第 4 條）：拿掉大限資料，對應的段必須停用並說明原因；此測試在「段仍可選」時會紅。
-  it('探針：DTO 沒有大限資料時，沒有任何一段可選，原因照 tabAvailability 的說法', () => {
-    const none: TimeLayersDto = {...resolved, decadal: null, childhood: null, nominalAge: 130};
-    const onSelect = renderAxis(none);
-    expect(segments().filter((s) => s.getAttribute('aria-disabled') !== 'true')).toHaveLength(0);
-    expect(decadalSegments(CHART, none).every((s) => !s.availability.ok)).toBe(true);
-    for (const s of segments()) {
-      expect(document.getElementById(s.getAttribute('aria-describedby')!)!.textContent).toBe('虛歲 130 已超過最後一個大限。');
-      fireEvent.click(s);
-    }
+  // 探針（AGENTS.md 第 4 條）：夾具拿掉某一段大限資料，該段必須停用並說明原因；此測試在「段仍可選」時會紅。
+  it('探針：decadals 缺一筆時，那一段停用並寫原因，其餘照常可選', () => {
+    const hole: TimeLayersDto = {...resolved, decadals: resolved.decadals.filter((d) => d.index !== 5)};
+    const onSelect = renderAxis(hole);
+    const seg = segments().find((s) => s.getAttribute('data-index') === '5')!;
+    expect(seg.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(seg.getAttribute('aria-describedby')!)!.textContent).toBe('這一段大限沒有資料，看不了。');
+    fireEvent.click(seg);
     expect(onSelect).not.toHaveBeenCalled();
+    // 看得見的一行（不只 aria-describedby）
+    expect(screen.getByTestId(TID.timeNote).textContent).toBe('這一段大限沒有資料，看不了。');
+    expect(screen.getByTestId(TID.timeNote).hidden).toBe(false);
+    expect(decadalSegments(CHART, hole).filter((s) => !s.availability.ok)).toHaveLength(1);
   });
 });
 
 describe('時間軸：流年與鍵盤', () => {
-  it('流年分頁有前一年／後一年，但 DTO 只帶今天的流年，兩顆都停用並說明原因', () => {
-    renderAxis(TIME_LAYERS, {layer: 'yearly', year: resolved.yearly.year});
+  it('流年分頁：‹ › 換年、下拉直接選年；年份來自 DTO 的 years', () => {
+    const y = resolved.yearly.year;
+    const onSelect = renderAxis(TIME_LAYERS, {layer: 'yearly', year: y});
     const group = screen.getByRole('group', {name: '流年'});
-    for (const name of ['前一年', '後一年']) {
-      const btn = screen.getByRole('button', {name});
-      expect(btn.getAttribute('aria-disabled')).toBe('true');
-      expect(document.getElementById(btn.getAttribute('aria-describedby')!)!.textContent).toContain(`農曆 ${resolved.yearly.year} 年`);
-    }
-    expect(group.textContent).toContain(`農曆 ${resolved.yearly.year} 年`);
+    fireEvent.click(screen.getByRole('button', {name: '前一年'}));
+    expect(onSelect).toHaveBeenLastCalledWith({layer: 'yearly', year: y - 1});
+    fireEvent.click(screen.getByRole('button', {name: '後一年'}));
+    expect(onSelect).toHaveBeenLastCalledWith({layer: 'yearly', year: y + 1});
+    const sel = screen.getByRole('combobox', {name: '流年（農曆年）'}) as HTMLSelectElement;
+    expect(sel.value).toBe(String(y));
+    expect(sel.options).toHaveLength(resolved.yearRange.max - resolved.yearRange.min + 1);
+    fireEvent.change(sel, {target: {value: String(y + 7)}});
+    expect(onSelect).toHaveBeenLastCalledWith({layer: 'yearly', year: y + 7});
+    expect(group.textContent).toContain(`農曆 ${y} 年`);
+  });
+
+  it('到 yearRange 邊界：‹ 或 › 停用並寫原因，點了不會選', () => {
+    const {min, max} = resolved.yearRange;
+    let onSelect = renderAxis(TIME_LAYERS, {layer: 'yearly', year: min});
+    const prev = screen.getByRole('button', {name: '前一年'});
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(prev.getAttribute('aria-describedby')!)!.textContent).toContain('在出生之前');
+    fireEvent.click(prev);
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    onSelect = renderAxis(TIME_LAYERS, {layer: 'yearly', year: max});
+    const next = screen.getByRole('button', {name: '後一年'});
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(next.getAttribute('aria-describedby')!)!.textContent).toMatch(/再後面看不了|以後超出曆法表/);
+    fireEvent.click(next);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  // 探針：夾具拿掉某一年 → 該年停用並顯示原因
+  it('探針：years 缺一年時，下拉的那一年停用，相鄰年的 › 停用並說明超出曆法表', () => {
+    const y = resolved.yearly.year;
+    const hole: TimeLayersDto = {...resolved, years: resolved.years.filter((x) => x.year !== y + 1)};
+    const onSelect = renderAxis(hole, {layer: 'yearly', year: y});
+    const opt = [...(screen.getByRole('combobox', {name: '流年（農曆年）'}) as HTMLSelectElement).options].find((o) => o.value === String(y + 1))!;
+    expect(opt.disabled).toBe(true);
+    const next = screen.getByRole('button', {name: '後一年'});
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(next.getAttribute('aria-describedby')!)!.textContent).toContain('超出曆法表');
+    fireEvent.click(next);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('不在流年分頁時不顯示年份切換', () => {

@@ -99,7 +99,7 @@
 | P7-A0 | ✅ 完成並驗證 | 用詞 28、操作 14 條，主線抽 5 條核對成立；已分派到 W2／W3／W4／W9／W10 | — |
 | P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
 | P7-W5 | 🔄 進行中 | 宣紙底紋（shader 與靜態後備） | — |
-| P7-W2 | 🔄 進行中 | 前端時間軸：大限全可選、流年可換年 | W1 |
+| P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
 | P7-W3 | 🔄 進行中 | 外殼：LOGO、導覽分組、主題圖示、帳號入口 | M1 |
 | P7-W6 | 🔄 進行中 | 總覽契約與零 LLM 骨架 | W1、P1 |
 | P7-W4 | ⬜ 未開始 | 桌機橫式盤面與字級 | W2 |
@@ -122,13 +122,6 @@
 - **可改**：`src/fx/{shaders,engine}.ts`（只限紙紋）、`src/styles/base.css`、`apps/web/public/`、`test/{fx-gate,theme-contrast}.test.ts`。**不可改**：花青與乾筆 shader、`fx/bus.ts`。
 - **驗收**：弱／中／強三種強度 × 亮暗的排盤頁與命盤頁截圖，主線用問答讓使用者挑；紙面最暗處對 `ink-4` ≥ 3:1、對內文 ≥ 4.5:1；fx chunk ≤ 15 KB gzip；閒置 2 秒 rAF 0；減少動態時 fx 請求 0 且後備紙紋看得見。
 - **探針**：拿掉後備 → 「閘門不成立仍有紙紋」的檢查紅。**回報**：截圖、chunk 大小、對比數字。
-
-#### P7-W2　前端時間軸
-
-- **做**：`resolveLayerView` 依序號／年份查 `decadals`／`years`，刪掉「尚未接上」；12 段大限全可選；流年列啟用 ◀ ▶ 與直接選年，到 `yearRange` 邊界或超出曆法的年份停用並寫原因；`{layer:'childhood'}` 改帶 `year`，第一限起始歲數 > 1 時時間軸前多一段「童限」（送給 AI 的狀態仍轉本命）；預設停在今天所在的層。AI 用 `set_time_layer` 指到的任何一層都要畫得出來。
-- **可改**：`src/chart/{board-state,time-layers,TimeAxis}.ts(x)`、`src/screens/ChartViewScreen.tsx`（只限時間層接線）、`src/styles/chart-page.css`（只限時間軸）、`src/agent/ui-state.ts`（童限轉換）、`src/testids.ts`、`test/{time-axis,board-state}.test.*`。**不可改**：`ChartBoard`、`BoardOverlay`、`src/fx/**`。
-- **驗收**：web 測試比差額（`time-axis.test` 三處「不能切／不能換年」反轉）；瀏覽器：換 3 個大限、流年前後各 5 年、直接選年、鍵盤操作、390 橫向捲動；每換一層四化標記與命宮外框跟著變。
-- **探針**：夾具拿掉某一年 → 該年停用並顯示原因。**回報**：role 與名稱的舊 → 新。
 
 #### P7-W3　外殼與導覽
 

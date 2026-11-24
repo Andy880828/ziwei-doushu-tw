@@ -68,6 +68,10 @@ export const TID = {
   talkProgress: 'talk-progress',
   /** 訪客狀態：要先登入或註冊 */
   talkGuest: 'talk-guest',
+  // P7-W2
+  timeChildhood: 'time-childhood',
+  yearSelect: 'year-select',
+  timeNote: 'time-note',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

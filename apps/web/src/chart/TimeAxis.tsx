@@ -1,11 +1,11 @@
-// 時間軸（放在盤下）：左邊本命／大限／流年三態，右邊十二段大限（歲數＋宮名，標出目前大限），流年時可前後換年。
-// 可選範圍只看 DTO 的 timeLayers（見 time-layers.ts、board-state.ts 的 tabAvailability）：前端不自己推算；
+// 時間軸（放在盤下）：左邊本命／大限／流年三態，右邊十二段大限（歲數＋宮名，標出目前大限），流年時可 ‹ › 換年或直接選年；第一限前有童限段。
+// 可選範圍只看 DTO 的 timeLayers（decadals、years、yearRange；見 board-state.ts 的 tabAvailability、yearAvailability）：前端不自己推算；
 // 不能選的一律有原因：停用的段以 aria-describedby 指向原因，三態的原因直接寫在軸下一行。
-import {useId, useRef} from 'react';
+import {useId, useRef, useState} from 'react';
 import type {KeyboardEvent, RefObject} from 'react';
 import type {BranchId, PalaceId} from '@ziwei/domain';
 import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
-import {tabAvailability, tabOf, timeLayerForTab} from './board-state';
+import {childhoodYear, tabAvailability, tabOf, timeLayerForTab, yearAvailability} from './board-state';
 import type {BoardTimeLayer} from './board-state';
 import {palaceFullName} from './labels';
 import {TIME_LAYER_TABS} from './time-layers';
@@ -25,29 +25,46 @@ export interface DecadalSegment {
   availability: {ok: true} | {ok: false; reason: string};
 }
 
-/** 十二宮的大限區間依起始歲數排成十二段；只有「今天所在的大限」有後端算好的資料，才選得了 */
+/** 十二宮的大限區間依起始歲數排成十二段；12 段的資料都在 DTO 的 decadals，resolved 時全部可選 */
 export function decadalSegments(chart: ChartDto, layers: TimeLayersDto): DecadalSegment[] {
   const sorted = [...chart.palaces].sort((a, b) => a.decadal.startAge - b.decadal.startAge);
   const current = layers.kind === 'resolved' ? layers.decadal : null;
   const none = tabAvailability('decadal', layers);
-  const noDataReason =
-    layers.kind === 'resolved' && layers.decadal === null && layers.childhood !== null
-      ? '今天在童限內，還沒進入第一個大限。'
-      : none.ok
-        ? '這一層沒有資料。'
-        : none.reason;
+  const noDataReason = none.ok ? '這一段大限沒有資料，看不了。' : none.reason;
   return sorted.map((p, index) => {
-    const isCurrent = current !== null && current.index === index;
+    const ok = layers.kind === 'resolved' && layers.decadals.some((d) => d.index === index);
     return {
       index,
       startAge: p.decadal.startAge,
       endAge: p.decadal.endAge,
       branch: p.branch,
       palace: p.palace,
-      isCurrent,
-      availability: isCurrent ? {ok: true} : {ok: false, reason: current === null ? noDataReason : '排盤結果只帶今天所在的大限，其他大限還不能切換。'},
+      isCurrent: current !== null && current.index === index,
+      availability: ok ? {ok: true} : {ok: false, reason: noDataReason},
     };
   });
+}
+
+export interface ChildhoodSegment {
+  startAge: 1;
+  endAge: number;
+  isCurrent: boolean;
+  availability: {ok: true} | {ok: false; reason: string};
+}
+
+/** 第一限起始歲數 > 1 時，時間軸前多一段童限（虛歲 1 到第一限之前）；其餘回 null */
+export function childhoodSegment(chart: ChartDto, layers: TimeLayersDto): ChildhoodSegment | null {
+  const first = Math.min(...chart.palaces.map((p) => p.decadal.startAge));
+  if (first <= 1) return null;
+  const ok = childhoodYear(layers) !== null;
+  return {
+    startAge: 1,
+    endAge: first - 1,
+    isCurrent: layers.kind === 'resolved' && layers.childhood !== null,
+    availability: ok
+      ? {ok: true}
+      : {ok: false, reason: layers.kind === 'resolved' ? '這張盤沒有童限可看。' : '這次排盤沒有帶入今天的日期，童限看不了。請回到排盤頁重新送出。'},
+  };
 }
 
 interface TimeAxisProps {
@@ -74,24 +91,44 @@ function useRadioKeys(group: RefObject<HTMLElement | null>) {
   };
 }
 
-export function TimeAxis({chart, timeLayers, layer, onSelect}: TimeAxisProps) {
+export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisProps) {
   const uid = useId();
+  // 點了停用的項目時，在軸下一行用白話說「現在能看哪個、為什麼不行」（aria-describedby 只給報讀器，看得見的人要看得到）
+  const [note, setNote] = useState<string | null>(null);
+  const onSelect = (l: BoardTimeLayer) => {
+    setNote(null);
+    select(l);
+  };
   const tabsRef = useRef<HTMLDivElement>(null);
   const segsRef = useRef<HTMLDivElement>(null);
   const tabKeys = useRadioKeys(tabsRef);
   const segKeys = useRadioKeys(segsRef);
   const tab = tabOf(layer);
   const segments = decadalSegments(chart, timeLayers);
+  const child = childhoodSegment(chart, timeLayers);
   const unavailable = TIME_LAYER_TABS.flatMap((t) => {
     const a = tabAvailability(t.id, timeLayers);
     return a.ok ? [] : [{t, reason: a.reason}];
   });
-  const year = timeLayers.kind === 'resolved' ? timeLayers.yearly.year : null;
-  const yearReason = year === null ? '這次排盤沒有帶入今天的日期，算不出流年。' : `排盤結果只帶今天所在的流年（農曆 ${year} 年），還不能換年。`;
-  const pickTab = (id: TimeLayerTabId) => {
-    const next = timeLayerForTab(id, timeLayers);
-    if (next) onSelect(next);
+  const resolved = timeLayers.kind === 'resolved' ? timeLayers : null;
+  const year = layer.layer === 'yearly' ? layer.year : resolved?.yearly.year ?? null;
+  const step = (delta: number): {to: number | null; a: {ok: true} | {ok: false; reason: string}} => {
+    if (resolved === null || year === null) return {to: null, a: {ok: false, reason: '這次排盤沒有帶入今天的日期，算不出流年。'}};
+    const to = year + delta;
+    return {to, a: yearAvailability(resolved, to)};
   };
+  const prev = step(-1);
+  const next = step(1);
+  // 流年走到頭時，這一行常駐說明為什麼不能再走；其餘停用項目點了才出現
+  const edgeNote = tab === 'yearly' ? [prev, next].flatMap((x) => (x.a.ok ? [] : [x.a.reason])).join('') : '';
+  const visibleNote = note ?? (edgeNote === '' ? null : edgeNote);
+  const pickTab = (id: TimeLayerTabId) => {
+    const target = timeLayerForTab(id, timeLayers);
+    if (target) onSelect(target);
+  };
+  // roving tabindex 的停駐點：被選取的那段；沒有就停在目前大限（童限期間停童限），再沒有就第一段
+  const selectedDecadal = layer.layer === 'decadal' ? layer.decadalIndex : null;
+  const stop: number | 'child' = layer.layer === 'childhood' ? 'child' : selectedDecadal ?? (child?.isCurrent ? 'child' : segments.find((s) => s.isCurrent)?.index ?? (child ? 'child' : 0));
 
   return (
     <div className="time-axis" data-testid={TID.timeAxis}>
@@ -110,7 +147,10 @@ export function TimeAxis({chart, timeLayers, layer, onSelect}: TimeAxisProps) {
                 aria-disabled={!ok || undefined}
                 aria-describedby={ok ? undefined : `${uid}-reasons`}
                 tabIndex={checked ? 0 : -1}
-                onClick={() => ok && pickTab(t.id)}
+                onClick={() => {
+                  if (ok) pickTab(t.id);
+                  else setNote(tabAvailability(t.id, timeLayers).ok ? null : `「${t.label}」現在看不了：${(tabAvailability(t.id, timeLayers) as {reason: string}).reason}`);
+                }}
               >
                 {t.label}
               </button>
@@ -118,8 +158,37 @@ export function TimeAxis({chart, timeLayers, layer, onSelect}: TimeAxisProps) {
           })}
         </div>
         <div className="time-segments" role="radiogroup" aria-label="大限" ref={segsRef} onKeyDown={segKeys}>
+          {child && (
+            <button
+              type="button"
+              role="radio"
+              className="time-segment"
+              data-testid={TID.timeChildhood}
+              data-current={child.isCurrent || undefined}
+              aria-checked={layer.layer === 'childhood'}
+              aria-disabled={!child.availability.ok || undefined}
+              aria-label={`${child.startAge}–${child.endAge} 歲　童限${child.isCurrent ? '，目前' : ''}`}
+              aria-describedby={child.availability.ok ? undefined : `${uid}-child`}
+              tabIndex={stop === 'child' ? 0 : -1}
+              onClick={() => {
+                const y = childhoodYear(timeLayers);
+                if (child.availability.ok && y !== null) onSelect({layer: 'childhood', year: y});
+                else if (!child.availability.ok) setNote(child.availability.reason);
+              }}
+            >
+              <b>
+                {child.startAge}–{child.endAge}
+              </b>
+              <i>童限</i>
+              {!child.availability.ok && (
+                <span id={`${uid}-child`} className="visually-hidden" data-testid={TID.timeReason}>
+                  {child.availability.reason}
+                </span>
+              )}
+            </button>
+          )}
           {segments.map((s) => {
-            const checked = tab === 'decadal' && s.isCurrent;
+            const checked = selectedDecadal === s.index;
             const ok = s.availability.ok;
             const name = `${s.startAge}–${s.endAge} 歲　${palaceFullName(chart.palaceNaming, s.palace)}`;
             const reasonId = `${uid}-seg-${s.index}`;
@@ -136,8 +205,11 @@ export function TimeAxis({chart, timeLayers, layer, onSelect}: TimeAxisProps) {
                 aria-disabled={!ok || undefined}
                 aria-label={s.isCurrent ? `${name}，目前大限` : name}
                 aria-describedby={s.availability.ok ? undefined : reasonId}
-                tabIndex={checked || (tab !== 'decadal' && s.isCurrent) ? 0 : -1}
-                onClick={() => ok && onSelect({layer: 'decadal', decadalIndex: s.index})}
+                tabIndex={stop === s.index ? 0 : -1}
+                onClick={() => {
+                  if (ok) onSelect({layer: 'decadal', decadalIndex: s.index});
+                  else if (!s.availability.ok) setNote(s.availability.reason);
+                }}
               >
                 <b>
                   {s.startAge}–{s.endAge}
@@ -155,18 +227,58 @@ export function TimeAxis({chart, timeLayers, layer, onSelect}: TimeAxisProps) {
       </div>
       {tab === 'yearly' && (
         <div className="year-step" role="group" aria-label="流年">
-          <button type="button" className="year-step-btn" aria-disabled="true" aria-describedby={`${uid}-year`} aria-label="前一年">
+          <button
+            type="button"
+            className="year-step-btn"
+            aria-disabled={!prev.a.ok || undefined}
+            aria-describedby={prev.a.ok ? undefined : `${uid}-year-prev`}
+            aria-label="前一年"
+            onClick={() => (prev.a.ok && prev.to !== null ? onSelect({layer: 'yearly', year: prev.to}) : !prev.a.ok && setNote(prev.a.reason))}
+          >
             ‹
           </button>
-          <span className="year-step-label">{year === null ? '流年' : `農曆 ${year} 年`}</span>
-          <button type="button" className="year-step-btn" aria-disabled="true" aria-describedby={`${uid}-year`} aria-label="後一年">
+          {resolved === null || year === null ? (
+            <span className="year-step-label">流年</span>
+          ) : (
+            <select
+              className="year-select"
+              data-testid={TID.yearSelect}
+              aria-label="流年（農曆年）"
+              value={year}
+              onChange={(e) => onSelect({layer: 'yearly', year: Number(e.target.value)})}
+            >
+              {Array.from({length: resolved.yearRange.max - resolved.yearRange.min + 1}, (_, i) => resolved.yearRange.min + i).map((y) => (
+                <option key={y} value={y} disabled={!yearAvailability(resolved, y).ok}>
+                  農曆 {y} 年{yearAvailability(resolved, y).ok ? '' : '（無資料）'}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className="year-step-btn"
+            aria-disabled={!next.a.ok || undefined}
+            aria-describedby={next.a.ok ? undefined : `${uid}-year-next`}
+            aria-label="後一年"
+            onClick={() => (next.a.ok && next.to !== null ? onSelect({layer: 'yearly', year: next.to}) : !next.a.ok && setNote(next.a.reason))}
+          >
             ›
           </button>
-          <span id={`${uid}-year`} className="visually-hidden" data-testid={TID.timeReason}>
-            {yearReason}
-          </span>
+          {!prev.a.ok && (
+            <span id={`${uid}-year-prev`} className="visually-hidden" data-testid={TID.timeReason}>
+              {prev.a.reason}
+            </span>
+          )}
+          {!next.a.ok && (
+            <span id={`${uid}-year-next`} className="visually-hidden" data-testid={TID.timeReason}>
+              {next.a.reason}
+            </span>
+          )}
         </div>
       )}
+      <p className="time-note" role="status" data-testid={TID.timeNote} hidden={visibleNote === null}>
+        {visibleNote}
+      </p>
       <p id={`${uid}-reasons`} className="time-reasons" data-testid={TID.timeReason} hidden={unavailable.length === 0}>
         {unavailable.map(({t, reason}) => `「${t.label}」不能選：${reason}`).join('')}
       </p>

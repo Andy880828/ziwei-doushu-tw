@@ -159,7 +159,7 @@ describe('共享狀態 ↔ 命盤', () => {
   it('toWire 補上 chartId；童限送本命（後端沒有童限）', () => {
     const {annotations: _local, ...wireFields} = board; // annotations 是純前端欄位，不進 wire
     expect(toWire(board, 'c1')).toEqual({chartId: 'c1', ...wireFields});
-    expect(toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1').timeLayer).toEqual({layer: 'natal'});
+    expect(toWire({...board, timeLayer: {layer: 'childhood', year: 1990}}, 'c1').timeLayer).toEqual({layer: 'natal'});
   });
 
   it('parseWire 擋下認不得的值', () => {
@@ -170,10 +170,10 @@ describe('共享狀態 ↔ 命盤', () => {
   });
 
   it('mergeWire 只套用後端改了的欄位：AI 聚焦財帛宮；使用者在這一輪自己開的三方四正保留；童限不被代理的本命蓋掉', () => {
-    const sent = toWire({...board, timeLayer: {layer: 'childhood'}}, 'c1');
+    const sent = toWire({...board, timeLayer: {layer: 'childhood', year: 1990}}, 'c1');
     const next: WireState = {...sent, focusPalace: 'caibo'};
-    const local: BoardState = {...board, timeLayer: {layer: 'childhood'}, sanfang: 'ming'};
-    expect(mergeWire(local, sent, next)).toEqual({timeLayer: {layer: 'childhood'}, focusPalace: 'caibo', sihuaPath: null, sanfang: 'ming', annotations: []});
+    const local: BoardState = {...board, timeLayer: {layer: 'childhood', year: 1990}, sanfang: 'ming'};
+    expect(mergeWire(local, sent, next)).toEqual({timeLayer: {layer: 'childhood', year: 1990}, focusPalace: 'caibo', sihuaPath: null, sanfang: 'ming', annotations: []});
     const layered: WireState = {...next, timeLayer: {layer: 'decadal', decadalIndex: 2}};
     expect(mergeWire(local, next, layered).timeLayer).toEqual({layer: 'decadal', decadalIndex: 2});
   });

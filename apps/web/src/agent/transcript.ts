@@ -6,6 +6,7 @@
 //   - redacted_thinking：沒有可讀內容。
 // ask_user 的工具呼叫畫成「AI 反問／你的回答」；還沒有回答的那一個不從這裡畫，改由對話 API 的 pendingInterrupts 畫（可以點選回答）。
 import type {Interrupt} from '@ag-ui/core';
+import type {StoredActivity} from '../api/account';
 import {questionOf} from './chat-state';
 import type {ChatItem, ChatState, Segment} from './chat-state';
 
@@ -33,7 +34,8 @@ function answerOf(content: unknown): {status: 'resolved'; text: string} | {statu
   return {status: 'cancelled'};
 }
 
-export function itemsFromTranscript(messages: readonly unknown[]): ChatItem[] {
+export function itemsFromTranscript(messages: readonly unknown[], activities: readonly StoredActivity[] = []): ChatItem[] {
+  const activityByToolUse = new Map(activities.map((a) => [a.toolUseId, a]));
   const items: ChatItem[] = [];
   let assistant: Extract<ChatItem, {kind: 'assistant'}> | null = null;
   /** tool_use id → 它在哪個 assistant 項目的哪個 segment，或是哪個反問 */
@@ -60,6 +62,9 @@ export function itemsFromTranscript(messages: readonly unknown[]): ChatItem[] {
             const seg: Segment = {kind: 'tool', toolCallId: b.id, name: b.name, args: JSON.stringify(b.input ?? {}), result: null};
             a.segments.push(seg);
             toolSlots.set(b.id, {kind: 'tool', item: a, index: a.segments.length - 1});
+            // 這次工具呼叫產生的卡片緊接在工具那一行後面（即時串流也是這個位置）；tool_result 只改 seg 本身，不動後面的 index
+            const act = activityByToolUse.get(b.id);
+            if (act) a.segments.push({kind: 'activity', messageId: act.messageId, activityType: act.activityType, content: act.content});
           }
         }
       }
@@ -90,7 +95,7 @@ export function itemsFromTranscript(messages: readonly unknown[]): ChatItem[] {
 }
 
 /** 重新整理後的對話狀態：歷史加上待答反問（有待答反問時直接進入等回答） */
-export function chatFromConversation(messages: readonly unknown[], pendingInterrupts: readonly Interrupt[]): ChatState {
-  const items = [...itemsFromTranscript(messages), ...pendingInterrupts.map(questionOf)];
+export function chatFromConversation(messages: readonly unknown[], pendingInterrupts: readonly Interrupt[], activities: readonly StoredActivity[] = []): ChatState {
+  const items = [...itemsFromTranscript(messages, activities), ...pendingInterrupts.map(questionOf)];
   return {items, phase: pendingInterrupts.length > 0 ? 'awaiting-answer' : 'idle', pending: [...pendingInterrupts], failure: null};
 }

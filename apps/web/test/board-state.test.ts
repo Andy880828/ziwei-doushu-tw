@@ -39,7 +39,7 @@ describe('視覺狀態：形狀同 AG-UI 共享狀態', () => {
     // apps/api/src/agent/ui-state.ts 的 UI_STATE_KEYS 是 chartId、timeLayer、focusPalace、sihuaPath、sanfang
     const s = setAnnotations(defaultBoardState(CHART), ['ming', 'caibo']);
     expect(Object.keys(s).sort()).toEqual(['annotations', 'focusPalace', 'sanfang', 'sihuaPath', 'timeLayer']);
-    expect(Object.keys(toWire(s, 'c1', null))).not.toContain('annotations');
+    expect(Object.keys(toWire(s, 'c1'))).not.toContain('annotations');
   });
 
   it('AI 註記：順序就是編號（從 1 起），重複的宮只留第一次；內容相同回傳原物件', () => {

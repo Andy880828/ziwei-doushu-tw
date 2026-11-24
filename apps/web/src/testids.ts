@@ -54,6 +54,16 @@ export const TID = {
   annotationMark: 'annotation-mark',
   /** 註記層 SVG 裡 AI 註記的花青暈染（data-branch 是哪一宮） */
   annotationWash: 'annotation-wash',
+  // P6-W7（小結卡；舊的 sourceCard／sourceCardsFoot 只剩 e2e 在用，W9 改完 e2e 後刪）
+  /** 一張小結卡（data-surface 是 A2UI 的 surfaceId） */
+  summaryCard: 'summary-card',
+  /** 卡上的宮位籤（data-palace 是宮位 id、data-focused） */
+  cardPalace: 'card-palace',
+  /** 卡上的引文（data-state 是 ok／unavailable、data-ni、data-unit） */
+  cardQuote: 'card-quote',
+  cardFollowUp: 'card-follow-up',
+  /** 空狀態的起手問題 */
+  starterQuestion: 'starter-question',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

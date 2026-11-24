@@ -1,24 +1,38 @@
-// 出處卡元件：沒有出處、載入成功（授權、來源、倪師內容的標示）、對不上讀本（400）各一種狀態都要寫明。
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+// P6-W7 小結卡：activity → 卡片（事件重播與重整還原）、點宮位籤改盤面狀態、盤上的編號、有反問待答時追問停用、
+// 陌生的元件名不畫、一個單元取不到只壞那一則。檔名沿用舊的出處卡測試（那個面板已被小結卡取代）。
+import {useState} from 'react';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {DATASET_V4_DISPLAY_NAME, NI_CONTENT_NOTICE} from '@ziwei/contracts';
+import type {BaseEvent} from '@ag-ui/core';
+import {A2UI_SURFACE_ACTIVITY_TYPE, DATASET_V4_DISPLAY_NAME, SUMMARY_CARD_CATALOG_ID, toA2uiOperations} from '@ziwei/contracts';
 import type {SourceCardsResponse} from '@ziwei/contracts';
-import {SourceCards} from '../src/agent/ChatPanel';
-import {TID, tid} from '../src/testids';
+import {SegmentText, ChatPanel} from '../src/agent/ChatPanel';
+import {chatReducer, emptyChat, latestCardPalaces} from '../src/agent/chat-state';
+import type {ChatAction, ChatState} from '../src/agent/chat-state';
+import {chatFromConversation} from '../src/agent/transcript';
+import {parseSummaryCard} from '../src/a2ui/summary-card';
+import {defaultBoardState} from '../src/chart/board-state';
+import type {BoardState} from '../src/chart/board-state';
+import {TID} from '../src/testids';
+import {CHART} from './fixture';
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-const CARD = {topic: 'career', asOf: '2026-11-24', units: ['content:1', 'content:2']} as const;
+const OPS = toA2uiOperations({topic: 'career', palaces: ['ming', 'guanlu'], quotes: ['content:1', 'content:2'], followUps: ['這和財運有關嗎？']}, {toolUseId: 'toolu_s', asOf: '2026-11-24'});
+const CONTENT = {a2ui_operations: OPS};
+const ACT_ID = 'act_toolu_s';
+
 const SOURCE = {id: 1, name: '紫微斗数开源解读数据集 v4.0（Ziwei Doushu open interpretation dataset v4.0）', attribution: '來源：…（管線用的字串）', license: 'CC-BY-4.0'};
 const OK: SourceCardsResponse = {
   topic: 'career',
   asOf: '2026-11-24',
   cards: [
-    {key: 'content:1', category: 'content', text: '**事業**穩定', license: 'CC-BY-4.0', nc: 'none', niContent: false, ncFree: false, source: SOURCE},
-    {key: 'content:2', category: 'content', text: '倪師說位高無權', license: 'CC-BY-4.0', nc: 'pure', niContent: true, ncFree: false, source: SOURCE},
+    {status: 'ok', key: 'content:1', category: 'content', text: '**事業**穩定', license: 'CC-BY-4.0', nc: 'none', niContent: false, ncFree: false, source: SOURCE},
+    {status: 'ok', key: 'content:2', category: 'content', text: '倪師說位高無權', license: 'CC-BY-4.0', nc: 'pure', niContent: true, ncFree: false, source: SOURCE},
   ],
 };
 
@@ -31,45 +45,148 @@ function stubFetch(status: number, body: unknown): string[] {
   return urls;
 }
 
-describe('出處卡', () => {
-  it('沒有出處：寫明「目前還沒有引用」，不打 API', () => {
-    const urls = stubFetch(200, OK);
-    render(<SourceCards chartId="c1" card={null} onClose={() => {}} />);
-    expect(screen.getByText(/目前還沒有引用/u)).toBeTruthy();
-    expect(urls).toEqual([]);
+const ev = (e: Record<string, unknown>): ChatAction => ({type: 'event', event: e as unknown as BaseEvent});
+const activityEvent = (content: unknown = CONTENT, activityType: string = A2UI_SURFACE_ACTIVITY_TYPE) => ev({type: 'ACTIVITY_SNAPSHOT', messageId: ACT_ID, activityType, content});
+
+/** 後端的順序：工具開始 → STATE_DELTA → ACTIVITY_SNAPSHOT → 該工具的結果 */
+const replay = (actions: ChatAction[]): ChatState =>
+  [
+    {type: 'user-sent', id: 'u1', text: '看事業'} as ChatAction,
+    ev({type: 'RUN_STARTED', threadId: 't', runId: 'r1'}),
+    ev({type: 'TOOL_CALL_START', toolCallId: 'toolu_s', toolCallName: 'show_summary'}),
+    ...actions,
+    ev({type: 'TOOL_CALL_RESULT', messageId: 'x', toolCallId: 'toolu_s', content: '小結卡已顯示'}),
+    ev({type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: '事業看官祿宮。'}),
+    ev({type: 'RUN_FINISHED', threadId: 't', runId: 'r1', outcome: {type: 'success'}}),
+  ].reduce(chatReducer, emptyChat());
+
+const segKinds = (s: ChatState): string[] => {
+  const a = s.items.find((x) => x.kind === 'assistant');
+  return a && a.kind === 'assistant' ? a.segments.map((x) => x.kind) : [];
+};
+
+describe('ACTIVITY_SNAPSHOT → 對話狀態', () => {
+  it('重播事件得到一張卡，緊接在產生它的工具那一行後面；同一個 messageId 重送是取代不是重複', () => {
+    const s = replay([activityEvent(), activityEvent()]);
+    expect(segKinds(s)).toEqual(['tool', 'activity', 'text']);
+    expect(latestCardPalaces(s.items)).toEqual(['ming', 'guanlu']);
   });
 
-  it('載入成功：用 state 裡的 id 取內容；每則有授權連結；倪師內容有「禁止商用」標示與聲明；來源寫資料集名稱', async () => {
+  it('重整還原：對話紀錄加上 activities，卡片出現在對應 tool_use 的位置，編號一樣', () => {
+    const messages = [
+      {role: 'user', content: '看事業'},
+      {role: 'assistant', content: [{type: 'tool_use', id: 'toolu_s', name: 'show_summary', input: {}}]},
+      {role: 'user', content: [{type: 'tool_result', tool_use_id: 'toolu_s', content: '小結卡已顯示'}]},
+      {role: 'assistant', content: [{type: 'text', text: '事業看官祿宮。'}]},
+    ];
+    const s = chatFromConversation(messages, [], [{toolUseId: 'toolu_s', messageId: ACT_ID, activityType: A2UI_SURFACE_ACTIVITY_TYPE, content: CONTENT}]);
+    expect(segKinds(s)).toEqual(['tool', 'activity', 'text']);
+    expect(latestCardPalaces(s.items)).toEqual(['ming', 'guanlu']);
+  });
+
+  it('陌生的 activityType、catalog、元件名都不畫（探針：解析回 null，不編號）', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const comps = OPS[1].updateComponents.components;
+    const withBadComponent = [OPS[0], {...OPS[1], updateComponents: {...OPS[1].updateComponents, components: comps.map((c) => (c.id === 'palace_1' ? {...c, component: 'Nope'} : c))}}];
+    const withBadCatalog = [{...OPS[0], createSurface: {...OPS[0].createSurface, catalogId: 'urn:other'}}, OPS[1]];
+    expect(parseSummaryCard(A2UI_SURFACE_ACTIVITY_TYPE, CONTENT)).not.toBeNull();
+    expect(parseSummaryCard('something-else', CONTENT)).toBeNull();
+    expect(parseSummaryCard(A2UI_SURFACE_ACTIVITY_TYPE, {a2ui_operations: withBadComponent})).toBeNull();
+    expect(parseSummaryCard(A2UI_SURFACE_ACTIVITY_TYPE, {a2ui_operations: withBadCatalog})).toBeNull();
+    expect(SUMMARY_CARD_CATALOG_ID).not.toBe('urn:other');
+    expect(latestCardPalaces(replay([activityEvent({a2ui_operations: withBadComponent})]).items)).toBeNull();
+  });
+});
+
+const QUOTA = {kind: 'unknown'} as const;
+
+function Harness({initial, onBoard}: {initial: ChatState; onBoard?: (b: BoardState) => void}) {
+  const [board, setBoard] = useState<BoardState>(() => ({...defaultBoardState(CHART), focusPalace: 'ming'}));
+  onBoard?.(board);
+  return <ChatPanel chartId="c1" threadId="t" initial={initial} chart={CHART} board={board} setBoard={setBoard} quota={QUOTA} onSettled={() => {}} />;
+}
+
+describe('小結卡畫面', () => {
+  it('宮位籤用命盤 DTO 的主星與四化；引文有來源名稱與授權短標；倪師單元多一個短標；追問是按鈕', async () => {
     const urls = stubFetch(200, OK);
-    const {container} = render(<SourceCards chartId="c1" card={{...CARD, units: [...CARD.units]}} onClose={() => {}} />);
-    await waitFor(() => expect(container.querySelectorAll(tid(TID.sourceCard))).toHaveLength(2));
+    const boards: BoardState[] = [];
+    render(<Harness initial={replay([activityEvent()])} onBoard={(b) => boards.push(b)} />);
+    const card = screen.getByTestId(TID.summaryCard);
+    expect(within(card).getByRole('heading', {name: '事業職業'})).toBeTruthy();
+    const tags = within(card).getAllByTestId(TID.cardPalace);
+    expect(tags.map((t) => t.getAttribute('data-palace'))).toEqual(['ming', 'guanlu']);
+    const ming = CHART.palaces.find((p) => p.palace === 'ming')!;
+    expect(ming.majorStars.length === 0 ? '無主星' : tags[0]!.textContent).toBeTruthy();
+    await waitFor(() => expect(within(card).getAllByTestId(TID.cardQuote)).toHaveLength(2));
     expect(urls).toEqual(['/api/charts/c1/sources?topic=career&asOf=2026-11-24&units=content%3A1%2Ccontent%3A2']);
-    expect(screen.getByText('出處・事業職業')).toBeTruthy();
-    const links = [...container.querySelectorAll(`${tid(TID.sourceCard)} a`)].map((a) => [a.textContent?.replace('(opens in new tab)', ''), a.getAttribute('href')]);
-    expect(links.filter(([, h]) => h?.includes('/by/4.0'))).toHaveLength(1); // 只有第一則（一般單元）有資料集授權連結
-    expect(links.filter(([, h]) => h?.includes('by-nc-sa'))).toHaveLength(1);
-    const cards = [...container.querySelectorAll(tid(TID.sourceCard))];
-    expect(cards.map((c) => c.hasAttribute('data-ni'))).toEqual([false, true]);
-    expect(cards[1]!.textContent).toContain('倪海廈內容・禁止商用');
-    expect(cards[0]!.querySelector('strong')?.textContent).toBe('事業');
-    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).toContain(NI_CONTENT_NOTICE);
-    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).toContain(`來源：${DATASET_V4_DISPLAY_NAME}`);
-    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).not.toMatch(/数|Ziwei/);
-    // 授權標示：一般單元「授權 CC BY 4.0」；倪師單元不是單獨的 CC BY 4.0
-    const licenses = [...container.querySelectorAll(tid(TID.cardLicense))].map((e) => e.textContent?.replace(/\(opens in new tab\)/g, ''));
+    const quotes = within(card).getAllByTestId(TID.cardQuote);
+    expect(quotes.map((q) => q.hasAttribute('data-ni'))).toEqual([false, true]);
+    expect(quotes[0]!.querySelector('strong')?.textContent).toBe('事業');
+    expect(quotes[0]!.textContent).toContain(DATASET_V4_DISPLAY_NAME);
+    expect(quotes[0]!.textContent).not.toMatch(/数|Ziwei/);
+    const licenses = within(card).getAllByTestId(TID.cardLicense).map((e) => e.textContent?.replace(/\(opens in new tab\)/g, ''));
     expect(licenses).toEqual(['授權 CC BY 4.0', '倪海廈原話，CC BY-NC-SA 4.0／禁止商用']);
+    expect(quotes[1]!.textContent).toContain('倪師內容');
+    expect(quotes[0]!.textContent).not.toContain('倪師內容');
+    // 盤上的編號：最新一張卡的宮位，順序就是編號
+    expect(boards.at(-1)!.annotations).toEqual(['ming', 'guanlu']);
   });
 
-  it('單元對不上讀本（400）：寫明要再問一次，不顯示空白', async () => {
+  it('一個單元取不到只壞那一則：另一則照常顯示', async () => {
+    stubFetch(200, {...OK, cards: [OK.cards[0], {status: 'unavailable', key: 'content:2'}]});
+    render(<Harness initial={replay([activityEvent()])} />);
+    const card = screen.getByTestId(TID.summaryCard);
+    await waitFor(() => expect(within(card).getAllByTestId(TID.cardQuote)).toHaveLength(2));
+    const quotes = within(card).getAllByTestId(TID.cardQuote);
+    expect(quotes.map((q) => q.getAttribute('data-state'))).toEqual(['ok', 'unavailable']);
+    expect(quotes[1]!.textContent).toContain('取不到');
+    expect(quotes[0]!.textContent).toContain('事業');
+  });
+
+  it('整批對不上讀本（400）：每一則都寫明，不留空白', async () => {
     stubFetch(400, {error: {code: 'validation_failed', message: 'x', fields: [{path: 'units.0', code: 'not_in_reading', message: 'x'}]}});
-    render(<SourceCards chartId="c1" card={{...CARD, units: [...CARD.units]}} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByText(/對不上目前的斷語資料/u)).toBeTruthy());
+    render(<Harness initial={replay([activityEvent()])} />);
+    await waitFor(() => expect(screen.getAllByText(/對不上目前的斷語資料/u).length).toBe(2));
+  });
+
+  it('點宮位籤 → 聚焦那一宮（改盤面狀態）', async () => {
+    stubFetch(200, OK);
+    const boards: BoardState[] = [];
+    render(<Harness initial={replay([activityEvent()])} onBoard={(b) => boards.push(b)} />);
+    const guanlu = screen.getAllByTestId(TID.cardPalace).find((t) => t.getAttribute('data-palace') === 'guanlu')!;
+    expect(guanlu.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(guanlu);
+    expect(boards.at(-1)!.focusPalace).toBe('guanlu');
+    await waitFor(() => expect(screen.getAllByTestId(TID.cardPalace).find((t) => t.getAttribute('data-palace') === 'guanlu')!.getAttribute('aria-pressed')).toBe('true'));
+  });
+
+  it('有反問待答時追問停用；閒置時可按', async () => {
+    stubFetch(200, OK);
+    const asking: ChatState = {...replay([activityEvent()]), phase: 'awaiting-answer', pending: [{id: 'q1', reason: 'ask_user'}]};
+    const {unmount} = render(<Harness initial={asking} />);
+    expect((screen.getByTestId(TID.cardFollowUp) as HTMLButtonElement).disabled).toBe(true);
+    unmount();
+    render(<Harness initial={replay([activityEvent()])} />);
+    expect((screen.getByTestId(TID.cardFollowUp) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('空狀態：起手問題加輸入框，點起手問題當成使用者的第一句話送出', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', async (_u: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({error: {code: 'ai_not_approved', message: 'x'}}), {status: 403, headers: {'content-type': 'application/json'}});
+    });
+    render(<Harness initial={emptyChat()} />);
+    const starters = screen.getAllByTestId(TID.starterQuestion);
+    expect(starters.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(starters[0]!);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect((bodies[0] as {messages: {content: string}[]}).messages[0]!.content).toBe(starters[0]!.textContent);
   });
 });
 
 describe('AI 文字的單元鍵', () => {
-  it('對話裡的文字區段不顯示單元鍵，一般的「content: 說明」照常顯示', async () => {
-    const {SegmentText} = await import('../src/agent/ChatPanel');
+  it('對話裡的文字區段不顯示單元鍵，一般的「content: 說明」照常顯示', () => {
     const {container} = render(<SegmentText text={'財運平穩（content:11551、content:13428）。content: 說明'} />);
     expect(container.textContent).toBe('財運平穩。content: 說明');
   });

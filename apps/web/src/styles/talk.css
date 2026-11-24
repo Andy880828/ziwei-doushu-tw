@@ -1,4 +1,4 @@
-/* 解讀與對話：.chart-talk、.talk-*、出處卡（.source-card*）。 */
+/* 解讀與對話：.chart-talk、.talk-*、小結卡（.summary-card、.card-*）。 */
 
 .chart-talk {
   position: sticky;
@@ -111,69 +111,157 @@
   gap: var(--spacing-3);
 }
 
-/* 出處卡：AI 引用的斷語原文、授權與來源。倪師內容用警示色的左邊線標出 */
-.source-cards {
+/* ---------- 小結卡（A2UI；沒有卡片框） ----------
+   主題名大字楷體、宮位籤一列一個、引文左側一道花青筆觸、追問是底線按鈕。 */
+.summary-card {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-2);
 }
-.source-cards[data-state='empty'] {
-  border-style: dashed;
-  background: transparent;
+.card-topic {
+  margin: 0;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  color: var(--ziwei-ink-1);
 }
-.source-cards-head,
-.source-cards-failed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-}
-.source-card-list {
+.card-palaces,
+.card-followups,
+.talk-starters {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.card-palaces {
   display: flex;
   flex-direction: column;
+}
+.card-palace {
+  inline-size: 100%;
+  display: flex;
+  align-items: baseline;
   gap: var(--spacing-2);
-  max-block-size: 40vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  padding: var(--spacing-1-5) var(--spacing-1);
+  border: 0;
+  background: transparent;
+  color: var(--ziwei-ink-2);
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
 }
-.source-card {
+.card-palace:hover,
+.card-palace[data-focused] {
+  background: var(--ziwei-annotation-wash);
+}
+.card-palace:focus-visible,
+.card-followup:focus-visible,
+.card-retry:focus-visible {
+  outline: 2px solid var(--ziwei-annotation);
+  outline-offset: 2px;
+}
+.card-palace-no {
+  flex: none;
+  inline-size: 1.5em;
+  block-size: 1.5em;
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  border-radius: 46% 54% 50% 50%;
+  background: var(--ziwei-annotation);
+  color: var(--ziwei-on-fill);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-sm);
+}
+.card-palace-name {
+  flex: none;
+  font-family: var(--ziwei-font-kai);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-lg);
+}
+.card-palace-stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  font-family: var(--ziwei-font-kai);
+  color: var(--ziwei-ink-3);
+}
+.card-palace-star {
+  display: inline-flex;
+  align-items: baseline;
+}
+.card-quotes {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-1);
+  gap: var(--spacing-3);
+}
+.card-quote {
+  margin: 0;
   padding-inline-start: var(--spacing-3);
-  border-inline-start: 2px solid var(--color-border-emphasized);
+  border-inline-start: 4px solid var(--ziwei-annotation);
+  border-radius: 3px;
 }
-.source-card[data-ni] {
-  border-inline-start-color: var(--color-border-warning);
-}
-.source-card-text {
+.card-quote-text {
   margin: 0;
   max-inline-size: 38em;
   white-space: pre-wrap;
-  line-height: 1.75;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-lg);
+  line-height: 1.7;
+  color: var(--ziwei-ink-2);
 }
-.source-card-meta {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-2);
+.card-quote-missing,
+.card-quote-loading {
+  font-family: var(--font-family-body);
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-.source-cards-foot {
+.card-quote-loading {
+  margin: 0;
+}
+.card-quote-cite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-1);
+  margin-block-start: var(--spacing-1);
+  font-style: normal;
+  font-family: var(--font-family-body);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.card-quote[data-ni] {
+  border-inline-start-color: var(--color-border-warning);
+}
+.card-quote-ni {
+  margin-inline-start: var(--spacing-1);
+  padding-inline: var(--spacing-1);
+  border: 1px solid var(--color-border-warning);
+  border-radius: 3px;
+}
+.card-followups,
+.talk-starters {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-1);
-  padding-block-start: var(--spacing-2);
-  border-block-start: 1px solid var(--color-border);
+}
+.card-followup,
+.card-retry {
+  padding: var(--spacing-1) 0;
+  border: 0;
+  border-block-end: 1.5px solid var(--ziwei-annotation);
+  border-radius: 0 0 3px 1px;
+  background: transparent;
+  color: var(--ziwei-annotation);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.card-followup:disabled {
+  border-block-end-color: var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
 }
 
 /* ---------- 窄螢幕 ---------- */

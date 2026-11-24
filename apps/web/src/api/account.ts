@@ -5,7 +5,7 @@
 // web 不直接依賴 zod，所以這裡用型別守衛逐欄驗；出生資料與設定組仍用 contracts 的 schema。
 // 驗不過一律當成 bad-response（前後端版本不一致），不把半懂的資料畫上畫面。
 import {birthInputSchema, chartProfileSchema, computeChartResponseSchema, sourceCardsResponseSchema} from '@ziwei/contracts';
-import type {BirthInputDto, ComputeChartResponse, SourceCardState, SourceCardsResponse} from '@ziwei/contracts';
+import type {BirthInputDto, ComputeChartResponse, SourceCardsResponse} from '@ziwei/contracts';
 import type {ChartProfileId} from '@ziwei/domain';
 import type {Interrupt} from '@ag-ui/core';
 import {callApi} from './client';
@@ -128,10 +128,10 @@ export const clearCharts = (o: CallOptions = {}) => callApi('/charts', json('DEL
 export const computeSavedChart = (id: string, asOf: string, o: CallOptions = {}): Promise<ApiOutcome<ComputeChartResponse>> =>
   callApi(`/charts/${encodeURIComponent(id)}/computed?asOf=${encodeURIComponent(asOf)}`, json('GET'), computeChartResponseSchema, '排盤 API', o);
 
-/** 出處卡的內容（GET /charts/:id/sources）：用 AI 放進共享狀態的主題、asOf 與單元 id 取 */
-export function fetchSourceCards(chartId: string, card: SourceCardState, o: CallOptions = {}): Promise<ApiOutcome<SourceCardsResponse>> {
-  const q = new URLSearchParams({topic: card.topic, asOf: card.asOf, units: card.units.join(',')});
-  return callApi(`/charts/${encodeURIComponent(chartId)}/sources?${q.toString()}`, json('GET'), sourceCardsResponseSchema, '出處卡 API', o);
+/** 小結卡引文的內容（GET /charts/:id/sources）：用卡片操作裡的主題、asOf 與單元鍵取；逐單元回報 ok／unavailable */
+export function fetchSourceCards(chartId: string, q: {topic: string; asOf: string; units: readonly string[]}, o: CallOptions = {}): Promise<ApiOutcome<SourceCardsResponse>> {
+  const query = new URLSearchParams({topic: q.topic, asOf: q.asOf, units: q.units.join(',')});
+  return callApi(`/charts/${encodeURIComponent(chartId)}/sources?${query.toString()}`, json('GET'), sourceCardsResponseSchema, '出處卡 API', o);
 }
 
 // ---- 對話 ----
@@ -149,6 +149,20 @@ export interface ConversationDetail extends ConversationSummary {
   messages: unknown[];
   /** 還沒被回答的反問 */
   pendingInterrupts: Interrupt[];
+  /** 卡片類的 activity（依送出順序）；toolUseId 對回對話裡的 tool_use。內容是跨邊界輸入，渲染前由 a2ui 驗 */
+  activities: StoredActivity[];
+}
+
+export interface StoredActivity {
+  toolUseId: string;
+  messageId: string;
+  activityType: string;
+  content: unknown;
+}
+
+function activityOf(raw: unknown): StoredActivity | null {
+  if (!isRecord(raw) || !isStr(raw.toolUseId) || !isStr(raw.messageId) || !isStr(raw.activityType)) return null;
+  return {toolUseId: raw.toolUseId, messageId: raw.messageId, activityType: raw.activityType, content: raw.content};
 }
 
 function summaryOf(raw: unknown): ConversationSummary | null {
@@ -175,7 +189,11 @@ const conversationResponse = parserOf<ConversationDetail>((raw) => {
   if (!s || !isRecord(c) || !Array.isArray(c.messages) || !Array.isArray(c.pendingInterrupts)) return null;
   const pending = c.pendingInterrupts.map(interruptOf);
   if (!pending.every((p) => p !== null)) return null;
-  return {...s, messages: c.messages, pendingInterrupts: pending as Interrupt[]};
+  // 後端一定帶 activities；缺欄位或某筆形狀不符就整份拒收（不默默丟掉一張卡）
+  if (!Array.isArray(c.activities)) return null;
+  const activities = c.activities.map(activityOf);
+  if (!activities.every((a) => a !== null)) return null;
+  return {...s, messages: c.messages, pendingInterrupts: pending as Interrupt[], activities: activities as StoredActivity[]};
 });
 
 /** 列出某張命盤的對話（後端依最近更新排序，最新的在前） */

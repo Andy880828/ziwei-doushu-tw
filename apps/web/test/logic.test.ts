@@ -2,6 +2,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {birthInputSchema, BIRTH_INPUT_FIX_REASONS} from '@ziwei/contracts';
 import type {ChartStarDto, ComputeChartResponse} from '@ziwei/contracts';
 import {localDateAsOf} from '../src/api/as-of';
+import {fetchSession} from '../src/api/account';
 import {computeChart} from '../src/api/client';
 import {displayedBrightness} from '../src/chart/brightness';
 import {lunarDayName, palaceFullName} from '../src/chart/labels';
@@ -123,5 +124,31 @@ describe('API client 的錯誤分類', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await computeChart(req, {fetchImpl: reply(200, {kind: 'chart', chart: {}})})).kind).toBe('bad-response');
     expect(spy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('登入狀態查詢（GET /auth/session）', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const user = {id: 'u1', username: 'alice', role: 'user', status: 'active', aiApproved: false, createdAt: '2026-11-24T00:00:00.000Z'};
+  const reply = (status: number, body: unknown) => {
+    const calls: string[] = [];
+    const impl = async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify(body), {status});
+    };
+    return {impl, calls};
+  };
+
+  it('沒登入是 200 {user: null} → response null（不是 401、不是錯誤）；問的是 /auth/session，不是 /me', async () => {
+    const r = reply(200, {user: null});
+    expect(await fetchSession({fetchImpl: r.impl})).toEqual({kind: 'response', response: null});
+    expect(r.calls).toEqual(['/api/auth/session']);
+  });
+
+  it('已登入 → 使用者；形狀不對 → bad-response（不當成沒登入）', async () => {
+    expect(await fetchSession({fetchImpl: reply(200, {user}).impl})).toEqual({kind: 'response', response: {id: 'u1', username: 'alice', role: 'user', aiApproved: false}});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await fetchSession({fetchImpl: reply(200, {user: {id: 1}}).impl})).toEqual({kind: 'bad-response', status: 200});
+    expect(await fetchSession({fetchImpl: reply(200, {}).impl})).toEqual({kind: 'bad-response', status: 200});
   });
 });

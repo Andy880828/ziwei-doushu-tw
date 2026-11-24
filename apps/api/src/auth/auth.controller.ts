@@ -18,7 +18,7 @@ import { DB, LOGGER, RATE_LIMITS } from "../http/tokens.ts";
 import type { Logger } from "../logging/logger.ts";
 import { aiEligibility } from "../quota/ledger.ts";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS, hashPassword, verifyAgainstDummy, verifyPassword } from "./passwords.ts";
-import { CLEAR_SESSION_COOKIE, createSession, deleteSession, sessionCookie } from "./sessions.ts";
+import { CLEAR_SESSION_COOKIE, createSession, deleteSession, findSessionUser, readSessionToken, sessionCookie } from "./sessions.ts";
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_PATTERN, usernameKey } from "./usernames.ts";
 
 export interface RateLimits {
@@ -123,6 +123,20 @@ export class AuthController {
   async logout(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response): Promise<void> {
     if (req.sessionToken) await deleteSession(this.db, req.sessionToken);
     res.setHeader("Set-Cookie", CLEAR_SESSION_COOKIE);
+  }
+
+  /**
+   * 開站時問「現在有沒有登入」：一律 200，沒登入是 {user: null}，不是 401。
+   * session 在 httpOnly cookie 裡，前端讀不到；用 GET /me 問的話，每個匿名訪客的 console 都會多一筆 401 錯誤（P5-2）。
+   * 判斷與全域守衛相同（readSessionToken → findSessionUser）；帳號停用時也回 null（停用時 session 已刪，這裡是第二道防線）。
+   * 其餘要登入的端點照舊回 401；GET /me 保留（compose 的健康檢查靠它的 401）。
+   */
+  @Public()
+  @Get("auth/session")
+  async session(@Req() req: AuthedRequest): Promise<{ user: ReturnType<typeof publicUser> | null }> {
+    const token = readSessionToken(req.headers.cookie);
+    const user = token ? await findSessionUser(this.db, token) : null;
+    return { user: user && user.status === "active" ? publicUser(user) : null };
   }
 
   @Get("me")

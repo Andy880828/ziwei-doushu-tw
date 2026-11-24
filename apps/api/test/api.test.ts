@@ -165,6 +165,24 @@ describe("未登入", () => {
     expect(r.body.error.code).toBe("unauthenticated");
   });
 
+  it("GET /auth/session：沒登入、偽造 cookie、登出後的舊 cookie 都是 200 {user: null}，不是 401（前端開站問這個，匿名訪客的 console 不會有錯誤）", async () => {
+    const anon = await client().call("GET", "/auth/session");
+    expect(anon.status).toBe(200);
+    expect(anon.body).toEqual({ user: null });
+    const forged = client();
+    forged.cookie = "ziwei_sid=" + "A".repeat(43);
+    expect((await forged.call("GET", "/auth/session")).body).toEqual({ user: null });
+    const c = await login("alice", "alice-password-1");
+    const saved = c.cookie;
+    const signed = await c.call("GET", "/auth/session");
+    expect(signed.status).toBe(200);
+    expect(signed.body.user).toEqual((await c.call("GET", "/me")).body.user);
+    expect((await c.call("POST", "/auth/logout")).status).toBe(204);
+    const stale = client();
+    stale.cookie = saved;
+    expect((await stale.call("GET", "/auth/session")).body).toEqual({ user: null });
+  });
+
   it("偽造或格式不對的 cookie → 401", async () => {
     const c = client();
     c.cookie = "ziwei_sid=" + "A".repeat(43);
@@ -275,6 +293,7 @@ describe("管理員", () => {
   it("停用：既有 session 立刻失效，登入回 403 account_disabled；恢復後可登入", async () => {
     expect((await admin.call("POST", `/admin/users/${bob.id}/disable`)).body.user.status).toBe("disabled");
     expect((await bob.c.call("GET", "/me")).status).toBe(401);
+    expect((await bob.c.call("GET", "/auth/session")).body).toEqual({ user: null });
     const r = await client().call("POST", "/auth/login", { username: "bob", password: pw("bob-password-123") });
     expect(r.status).toBe(403);
     expect(r.body.error.code).toBe("account_disabled");

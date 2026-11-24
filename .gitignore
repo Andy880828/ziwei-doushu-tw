@@ -11,3 +11,8 @@ coverage/
 .env.*
 !.env.example
 .claude/.docs-sync-state.json
+
+# Playwright e2e 的產物（截圖、錄影、trace）：預設輸出在這裡，驗收時改用 E2E_OUTPUT_DIR 放到 repo 外
+apps/web/e2e-results/
+apps/web/test-results/
+apps/web/playwright-report/

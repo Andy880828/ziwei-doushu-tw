@@ -72,7 +72,18 @@ const quotaResponse = parserOf<AiQuota>((raw) => {
 const json = (method: string, body?: unknown): RequestInit =>
   body === undefined ? {method} : {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
 
-export const fetchMe = (o: CallOptions = {}): Promise<ApiOutcome<AccountUser>> => callApi('/me', json('GET'), userResponse, '帳號 API', o);
+/**
+ * 現在的登入者（GET /auth/session）：沒登入是 200 的 {user: null}，回傳 null，不是 401。
+ * 不用 GET /me 問：匿名訪客每次開站都會在 console 留一筆 401 錯誤（P5-2）。
+ */
+const sessionResponse: Parser<AccountUser | null> = {
+  safeParse(input) {
+    if (isRecord(input) && input.user === null) return {success: true, data: null};
+    const user = isRecord(input) ? userOf(input.user) : null;
+    return user === null ? {success: false, error: {issues: '回應形狀不符合 apps/api 的定義'}} : {success: true, data: user};
+  },
+};
+export const fetchSession = (o: CallOptions = {}): Promise<ApiOutcome<AccountUser | null>> => callApi('/auth/session', json('GET'), sessionResponse, '帳號 API', o);
 export const register = (username: string, password: string, o: CallOptions = {}): Promise<ApiOutcome<AccountUser>> =>
   callApi('/auth/register', json('POST', {username, password}), userResponse, '註冊 API', o, 201);
 export const login = (username: string, password: string, o: CallOptions = {}): Promise<ApiOutcome<AccountUser>> =>

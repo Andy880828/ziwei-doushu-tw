@@ -118,6 +118,7 @@
 
 - 本機部署用 `deploy/compose.yml`（`pnpm deploy:local:up`）。上 homelab 正式服由使用者決定時間，不可以自己推到遠端。
 - **API 放在反向代理後面時，一定要設 `APP_TRUST_PROXY`。** 不設的話，所有人看起來都是代理的位址，速率限制會變成全站共用一個額度（P5-1 實測）。
+- **e2e**：`pnpm e2e` 對著本機部署跑（要先 `deploy:local:up`），要設 `E2E_ADMIN_PASSWORD_FILE`（密碼檔路徑，不放密碼本身）。它會真的註冊帳號；註冊每個 IP 每小時限 10 次，一小時內重跑到第 6 次會被擋。它也會呼叫真閘道、會花錢。
 - SSE 經過代理不可以被緩衝，Caddy 要設 `flush_interval -1`。量串流時要看文字事件的到達時間分佈，不能只看第一個事件到了沒有。
 
 ## 健康內容

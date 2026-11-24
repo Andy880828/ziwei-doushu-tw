@@ -5,7 +5,7 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {fillSolar, skipReveal, submitChart} from './forms';
-import {ProblemLog, adminContext, apiLogs, expectFooterAttribution, expectNoSeriousA11y, shot, simplifiedResidue, sql, withoutNewTabHint, uniqueName, writeArtifact} from './support';
+import {ProblemLog, adminContext, apiLogs, expectAboutAttribution, expectNoDisclaimerOnScreen, expectNoSeriousA11y, shot, simplifiedResidue, sql, withoutNewTabHint, uniqueName, writeArtifact} from './support';
 import {DATASET_V4_DISPLAY_NAME, countUnitKeys} from '@ziwei/contracts';
 import {TID, tid} from '../src/testids';
 
@@ -63,7 +63,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
   await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/還沒有核可/);
   await expectNoSeriousA11y(page, info, 'account-signed-in-empty');
-  await expectFooterAttribution(page);
+  await expectAboutAttribution(page);
   await shot(page, 'b-account-not-approved');
   user.id = sql(`SELECT id FROM users WHERE username = '${user.name}';`)[0]![0]!;
 
@@ -104,9 +104,9 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
   await page.goto(`/chart?id=${user.chartId}`);
   await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
   await skipReveal(page);
-  // 健康聲明：畫面上（對話區上方與頁尾）。系統提示那一處由 apps/api 的測試守著（見報告）
-  await expect(page.getByTestId(TID.talkHealth)).toHaveText('談到疾厄宮與健康時：僅供參考、非醫療建議。');
-  await expect(page.getByRole('contentinfo').getByRole('note')).toContainText('僅供參考、非醫療建議');
+  // 健康聲明只在 /about 與 AI 的系統提示（後者由 apps/api 的測試守著）；命盤頁查無聲明
+  await expectNoDisclaimerOnScreen(page);
+  await expectAboutAttribution(page);
   const board = page.getByRole('figure', {name: /十二宮命盤/});
   await expect(board.getByRole('region', {name: /^命宮/})).toHaveAttribute('aria-current', 'true');
 

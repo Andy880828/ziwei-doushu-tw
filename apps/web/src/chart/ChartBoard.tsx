@@ -3,11 +3,15 @@
 // 版面（DESIGN.md「命盤的視覺語言」）：4×4 固定地支位置，中央 2×2 放命盤資訊。每格固定家具：
 //   左上 宮名與命／身標記 · 中間 星曜（主星、輔煞、雜曜三層）· 左下 大限歲數 · 右下 宮干支
 // 時間層（大限、流年）的命宮與四化畫在格子上方一層（data-layer-ming 與 .star-layer-sihua），不改格子本身的顏色。
-import {useMemo, useRef, useState} from 'react';
+//
+// 水墨（P6-W5）：格子沒有填色，界格與外框是墨線；主星的墨色依亮度（brightness.ts 的對應表）。
+// 連線、暈染都在 BoardOverlay 的 SVG 裡，畫在文字底下。AI 註記（state.annotations）＝花青暈染＋編號墨點；
+// 新落的註記帶 data-fresh，使用者聚焦、點選或滑過那一宮之後才「乾」。使用者自己的聚焦（aria-current）是濃墨細框，不用花青。
+import {useId, useMemo, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import type {ChartDto, ChartPalaceDto, ChartStarDto} from '@ziwei/contracts';
 import type {BranchId, PalaceId, SihuaId, StarId} from '@ziwei/domain';
-import {displayedBrightness} from './brightness';
+import {displayedBrightness, starInk} from './brightness';
 import {branchName, ganzhiName, palaceFullName, palaceName, sihuaFullName, sihuaName, starName} from './labels';
 import type {LayerView} from './time-layers';
 import {BoardOverlay} from './BoardOverlay';
@@ -78,6 +82,7 @@ function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false, isPe
       data-tier={tier}
       data-star={star.id}
       data-borrowed={isBorrowed || undefined}
+      data-ink={starInk(star, tier, isBorrowed)}
       data-reveal={isPending(starStep(tier, star.id)) ? 'pending' : undefined}
       style={{'--reveal-order': order} as React.CSSProperties}
     >
@@ -137,11 +142,17 @@ interface PalaceCellProps {
   sanfangRole: 'self' | 'trine' | 'opposite' | undefined;
   isPending: (step: RevealStepId) => boolean;
   order: number;
+  /** AI 註記：編號（從 1 起）與是否新落；沒有註記是 null */
+  annotation: {n: number; fresh: boolean} | null;
+  /** 註記說明（給輔助技術）的元素 id；aria-label 本身不動，用 aria-describedby 補 */
+  annotationDescId: string;
   onSelect: (b: BranchId) => void;
   onMove: (from: BranchId, key: string) => void;
+  /** 使用者看過這一宮（滑過、聚焦、點選）：新落的註記轉乾 */
+  onSeen: (b: BranchId) => void;
 }
 
-function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, sanfangRole, isPending, order, onSelect, onMove}: PalaceCellProps) {
+function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, sanfangRole, isPending, order, annotation, annotationDescId, onSelect, onMove, onSeen}: PalaceCellProps) {
   const pos = BRANCH_CELLS[palace.branch];
   const prefix = view.kind === 'active' ? view.prefix : '';
   const isLayerMing = view.kind === 'active' && view.palaceBranch === palace.branch;
@@ -163,9 +174,19 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, san
       data-ming={palace.isMing || undefined}
       data-layer-ming={isLayerMing || undefined}
       data-sanfang={sanfangRole}
+      data-annotation={annotation?.n}
+      data-fresh={annotation?.fresh || undefined}
+      aria-describedby={annotation ? annotationDescId : undefined}
       style={{gridColumn: pos.col, gridRow: pos.row, '--reveal-order': order} as React.CSSProperties}
-      onFocus={() => onSelect(palace.branch)}
-      onClick={() => onSelect(palace.branch)}
+      onFocus={() => {
+        onSeen(palace.branch);
+        onSelect(palace.branch);
+      }}
+      onClick={() => {
+        onSeen(palace.branch);
+        onSelect(palace.branch);
+      }}
+      onPointerEnter={() => onSeen(palace.branch)}
       onKeyDown={onKeyDown}
     >
       <header className="palace-head" data-testid={TID.palaceHead} aria-hidden="true" data-reveal={isPending('frame') ? 'pending' : undefined}>
@@ -176,7 +197,17 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, san
             {view.mingLabel}
           </span>
         )}
+        {annotation && (
+          <span className="palace-anno" data-testid={TID.annotationMark} data-fresh={annotation.fresh || undefined}>
+            {annotation.n}
+          </span>
+        )}
       </header>
+      {annotation && (
+        <span id={annotationDescId} className="visually-hidden">
+          AI 註記第 {annotation.n} 處
+        </span>
+      )}
       <div className="palace-stars" aria-hidden="true">
         {palace.majorStars.length > 0 ? (
           <ul className="star-row star-row-major">
@@ -242,6 +273,27 @@ const NEVER_PENDING = () => false;
 export function ChartBoard({chart, view, center, state: controlled, onFocusPalace, isPending = NEVER_PENDING}: ChartBoardProps) {
   const [local, setLocal] = useState<BoardState>(() => defaultBoardState(chart));
   const state = controlled ?? local;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
+  // AI 註記的乾濕：這一組註記裡使用者已經看過的宮。註記換了一組時，新加入的宮是濕的，留下來的維持原狀
+  //（在 render 中依註記內容調整，不等 effect，換組的第一個畫面就是對的）
+  const annotations = state.annotations ?? [];
+  const annoKey = annotations.join(',');
+  const [dry, setDry] = useState<{key: string; seen: ReadonlySet<PalaceId>}>(() => ({key: annoKey, seen: new Set()}));
+  let seen = dry.seen;
+  if (dry.key !== annoKey) {
+    seen = new Set([...dry.seen].filter((p) => annotations.includes(p)));
+    setDry({key: annoKey, seen});
+  }
+  const markSeen = (b: BranchId) => {
+    const p = chart.palaces.find((x) => x.branch === b)!.palace;
+    if (!annotations.includes(p) || seen.has(p)) return;
+    setDry((d) => (d.key === annoKey ? {key: annoKey, seen: new Set([...d.seen, p])} : d));
+  };
+  const annotationOf = (p: PalaceId) => {
+    const i = annotations.indexOf(p);
+    return i < 0 ? null : {n: i + 1, fresh: !seen.has(p)};
+  };
   const gridRef = useRef<HTMLDivElement>(null);
   const layerSihua = useMemo(() => layerSihuaByStar(view), [view]);
   const focusedBranch = state.focusPalace === null ? null : (chart.palaces.find((p) => p.palace === state.focusPalace)?.branch ?? null);
@@ -276,12 +328,20 @@ export function ChartBoard({chart, view, center, state: controlled, onFocusPalac
             sanfangRole={roleOf(p.branch)}
             isPending={isPending}
             order={i}
+            annotation={annotationOf(p.palace)}
+            annotationDescId={`${uid}-anno-${p.branch}`}
             onSelect={select}
             onMove={move}
+            onSeen={markSeen}
           />
         ))}
         <div className="board-center">{center}</div>
-        <BoardOverlay chart={chart} view={view} state={state} gridRef={gridRef} />
+        <BoardOverlay
+          chart={chart}
+          view={view}
+          state={state}
+          annotations={annotations.map((p) => ({branch: chart.palaces.find((x) => x.palace === p)!.branch, fresh: !seen.has(p)}))}
+        />
       </div>
     </figure>
   );

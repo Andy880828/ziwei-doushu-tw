@@ -1,5 +1,12 @@
-// 星曜亮度的顯示文字。顯示哪一套表由 @ziwei/contracts 的 DISPLAYED_BRIGHTNESS_TABLE 決定（全 repo 唯一一處，AI 讀盤也用它），
-// 這裡只把 id 換成名稱。v4 有「閒」，不在引擎的七級裡，所以名稱從 ALL_BRIGHTNESSES 取。
+// 星曜亮度：顯示文字與墨色。
+//
+// 顯示哪一套表由 @ziwei/contracts 的 DISPLAYED_BRIGHTNESS_TABLE 決定（全 repo 唯一一處，AI 讀盤也用它），
+// 這裡只把 id 換成名稱與墨階。v4 有「閒」，不在引擎的七級裡，所以名稱從 ALL_BRIGHTNESSES 取。
+//
+// 墨分五色（P6-W5）：主星的墨色依亮度，對應表 INK_BY_LEVEL／INK_BY_TONE 是唯一決定點。
+// 兩張表的鍵型別直接取自 contracts 的 v4BrightnessSchema，所以 domain 或 contracts 多一級、這裡漏一級，typecheck 就紅。
+// 墨階的用途（主題 shuimoTheme.ts 的 ink1…ink5，對比守門 test/theme-contrast.test.ts）：
+//   1 焦：亮星　2 濃：得利之星、輔煞星、宮名　3 重：平星、查不到亮度的主星　4 淡：暗星、借星、雜曜　5 清：只給格線，不給字
 import {ALL_BRIGHTNESSES} from '@ziwei/domain';
 import {DISPLAYED_BRIGHTNESS_TABLE, displayedBrightnessId, type ChartStarDto} from '@ziwei/contracts';
 
@@ -18,4 +25,59 @@ const ANY_BRIGHTNESS_NAME = new Map<string, string>(ALL_BRIGHTNESSES.map((b) => 
 export function displayedBrightness(star: ChartStarDto, source: BrightnessSource = DISPLAYED_BRIGHTNESS_TABLE): string | null {
   const id = displayedBrightnessId(star, source);
   return id === null ? null : (ANY_BRIGHTNESS_NAME.get(id) ?? null);
+}
+
+// ---- 墨分五色 ----
+
+/** 墨階：對應 CSS 變數 --ziwei-ink-1（焦）…--ziwei-ink-5（清） */
+export type InkStep = 1 | 2 | 3 | 4 | 5;
+
+type V4Brightness = NonNullable<ChartStarDto['brightnessV4']>;
+/** 有級別的亮度（v4 的 level 去掉「不標」「沒出現過」；上游七級是它的子集） */
+export type InkLevel = Exclude<V4Brightness['level'], 'unmarked' | 'unobserved'>;
+/** 有粗分的亮度（v4 的 tone 去掉「沒出現過」） */
+export type InkTone = Exclude<V4Brightness['tone'], 'unobserved'>;
+
+/** 級別 → 墨階。廟旺最濃，得利次之，平居中，不、陷、閒最淡。 */
+export const INK_BY_LEVEL: Readonly<Record<InkLevel, InkStep>> = {
+  miao: 1,
+  wang: 1,
+  de: 2,
+  li: 2,
+  ping: 3,
+  bu: 4,
+  xian: 4,
+  xianIdle: 4,
+};
+
+/** v4 出現過但不標級別（level 是 unmarked）時，退回粗分 → 墨階 */
+export const INK_BY_TONE: Readonly<Record<InkTone, InkStep>> = {
+  bright: 1,
+  normal: 3,
+  dim: 4,
+};
+
+/**
+ * 查不到亮度（v4 沒出現過、或表裡沒有這顆星）的主星：重墨，與「平」同階。
+ * 查不到不等於暗：畫成淡墨會讓人讀成「這顆星落陷」。
+ */
+export const INK_UNKNOWN: InkStep = 3;
+
+/** 輔煞星、雜曜、借星不依亮度（v4 只有十四主星有亮度），固定墨階 */
+export const INK_BY_TIER = {aux: 2, misc: 4, borrowed: 4} as const satisfies Readonly<Record<string, InkStep>>;
+
+/** 主星依亮度取墨階（照 DISPLAYED_BRIGHTNESS_TABLE 讀同一套表，與畫面上的亮度字一致） */
+export function majorInk(star: Pick<ChartStarDto, 'brightnessUpstream' | 'brightnessV4'>, source: BrightnessSource = DISPLAYED_BRIGHTNESS_TABLE): InkStep {
+  if (source === 'upstream') return star.brightnessUpstream === null ? INK_UNKNOWN : INK_BY_LEVEL[star.brightnessUpstream];
+  const v4 = star.brightnessV4;
+  if (v4 === null) return INK_UNKNOWN;
+  if (v4.level !== 'unmarked' && v4.level !== 'unobserved') return INK_BY_LEVEL[v4.level];
+  return v4.tone === 'unobserved' ? INK_UNKNOWN : INK_BY_TONE[v4.tone];
+}
+
+/** 一顆星在盤上的墨階 */
+export function starInk(star: ChartStarDto, tier: 'major' | 'aux' | 'misc', isBorrowed: boolean): InkStep {
+  if (isBorrowed) return INK_BY_TIER.borrowed;
+  if (tier === 'major') return majorInk(star);
+  return INK_BY_TIER[tier];
 }

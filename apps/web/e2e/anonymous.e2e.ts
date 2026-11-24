@@ -3,7 +3,7 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 import {centerValue, fillLunar, fillSolar, skipReveal, submitChart} from './forms';
-import {ProblemLog, expectFooterAttribution, expectNoSeriousA11y, shot} from './support';
+import {ProblemLog, expectAboutAttribution, expectNoDisclaimerOnScreen, expectNoSeriousA11y, shot} from './support';
 import {TID, tid} from '../src/testids';
 
 const SOLAR = {minguoYear: 79, month: 6, day: 15, clock: '0830', city: '臺北市', gender: '男', nickname: '測試國曆'} as const;
@@ -36,7 +36,7 @@ test.describe('匿名', () => {
     const log = new ProblemLog(page);
     await page.goto('/');
     await expect(page.getByRole('heading', {name: '排一張命盤', level: 1})).toBeVisible();
-    await expectFooterAttribution(page);
+    await expectAboutAttribution(page);
     await expectNoSeriousA11y(page, info, 'input-empty');
     await fillSolar(page, SOLAR);
     await shot(page, 'a1-input-filled');
@@ -107,7 +107,7 @@ test.describe('匿名', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', {name: '登入或註冊'})).toBeFocused();
     await shot(page, 'a1-chart-keyboard');
-    await expectFooterAttribution(page);
+    await expectAboutAttribution(page);
     await log.check(info);
   });
 
@@ -129,19 +129,22 @@ test.describe('匿名', () => {
     await log.check(info);
   });
 
-  test('g 每個對外頁面的頁尾都有 CC BY 4.0 來源標註；h 匿名的帳號頁、空的命盤頁、找不到頁面、暗色', async ({page}, info) => {
+  test('g /about 有 CC BY 4.0 來源標註、操作畫面查無聲明；h 匿名的帳號頁、空的命盤頁、找不到頁面、暗色', async ({page}, info) => {
     const log = new ProblemLog(page);
     const pages = [
       {path: '/', heading: '排一張命盤', screen: 'input'},
       {path: '/chart', heading: '命盤與解讀', screen: 'chart-empty'},
       {path: '/account', heading: '帳號與命盤', screen: 'account-anonymous'},
       {path: '/no-such-page', heading: '找不到這個頁面', screen: 'not-found'},
+      {path: '/about', heading: '關於', screen: 'about'},
     ];
     for (const p of pages) {
       await page.goto(p.path);
       await expect(page.getByRole('heading', {name: p.heading, level: 1})).toBeVisible();
       if (p.path === '/account') await expect(page.getByRole('heading', {name: '登入', level: 2})).toBeVisible();
-      await expectFooterAttribution(page);
+      if (p.path === '/about') await expect(page.getByRole('note')).toContainText('僅供參考、非醫療建議');
+      else await expectNoDisclaimerOnScreen(page);
+      await expectAboutAttribution(page);
       await expectNoSeriousA11y(page, info, p.screen);
       await shot(page, `g-${p.screen}`);
     }

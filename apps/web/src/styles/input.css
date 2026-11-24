@@ -1,28 +1,17 @@
 /* 排盤頁：輸入表單、用法說明、欄位群組（.input-*、.field-group…）。 */
 
-/* ---------- 排盤輸入 ---------- */
-.input-intro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  max-width: 40rem;
+/* ---------- 排盤輸入：單欄置中，沒有卡片框，分組靠淡墨細線 ---------- */
+.input-page {
+  max-width: 34rem;
 }
-
-.input-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 36rem) minmax(0, 26rem);
-  gap: var(--spacing-8);
-  align-items: start;
+.input-page h1 {
+  font-family: var(--ziwei-font-kai);
 }
 
 .input-form {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-5);
-  padding: var(--spacing-5);
-  background: var(--color-background-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
 }
 
 .date-row {
@@ -35,6 +24,7 @@
 }
 .field-legend {
   grid-column: 1 / -1;
+  font-family: var(--ziwei-font-kai);
   font-weight: var(--font-weight-semibold);
   margin-block-end: var(--spacing-1);
   padding: 0;
@@ -49,36 +39,9 @@
 .input-submit {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--spacing-3);
   padding-block-start: var(--spacing-4);
-  border-block-start: 1px solid var(--color-border);
-}
-
-.input-aside {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
-  padding-block-start: var(--spacing-2);
-}
-.usage-list {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-.usage-list dt {
-  font-weight: var(--font-weight-semibold);
-  padding-block-start: var(--spacing-3);
-  border-block-start: 1px solid var(--color-border);
-}
-.usage-list dt:first-child {
-  border-block-start: 0;
-  padding-block-start: 0;
-}
-.usage-list dd {
-  margin: var(--spacing-1) 0 var(--spacing-3);
-  color: var(--color-text-secondary);
-  line-height: var(--text-body-leading);
+  border-block-start: 1px solid var(--ziwei-ink-5);
 }
 
 /* ---------- 排盤表單的欄位群組 ---------- */
@@ -108,7 +71,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spacing-3);
-  padding: var(--spacing-4);
-  border: 1px solid var(--color-border-warning);
-  border-radius: var(--radius-container);
+  padding-inline-start: var(--spacing-4);
+  border-inline-start: 2px solid var(--color-border-warning);
 }

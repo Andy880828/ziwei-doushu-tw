@@ -1,12 +1,13 @@
 // 前端路由：三個主要畫面只需要 pathname 對應，不引入路由套件。
-// 路由表是唯一決定點：導覽列、標題、比對都從 ROUTES 取。
+// 路由表是唯一決定點：導覽列（nav：main 在左、end 在右端）、標題、比對都從 ROUTES 取。
 import {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
 import type {AnchorHTMLAttributes, MouseEvent, ReactNode, Ref} from 'react';
 
 export const ROUTES = [
-  {id: 'input', path: '/', navLabel: '排盤', title: '排盤'},
-  {id: 'chart', path: '/chart', navLabel: '命盤與解讀', title: '命盤與解讀'},
-  {id: 'account', path: '/account', navLabel: '帳號與命盤', title: '帳號與命盤'},
+  {id: 'chart', path: '/chart', navLabel: '命盤', title: '命盤與解讀', nav: 'main'},
+  {id: 'input', path: '/', navLabel: '排盤', title: '排盤', nav: 'main'},
+  {id: 'account', path: '/account', navLabel: '我的命盤', title: '帳號與命盤', nav: 'main'},
+  {id: 'about', path: '/about', navLabel: '關於', title: '關於', nav: 'end'},
 ] as const;
 
 export type RouteId = (typeof ROUTES)[number]['id'];

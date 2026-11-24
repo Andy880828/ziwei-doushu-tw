@@ -110,7 +110,7 @@ export const shuimoTheme = defineTheme({
     '--ziwei-sihua-ke': c.sihuaKe,
     '--ziwei-sihua-ji': c.sihuaJi,
     '--ziwei-on-fill': c.onFill,
-    '--ziwei-font-kai': ['"LXGW WenKai TC", "Noto Serif TC", serif', '"LXGW WenKai TC", "Noto Serif TC", serif'],
+    '--ziwei-font-kai': '"LXGW WenKai TC", "Noto Serif TC", serif',
     // 舊變數先對應到新值，讓舊樣式不壞；各包重寫自己的樣式檔時再拿掉
     '--ziwei-shell': c.paper,
     '--ziwei-on-shell': c.ink1,

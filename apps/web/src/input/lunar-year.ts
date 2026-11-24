@@ -38,13 +38,13 @@ export function leapCheckbox(state: LunarYearState, form: Pick<BirthFormState, '
   const checked = form.isLeapMonth;
   switch (state.kind) {
     case 'idle':
-      return {isDisabled: true, description: '先填好出生年，才能查這一年有沒有閏月。', mustClear: checked};
+      return {isDisabled: true, description: '先填出生年，才能查閏月。', mustClear: checked};
     case 'loading':
-      return {isDisabled: false, description: '正在查這一年有沒有閏月…', mustClear: false};
+      return {isDisabled: false, description: '正在查閏月…', mustClear: false};
     case 'unavailable':
       return {
         isDisabled: false,
-        description: '無法預先確認這一年有沒有閏這個月，所以先不限制。送出後由排盤確認；沒有的話會請你修正。',
+        description: '無法預先確認有沒有這個閏月，先不限制；排盤時會再確認。',
         mustClear: false,
       };
     case 'not-accepted':

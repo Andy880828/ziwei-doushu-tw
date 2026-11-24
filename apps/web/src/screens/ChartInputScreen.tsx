@@ -41,12 +41,12 @@ const BRANCH_OPTIONS = BRANCHES.map((b, i) => {
 });
 /** 設定組的說明。宮名從 domain 取：兩組的差別目前就是這兩宮的叫法 */
 const PROFILE_NOTES: Record<ChartProfileId, string> = {
-  taiwan: `預設。用台灣慣用宮名（${PALACE_NAMES.taiwan.puyi}、${PALACE_NAMES.taiwan.guanlu}）`,
-  upstream: `與開源上游引擎逐盤相同，用古籍宮名（${PALACE_NAMES.classic.puyi}、${PALACE_NAMES.classic.guanlu}）`,
+  taiwan: `台灣慣用宮名（${PALACE_NAMES.taiwan.puyi}、${PALACE_NAMES.taiwan.guanlu}）`,
+  upstream: `古籍宮名（${PALACE_NAMES.classic.puyi}、${PALACE_NAMES.classic.guanlu}），與開源上游引擎逐盤相同`,
 };
 const OVERLAP_LABELS: Record<OverlapChoiceId, string> = {
-  earlier: '第一次出現的那個鐘點（當時還是日光節約時間）',
-  later: '第二次出現的那個鐘點（時鐘已經撥回標準時間）',
+  earlier: '第一次（還是日光節約時間）',
+  later: '第二次（已撥回標準時間）',
 };
 
 /** 送出後的畫面狀態。網路類錯誤分開：使用者該做的事不同（等一下、重試、什麼都不能做） */
@@ -160,15 +160,8 @@ export function ChartInputScreen() {
 
   return (
     <div className="page input-page">
-      <div className="input-intro">
-        <Heading level={1}>排一張命盤</Heading>
-        <Text color="secondary" display="block">
-          用身分證上的民國年月日與出生地。不知道出生時間的話，可以問家人或查出生證明。
-        </Text>
-      </div>
-
-      <div className="input-layout">
-        <form
+      <Heading level={1}>排一張命盤</Heading>
+      <form
           ref={formRef}
           className="input-form"
           noValidate
@@ -187,13 +180,13 @@ export function ChartInputScreen() {
             />
           )}
           {notice.kind === 'server-error' && (
-            <Banner status="error" title="排盤時發生錯誤" description="伺服器暫時無法排盤，請稍後再試。你填的資料都還在。" collapsible={false} />
+            <Banner status="error" title="排盤時發生錯誤" description="伺服器暫時無法排盤，請稍後再試。資料都還在。" collapsible={false} />
           )}
           {notice.kind === 'network-error' && (
             <Banner
               status="error"
               title="連不上伺服器"
-              description="請確認網路連線，再按「重試」。你填的資料都還在。"
+              description="請確認網路後按「重試」。資料都還在。"
               collapsible={false}
               endContent={<Button label="重試" size="sm" onClick={submit} />}
             />
@@ -202,7 +195,6 @@ export function ChartInputScreen() {
           <FormLayout defaultOptionality="required">
             <TextInput
               label="稱呼"
-              description="只顯示在命盤中央，方便你分辨不同的盤，不會送到伺服器"
               isOptional
               value={nickname}
               onChange={(v) => setNickname(v)}
@@ -304,8 +296,8 @@ export function ChartInputScreen() {
               {form.timeKind === 'taiwan-clock' ? (
                 <>
                   <TimeInput
-                    label="出生時間（當時鐘錶上的時間）"
-                    description="填到分鐘。排盤會依當年的時制（含日光節約時間）與出生地的經度換算真太陽時"
+                    label="鐘點"
+                    placeholder="例如 14:30"
                     {...(form.clock ? {value: form.clock as TimeValue} : {})}
                     onChange={(v) => update({clock: v ?? null}, ['time'])}
                     hourFormat="24h"
@@ -313,7 +305,6 @@ export function ChartInputScreen() {
                   />
                   <Selector
                     label="出生地"
-                    description="用縣市政府所在地的經度做真太陽時修正"
                     options={CITY_OPTIONS}
                     hasClear
                     value={form.cityId}
@@ -329,7 +320,6 @@ export function ChartInputScreen() {
               ) : (
                 <Selector
                   label="時辰"
-                  description="已經知道時辰時用這個；排盤不再做日光節約與真太陽時換算"
                   options={BRANCH_OPTIONS}
                   hasClear
                   value={form.hourBranchIndex === null ? null : String(form.hourBranchIndex)}
@@ -353,17 +343,12 @@ export function ChartInputScreen() {
                 <Text type="supporting" display="block">
                   <span className="field-error">{errors.gender}</span>
                 </Text>
-              ) : (
-                <Text type="supporting" color="secondary" display="block">
-                  紫微斗數以性別與出生年的陰陽決定大限往哪個方向走。
-                </Text>
-              )}
+              ) : null}
             </div>
 
             <Collapsible trigger={<Text weight="semibold">進階</Text>} defaultIsOpen={form.profile !== 'taiwan' || errors.profile !== undefined} className="advanced">
               <RadioList
                 label="排盤設定組"
-                description="只影響宮名慣用語等具名設定；安星與四化規則兩者相同"
                 value={form.profile}
                 onChange={(v) => update({profile: v as ChartProfileId}, ['profile'])}
                 {...withStatus('profile')}
@@ -385,11 +370,11 @@ export function ChartInputScreen() {
               <Banner
                 status="warning"
                 title="這個鐘點當天出現了兩次"
-                description="當時日光節約時間結束，時鐘往回撥一小時，同一個鐘點走了兩遍。請選你出生的是哪一次；不確定的話可以問家人，或兩種都排來比較。"
+                description="日光節約時間結束、時鐘撥回一小時，同一個鐘點走了兩遍。請選出生的是哪一次。"
                 collapsible={false}
               />
               <RadioList
-                label="選擇出生的那一次"
+                label="出生的是哪一次"
                 value={overlap.choice}
                 onChange={(v) => setOverlap({...overlap, choice: v as OverlapChoiceId})}
               >
@@ -398,7 +383,7 @@ export function ChartInputScreen() {
                     key={o.overlap}
                     value={o.overlap}
                     label={OVERLAP_LABELS[o.overlap]}
-                    description={`當時時制 ${utcOffsetLabel(o.utcOffsetMinutes)}；換成標準時間是 ${o.standard.month} 月 ${o.standard.day} 日 ${clockLabel(o.standard.hour, o.standard.minute)}`}
+                    description={`${utcOffsetLabel(o.utcOffsetMinutes)}，標準時間 ${o.standard.month} 月 ${o.standard.day} 日 ${clockLabel(o.standard.hour, o.standard.minute)}`}
                   />
                 ))}
               </RadioList>
@@ -408,32 +393,8 @@ export function ChartInputScreen() {
 
           <div className="input-submit">
             <Button type="submit" variant={overlap ? 'secondary' : 'primary'} size="lg" label="排盤" isLoading={isSubmitting} />
-            <Text type="supporting" color="secondary">
-              時間層以這台裝置的今天日期計算。
-            </Text>
           </div>
         </form>
-
-        <aside className="input-aside" aria-labelledby="input-aside-heading">
-          <Heading level={2} accessibilityLevel={2} id="input-aside-heading">
-            這些資料怎麼用
-          </Heading>
-          <dl className="usage-list">
-            <dt>民國年</dt>
-            <dd>直接輸入身分證上的年份，不用自己換成西元。民國元年以前出生請選「民前」。</dd>
-            <dt>國曆與農曆</dt>
-            <dd>知道農曆生日也可以直接填，閏月出生請勾「閏月」。</dd>
-            <dt>出生時間與出生地</dt>
-            <dd>
-              時辰差一格，整張盤就不同。各縣市的經度不同，真太陽時最多可差到十幾分鐘，出生時間接近時辰交界時會改變結果。
-            </dd>
-            <dt>日光節約時間</dt>
-            <dd>臺灣過去有些年份的夏天把時鐘撥快一小時。排盤會扣回來，你只要填當時鐘錶上的時間。</dd>
-            <dt>資料保存</dt>
-            <dd>排好的盤只留在這個分頁。登入後可以把命盤存在帳號裡，也可以隨時刪除單筆或全部。</dd>
-          </dl>
-        </aside>
-      </div>
     </div>
   );
 }

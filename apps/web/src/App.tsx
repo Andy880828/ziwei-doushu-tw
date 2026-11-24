@@ -6,13 +6,12 @@ import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import type {ColorMode} from './color-mode';
 import {ROUTES, matchRoute, useRouter} from './router';
-import type {RouteId} from './router';
-import {SiteFooter} from './shell/SiteFooter';
+import type {Route, RouteId} from './router';
 
 const SITE_NAME = '紫微斗數台灣版';
 
 /**
- * 三個畫面各自切成一個 chunk（動態 import），首頁只下載排盤畫面需要的程式；
+ * 各畫面各自切成一個 chunk（動態 import），首頁只下載排盤畫面需要的程式；
  * 第一個畫面畫完後，趁瀏覽器閒置時預先下載其他畫面，換頁時不必等網路。
  * P4-5 量測：不切時主 JS gzip 403 KB，大頭是 Astryx（248 KB）、react-dom（63 KB）、zod（27 KB）。
  */
@@ -20,11 +19,13 @@ const SCREEN_LOADERS: Record<RouteId, () => Promise<{default: ComponentType}>> =
   input: () => import('./screens/ChartInputScreen').then((m) => ({default: m.ChartInputScreen})),
   chart: () => import('./screens/ChartViewScreen').then((m) => ({default: m.ChartViewScreen})),
   account: () => import('./screens/AccountScreen').then((m) => ({default: m.AccountScreen})),
+  about: () => import('./screens/AboutScreen').then((m) => ({default: m.AboutScreen})),
 };
 const SCREENS: Record<RouteId, ComponentType> = {
   input: lazy(SCREEN_LOADERS.input),
   chart: lazy(SCREEN_LOADERS.chart),
   account: lazy(SCREEN_LOADERS.account),
+  about: lazy(SCREEN_LOADERS.about),
 };
 
 /** 閒置時預先下載所有畫面；下載失敗不處理，真的換到那一頁時由 ScreenBoundary 顯示錯誤 */
@@ -57,7 +58,7 @@ class ScreenBoundary extends Component<{children: ReactNode}, {failed: boolean}>
     return (
       <div className="page page-narrow">
         <Heading level={1}>這個畫面載入失敗</Heading>
-        <Text color="secondary">可能是網路中斷，或網站剛更新過。重新整理通常就能解決。</Text>
+        <Text color="secondary">網路中斷或網站剛更新過，請重新整理。</Text>
         <p>
           <Button label="重新整理" variant="primary" onClick={() => window.location.reload()} />
         </p>
@@ -103,29 +104,25 @@ export function App({colorMode}: AppProps) {
       <header className="shell-bar">
         <div className="shell-bar-inner">
           <Link href="/" color="inherit" className="shell-brand">
-            <span className="shell-brand-mark" aria-hidden="true" />
-            <span>{SITE_NAME}</span>
+            {SITE_NAME}
           </Link>
           <nav className="shell-nav" aria-label="主要導覽">
-            {ROUTES.map((r) => (
-              <Link
-                key={r.id}
-                href={r.path}
-                color="inherit"
-                className="shell-nav-item"
-                aria-current={route?.id === r.id ? 'page' : undefined}
-              >
-                {r.navLabel}
-              </Link>
+            {ROUTES.filter((r) => r.nav === 'main').map((r) => (
+              <NavItem key={r.id} route={r} current={route?.id === r.id} />
             ))}
           </nav>
-          <Button
-            className="shell-mode"
-            variant="ghost"
-            size="sm"
-            label={colorMode.resolved === 'dark' ? '改用亮色' : '改用暗色'}
-            onClick={colorMode.toggle}
-          />
+          <nav className="shell-end" aria-label="站務">
+            {ROUTES.filter((r) => r.nav === 'end').map((r) => (
+              <NavItem key={r.id} route={r} current={route?.id === r.id} />
+            ))}
+            <Button
+              className="shell-mode"
+              variant="ghost"
+              size="sm"
+              label={colorMode.resolved === 'dark' ? '改用亮色' : '改用暗色'}
+              onClick={colorMode.toggle}
+            />
+          </nav>
         </div>
       </header>
       <main id="main" className="site-main" ref={mainRef} tabIndex={-1}>
@@ -134,8 +131,15 @@ export function App({colorMode}: AppProps) {
           <Suspense fallback={null}>{Screen ? <Screen /> : <NotFound />}</Suspense>
         </ScreenBoundary>
       </main>
-      <SiteFooter />
     </div>
+  );
+}
+
+function NavItem({route, current}: {route: Route; current: boolean}) {
+  return (
+    <Link href={route.path} color="inherit" className="shell-nav-item" aria-current={current ? 'page' : undefined}>
+      {route.navLabel}
+    </Link>
   );
 }
 
@@ -143,7 +147,6 @@ function NotFound() {
   return (
     <div className="page page-narrow">
       <Heading level={1}>找不到這個頁面</Heading>
-      <Text color="secondary">網址可能打錯了，或這個頁面已經移除。</Text>
       <p>
         <Link href="/">回到排盤</Link>
       </p>

@@ -15,13 +15,30 @@ const COMPOSE = ['compose', '-f', resolve(REPO, 'deploy/compose.yml'), '--env-fi
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080';
 export const OUTPUT_DIR = resolve(HERE, '..', process.env.E2E_OUTPUT_DIR ?? 'e2e-results');
 
-/** 對外頁面頁尾的來源標註：資料集名稱與 CC BY 4.0 的條款連結（apps/web/src/legal.ts 的 DATASET_ATTRIBUTION） */
-export async function expectFooterAttribution(page: Page): Promise<void> {
-  const footer = page.getByRole('contentinfo');
-  await expect(footer.getByRole('link', {name: /紫微斗數開源解讀數據集 v4\.0/})).toHaveAttribute('href', 'https://github.com/Renhuai123/ziwei-doushu');
-  await expect(footer.getByRole('link', {name: /CC BY 4\.0/})).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
-  // 上游的古籍全是改寫，沒有公有領域原文（packages/contracts/src/sources.ts）
-  await expect(page.locator('body')).not.toContainText('古籍原文屬公有領域');
+/**
+ * 來源標註在 /about（操作畫面與頁尾都不放聲明）：資料集名稱與 CC BY 4.0 的條款連結、倪師聲明、健康聲明
+ * （apps/web/src/legal.ts）。另開一個分頁看，不動呼叫端目前所在的畫面與狀態。
+ */
+export async function expectAboutAttribution(page: Page): Promise<void> {
+  const about = await page.context().newPage();
+  try {
+    await about.goto('/about');
+    const main = about.getByRole('article');
+    await expect(main.getByRole('link', {name: /紫微斗數開源解讀數據集 v4\.0/})).toHaveAttribute('href', 'https://github.com/Renhuai123/ziwei-doushu');
+    await expect(main.getByRole('link', {name: /CC BY 4\.0/})).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
+    await expect(main).toContainText('禁止商用');
+    await expect(main.getByRole('note')).toContainText('僅供參考、非醫療建議');
+    // 上游的古籍全是改寫，沒有公有領域原文（packages/contracts/src/sources.ts）
+    await expect(about.locator('body')).not.toContainText('古籍原文屬公有領域');
+  } finally {
+    await about.close();
+  }
+}
+
+/** 操作畫面不放聲明（使用者 2026-11-24 決定）：目前畫面上查無健康聲明與頁尾 */
+export async function expectNoDisclaimerOnScreen(page: Page): Promise<void> {
+  await expect(page.getByRole('contentinfo')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('僅供參考、非醫療建議');
 }
 
 // ---- console 與 network ----

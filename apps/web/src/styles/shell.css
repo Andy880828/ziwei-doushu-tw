@@ -1,4 +1,4 @@
-/* 外殼：頁首（.shell-*）、skip-link、主內容區、頁尾（.site-footer／.footer-*）。 */
+/* 外殼：頁首（.shell-*）、skip-link、主內容區。沒有頁尾：聲明與標註全在 /about。 */
 
 /* ---------- 全站外框 ---------- */
 .site {
@@ -27,9 +27,8 @@
   transform: none;
 }
 
-/* 頁首色帶：預報圖的海軍藍，整條都是它 */
+/* 頁首：一條細導覽，沒有色帶；目前頁以墨線底標示（不只靠顏色） */
 .shell-bar {
-  background: var(--ziwei-shell);
   color: var(--ziwei-on-shell);
 }
 
@@ -39,65 +38,44 @@
   padding: var(--spacing-2) var(--spacing-4);
   display: flex;
   align-items: center;
-  gap: var(--spacing-4);
+  gap: var(--spacing-6);
   flex-wrap: wrap;
 }
 
 .shell-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-lg);
+  font-family: var(--ziwei-font-kai);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-xl);
+  letter-spacing: 0.08em;
   color: var(--ziwei-on-shell);
   text-decoration: none;
 }
 
-/* 標誌：一格命盤，左下角（寅位）一格註記橘 */
-.shell-brand-mark {
-  display: inline-block;
-  flex: none;
-  inline-size: var(--spacing-5);
-  block-size: var(--spacing-5);
-  position: relative;
-  border: 2px solid currentColor;
-}
-.shell-brand-mark::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-end: 0;
-  inline-size: 40%;
-  block-size: 40%;
-  background: var(--ziwei-annotation);
-}
-
-.shell-nav {
+.shell-nav,
+.shell-end {
   display: flex;
-  gap: var(--spacing-1);
-  flex: 1;
+  align-items: center;
+  gap: var(--spacing-4);
   min-width: 0;
+}
+.shell-nav {
+  flex: 1;
 }
 
 .shell-nav-item {
-  padding: var(--spacing-1-5) var(--spacing-3);
-  border-radius: var(--radius-element);
+  padding-block: var(--spacing-1-5);
   color: var(--ziwei-on-shell-muted);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+  border-block-end: 3px solid transparent;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 .shell-nav-item:hover {
   color: var(--ziwei-on-shell);
-  background: color-mix(in oklab, var(--ziwei-on-shell) 10%, transparent);
 }
 .shell-nav-item[aria-current='page'] {
   color: var(--ziwei-on-shell);
-  background: color-mix(in oklab, var(--ziwei-on-shell) 16%, transparent);
-  box-shadow: inset 0 -2px 0 var(--ziwei-annotation);
-}
-.shell-bar :focus-visible {
-  outline-color: var(--ziwei-on-shell);
+  border-block-end-color: var(--ziwei-on-shell);
 }
 
 .shell-mode.shell-mode {
@@ -112,52 +90,51 @@
   outline: none;
 }
 
-/* ---------- 頁尾 ---------- */
-.site-footer {
-  background: var(--color-background-surface);
-  border-block-start: 1px solid var(--color-border);
+/* ---------- 窄螢幕 ---------- */
+@media (max-width: 40rem) {
+  .shell-bar-inner {
+    gap: var(--spacing-2);
+  }
+  .shell-nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+  .shell-end {
+    margin-inline-start: auto;
+  }
 }
-.site-footer-inner {
-  max-width: 88rem;
+
+/* ---------- /about：單欄閱讀版面，行長約 35–40 字 ---------- */
+.about {
+  max-width: 40rem;
   margin-inline: auto;
-  padding: var(--spacing-6) var(--spacing-4) var(--spacing-8);
+  padding: var(--spacing-8) var(--spacing-4) var(--spacing-10);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-5);
-}
-.footer-health {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3) var(--spacing-4);
-  background: var(--color-warning-muted);
-  color: var(--color-on-warning-muted);
-  border-radius: var(--radius-element);
-  font-weight: var(--font-weight-medium);
-}
-.footer-health-label {
-  font-weight: var(--font-weight-bold);
-}
-.footer-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-6);
+  line-height: 1.8;
 }
-.footer-columns section {
+.about h1,
+.about h2 {
+  font-family: var(--ziwei-font-kai);
+}
+.about section {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
 }
-.footer-heading {
-  font-size: var(--text-label-size);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-}
-.footer-list {
+.about p,
+.about dd,
+.about ul {
   margin: 0;
+}
+.about ul {
   padding-inline-start: var(--spacing-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
+}
+.about dt {
+  font-weight: var(--font-weight-semibold);
+}
+.about dd + dt {
+  margin-block-start: var(--spacing-2);
 }

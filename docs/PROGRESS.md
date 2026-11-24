@@ -7,14 +7,14 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 在子 agent 的 worktree 進行中（🔄，Opus，花費上限 US$0.4）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.82）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；下一包 W10（Opus）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$3.08）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 251/251；`pnpm exec vitest run packages apps/api` 849 過 9 跳過（P7-W7a 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 261/261；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
-  - web 建置 gzip（P7-W5 後）：入口 117.55 KB、帳號選單 14.13（延遲載入）、命盤頁 55.47、排盤頁 58.55、帳號頁 14.03、fx 7.57（延遲載入）、CSS 219.03，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
+  - web 建置 gzip（P7-W5 後）：入口 117.57 KB、帳號選單 14.13（延遲載入）、命盤頁 56.66、排盤頁 58.55、帳號頁 14.03、fx 8.66（延遲載入）、CSS 219.22，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：依序 W8 → W10 → W9 → W11（不平行）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
+- **下一步**：依序 W10 → W9 → W11（不平行）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W7a 後）**：web 251/251；`pnpm exec vitest run packages apps/api` 849 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 55.47、排盤頁 58.55、帳號頁 14.03、fx 7.57、CSS 219.03；另有紙紋貼圖 21 KB。
+7. **基準（P7-W7a 後）**：web 261/261；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 56.66、排盤頁 58.55、帳號頁 14.03、fx 8.66、CSS 219.22；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -105,7 +105,7 @@
 | P7-W4 | ✅ 完成並驗證 | 1280×720 以上一屏看完；1440 盤 1003×681、主星 24／輔星 15／雜曜 12／歲數 11 px；淡化宮改次要字色、線經過處加紙色暈；內容欄統一；web 230 → 236 | W2 |
 | P7-W7a | ✅ 完成並驗證 | `GET｜POST run（SSE）｜DELETE /charts/:id/overview`、migration 0004、`packages/agent/src/single.ts`；真閘道 2 盤 12/12 段、每盤 US$0.11、末段 7.4–8.3 秒；api 825 → 849 | W6、P1、P2 |
 | P7-W7b | ✅ 完成並驗證 | 總覽渲染器（只認 overview catalog）、首次自動生成、段落點了聚焦宮位、14 個固定追問走對話；輸出 schema 改編號欄位；web 236 → 251、命盤頁 gzip 50.90 → 55.47 | W6、W4 |
-| P7-W8 | 🔄 進行中 | AI 指盤看得見：盤邊文案與水墨過場 | W2、W5、W7b |
+| P7-W8 | ✅ 完成並驗證 | 盤邊一行「AI／你 + 在看什麼」、AI 動的用花青滑框與一次性墨暈、指盤每步停 1.2 秒、四化線從起點宮邊緣起筆、系統提示改「先指盤再寫」；web 251 → 261 | W2、W5、W7b |
 | P7-W10 | ⬜ 未開始 | 水墨多用：安星落墨、換頁與亮暗過場 | W8 |
 | P7-W9 | ⬜ 未開始 | 文案、操作、六類推薦提問 | A0、W3、W7b、W10 |
 | P7-W11 | ⬜ 未開始 | 總驗收、e2e、DESIGN.md、部署 | 全部 |
@@ -115,14 +115,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-W8　AI 指盤看得見
-
-- **W4 交接**：四化線從起點宮中心出發，仍穿過起點宮自己的星名（A0 的 O7 剩這一項）；起點改到宮格邊緣或避開星名列，要動 `src/chart/BoardOverlay.tsx`（本包可改）。
-- **做**：① 先量真閘道 3 題裡各 `STATE_DELTA` 與文字的到達時間，再決定要不要讓每步停留（只調前端節奏，不可做假分段）。② 新 `src/chart/pointer.ts`：由 `focusPalace`、`sanfang`、`sihuaPath`、`timeLayer` 的變化導出一行文案（優先序：四化路徑 → 三方四正 → 時間層 → 聚焦；宮名取 DTO 的 `palaceNaming`），與 `MarksCaption` 共用一個 aria-live；只有 `onWireState`（`use-agent-chat.ts`）套用的變化標成 AI 動的（純前端欄位，不進 wire）。③ `fx/bus.ts` 的 `FxBoardSnapshot` 加 `focus` 與 `layer {kind, mingBranch, key}`，`engine.update()` 比對前後：聚焦變 → 該格暈墨；層變 → 從舊命宮掃到新命宮；閘門不成立時靠既有 SVG 外框滑動。④ 系統提示的「指盤」從建議改成要求。
-- **可改**：`src/chart/{pointer,board-state,BoardOverlay}.ts(x)`、`src/agent/use-agent-chat.ts`、`src/screens/ChartViewScreen.tsx`、`src/fx/{bus,engine,shaders}.ts`、`src/styles/{board,chart-page}.css`、`apps/api/src/agent/system-prompt.ts`、相關測試。**不可改**：`UiState` 的欄位（不加共享狀態）、`packages/agent/src/loop.ts`。
-- **驗收**：真閘道 3 題（約 US$0.2）：每題盤面至少動 2 次、盤邊文字同步、AI 動的是花青而使用者動的是濃墨；`STATE_DELTA` 契約測試不變；閒置 rAF 0；fx chunk ≤ 15 KB。
-- **探針**：對調優先序 → pointer 測試紅；拿掉 `onWireState` 的標記 → 「分得出 AI 與使用者」紅。**回報**：時間差的量測、是否做停留與理由。
 
 #### P7-W10　水墨多用
 

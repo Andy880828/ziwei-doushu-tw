@@ -32,6 +32,49 @@ export interface BoardState {
    * 空陣列＝沒有註記。
    */
   annotations: readonly PalaceId[];
+  /**
+   * 最近一次盤面變化是誰動的（P7-W8）：盤邊那一行文案與 AI 指盤的花青外框都從這裡讀。純前端欄位，不進 wire。
+   * 只有 use-agent-chat 的 onWireState 套用的變化標成 'ai'（markMove）；其餘一律由 applyUserUpdate 標成 'user'。
+   * 沒有這個欄位＝還沒有人動過盤（剛打開）。
+   */
+  move?: BoardMove;
+}
+
+export type BoardMover = 'ai' | 'user';
+
+/** 會被標成「有人動了盤」的欄位：就是 AG-UI 共享狀態的四個盤面欄位（annotations 不算，它跟著小結卡走） */
+export const MOVE_FIELDS = ['timeLayer', 'focusPalace', 'sihuaPath', 'sanfang'] as const satisfies readonly (keyof BoardState)[];
+export type MoveSnapshot = Pick<BoardState, (typeof MOVE_FIELDS)[number]>;
+
+export interface BoardMove {
+  by: BoardMover;
+  /** 每動一次加一：同樣的內容連動兩次（例如 AI 先後兩次聚焦同一宮之間夾了別的動作）也分得出是新的一步 */
+  seq: number;
+  /** 動之前的四個欄位：盤邊文案比對前後，說出這一步動了什麼（pointer.ts） */
+  before: MoveSnapshot;
+}
+
+const sameField = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** 四個盤面欄位裡哪些變了（順序同 MOVE_FIELDS） */
+export function changedFields(before: MoveSnapshot, after: MoveSnapshot): (typeof MOVE_FIELDS)[number][] {
+  return MOVE_FIELDS.filter((k) => !sameField(before[k], after[k]));
+}
+
+/** 標記一次變化是誰動的。四個盤面欄位都沒變（例如只換了註記）就原樣回傳，不算一步。 */
+export function markMove(before: BoardState, after: BoardState, by: BoardMover): BoardState {
+  if (changedFields(before, after).length === 0) return after;
+  const snap: MoveSnapshot = {timeLayer: before.timeLayer, focusPalace: before.focusPalace, sihuaPath: before.sihuaPath, sanfang: before.sanfang};
+  return {...after, move: {by, seq: (before.move?.seq ?? 0) + 1, before: snap}};
+}
+
+/**
+ * 畫面上所有「使用者自己動」的入口共用的更新器（ChartViewScreen 包在 setBoard 外面）：
+ * 更新已經自己標過誰動的（AI 的 onWireState 先標了 'ai'）就照原樣；沒標過的變化標成 'user'。
+ */
+export function applyUserUpdate(state: BoardState, update: BoardState | ((s: BoardState) => BoardState)): BoardState {
+  const next = typeof update === 'function' ? update(state) : update;
+  return next.move !== state.move ? next : markMove(state, next, 'user');
 }
 
 export const ALL_SIHUA: SihuaId[] = SIHUA.map((s) => s.id);

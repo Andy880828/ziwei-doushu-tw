@@ -744,6 +744,13 @@ describe("系統提示與其他", () => {
     expect(p).toContain("2026-11-24");
   });
 
+  it("指盤是要求不是建議（P7-W8）：先指盤再寫解讀，四個指盤工具都點名", () => {
+    const p = buildSystemPrompt({ todayTaipei: "2026-11-24", lunarYearToday: 2026 });
+    expect(p).toContain("## 指盤（必做）");
+    expect(p).toContain("先指盤、再寫解讀文字");
+    for (const tool of ["focus_palace", "show_sihua_path", "highlight_sanfang", "set_time_layer"]) expect(p).toMatch(new RegExp(`一定先用 ${tool}`));
+  });
+
   it("zod 的預設錯誤訊息是繁體中文", async () => {
     const r = await users.carol.c.call("POST", "/charts", { name: 123, profile: "taiwan", birth: BIRTH });
     expect(r.status).toBe(400);

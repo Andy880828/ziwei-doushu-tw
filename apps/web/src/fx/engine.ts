@@ -8,7 +8,7 @@
 import type {BranchId, SihuaId} from '@ziwei/domain';
 import {exposedBoards, onBoardsChange} from './bus';
 import type {FxBoardSnapshot, FxRect} from './bus';
-import {BRUSH_FS, PAPER_FS, QUAD_VS, WASH_FS} from './shaders';
+import {BRUSH_FS, PAPER_FS, QUAD_VS, SWEEP_FS, WASH_FS} from './shaders';
 import {TID, tid} from '../testids';
 
 type RGBA = readonly [number, number, number, number];
@@ -22,6 +22,11 @@ const DRY_K = 1.2;
 const RIPPLE_K = 0.9;
 /** 游標離濕墨的宮格多近就有反應（px） */
 const RIPPLE_REACH = 24;
+/** 掃過（換時間層）的帶寬（px）與走完的時間相對 --duration-slow 的倍數 */
+const SWEEP_BAND = 16;
+const SWEEP_K = 1;
+/** 一次性的暈墨（AI 換聚焦）與掃過，畫完之後收掉的時間相對 --duration-slow 的倍數；整段在 2 秒內停（閒置 rAF 0） */
+const FADE_K = 0.8;
 
 // ---------- 主題 → 顏色與時間 ----------
 
@@ -188,6 +193,14 @@ interface Stroke {
   seed: number;
 }
 
+/**
+ * 一次性的動作（P7-W8）：AI 換了聚焦（focus，在那一格暈一次花青）或換了時間層（sweep，從舊命宮掃到新命宮）。
+ * 畫完就收掉、從 Map 移除，靜止時不留東西；留下來的「AI 在看哪裡」是 SVG 的花青外框（BoardOverlay）。
+ */
+type Transient =
+  | {kind: 'focus'; branch: BranchId; seed: number; age: number}
+  | {kind: 'sweep'; from: BranchId; to: BranchId; ink: RGBA; seed: number; age: number};
+
 interface Pointer {
   x: number;
   y: number;
@@ -217,10 +230,12 @@ class BoardFx {
   private readonly brush: Program;
   private readonly washes = new Map<BranchId, Wash>();
   private readonly strokes = new Map<string, Stroke>();
+  private readonly transients = new Map<string, Transient>();
+  private readonly sweep: Program;
   private readonly pointer: Pointer = {x: 0, y: 0, strength: 0};
   private readonly io: IntersectionObserver | null = null;
   private snapshot: FxBoardSnapshot;
-  private colors = {huaqing: [0, 0, 0, 0] as RGBA, paper: [0, 0, 0, 0] as RGBA};
+  private colors = {huaqing: [0, 0, 0, 0] as RGBA, paper: [0, 0, 0, 0] as RGBA, ink: [0, 0, 0, 0] as RGBA};
   private timing = {slow: 700, fast: 125};
   private size = {w: 0, h: 0, dpr: 1};
   private raf = 0;
@@ -242,6 +257,7 @@ class BoardFx {
     this.gl = gl;
     this.wash = compile(gl, WASH_FS, ['u_size', 'u_spread', 'u_wet', 'u_seed', 'u_time', 'u_pointer', 'u_color']);
     this.brush = compile(gl, BRUSH_FS, ['u_len', 'u_band', 'u_pad', 'u_core', 'u_progress', 'u_seed', 'u_inkA', 'u_ink', 'u_paper']);
+    this.sweep = compile(gl, SWEEP_FS, ['u_len', 'u_band', 'u_pad', 'u_progress', 'u_fade', 'u_seed', 'u_color']);
     unitQuad(gl);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -273,8 +289,10 @@ class BoardFx {
   /** 盤面幾何或註記變了（BoardOverlay 每次重新量完都會送一次） */
   update(snapshot: FxBoardSnapshot, animateNew = true): void {
     if (this.dead) return;
+    const prev = this.snapshot;
     this.snapshot = snapshot;
     this.resize();
+    if (animateNew && prev !== snapshot) this.startTransients(prev, snapshot);
 
     const seen = new Set<BranchId>();
     for (const a of snapshot.annotations) {
@@ -297,11 +315,32 @@ class BoardFx {
     this.kick();
   }
 
+  /**
+   * 比對前後兩份快照（P7-W8）：AI 換了聚焦 → 那一格暈一次花青；時間層換了而且新舊命宮都在盤上 → 從舊命宮掃到新命宮
+   * （AI 動的用花青、使用者動的用焦墨）。使用者自己換聚焦不暈：宮格的濃墨細框已經立刻回應，方向鍵連按也不該一路暈過去。
+   */
+  private startTransients(prev: FxBoardSnapshot, next: FxBoardSnapshot): void {
+    const f = next.focus;
+    if (f && f.by === 'ai' && (prev.focus?.branch !== f.branch || prev.focus?.by !== 'ai')) {
+      this.transients.set('focus', {kind: 'focus', branch: f.branch, seed: seedOf(`focus:${f.branch}`), age: 0});
+    }
+    const a = prev.layer;
+    const b = next.layer;
+    if (a.key !== b.key && a.mingBranch !== null && b.mingBranch !== null && a.mingBranch !== b.mingBranch) {
+      const ink = next.focus?.by === 'ai' ? this.colors.huaqing : this.colors.ink;
+      this.transients.set('sweep', {kind: 'sweep', from: a.mingBranch, to: b.mingBranch, ink, seed: seedOf(b.key), age: 0});
+    }
+  }
+
+  private transientMs(t: Transient): number {
+    return (t.kind === 'focus' ? this.washMs() : this.timing.slow * SWEEP_K) + this.timing.slow * FADE_K;
+  }
+
   /** 主題（亮／暗）換了：重讀顏色並重畫目前的樣子 */
   retheme(redraw = true): void {
     if (this.dead) return;
     const grid = this.svg.parentElement!;
-    this.colors = {huaqing: themeColor(grid, 'var(--ziwei-huaqing)'), paper: themeColor(grid, 'var(--ziwei-paper)')};
+    this.colors = {huaqing: themeColor(grid, 'var(--ziwei-huaqing)'), paper: themeColor(grid, 'var(--ziwei-paper)'), ink: themeColor(grid, 'var(--ziwei-ink-1)')};
     this.timing = {slow: durationMs(grid, '--duration-slow', 700), fast: durationMs(grid, '--duration-fast', 125)};
     if (!redraw) return;
     // 線色跟著主題換：重讀 SVG 線的 computed stroke
@@ -382,6 +421,7 @@ class BoardFx {
 
   private animating(): boolean {
     if (this.pointer.strength > 0) return true;
+    if (this.transients.size > 0) return true;
     for (const w of this.washes.values()) if (w.age < this.washMs() || w.wet !== (w.fresh ? 1 : 0)) return true;
     for (const s of this.strokes.values()) if (s.age < s.delay + this.timing.slow) return true;
     return false;
@@ -405,6 +445,10 @@ class BoardFx {
       w.wet = w.wet < target ? Math.min(target, w.wet + dryStep) : Math.max(target, w.wet - dryStep);
     }
     for (const s of this.strokes.values()) if (s.age < s.delay + this.timing.slow) s.age += dt;
+    for (const [key, t] of this.transients) {
+      t.age += dt;
+      if (t.age >= this.transientMs(t)) this.transients.delete(key);
+    }
     this.pointer.strength = Math.max(0, this.pointer.strength - dt / (this.timing.slow * RIPPLE_K));
     this.draw();
     this.kick();
@@ -435,6 +479,57 @@ class BoardFx {
       gl.uniform1f(wu.u_wet!, a.wet);
       gl.uniform1f(wu.u_seed!, a.seed);
       gl.uniform3f(wu.u_pointer!, this.pointer.x - r.x, this.pointer.y - r.y, this.pointer.strength);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // 一次性的暈墨：同一支暈開 shader，濕、收掉時整體 alpha 往下帶
+    for (const t of this.transients.values()) {
+      if (t.kind !== 'focus') continue;
+      const r = this.snapshot.cells[t.branch];
+      if (!r) continue;
+      const spread = this.washMs();
+      const fade = 1 - clamp01((t.age - spread) / (this.timing.slow * FADE_K));
+      const [cr, cg, cb, ca] = this.colors.huaqing;
+      gl.uniform4f(wu.u_color!, cr, cg, cb, ca * fade);
+      gl.uniform2f(wu.u_origin!, r.x, r.y);
+      gl.uniform2f(wu.u_ax!, r.w, 0);
+      gl.uniform2f(wu.u_ay!, 0, r.h);
+      gl.uniform2f(wu.u_size!, r.w, r.h);
+      gl.uniform1f(wu.u_spread!, easeOut(clamp01(t.age / spread)));
+      gl.uniform1f(wu.u_wet!, 1);
+      gl.uniform1f(wu.u_seed!, t.seed);
+      gl.uniform3f(wu.u_pointer!, 0, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    gl.useProgram(this.sweep.prog);
+    const su = this.sweep.u;
+    gl.uniform2f(su.u_res!, w, h);
+    for (const t of this.transients.values()) {
+      if (t.kind !== 'sweep') continue;
+      const ra = this.snapshot.cells[t.from];
+      const rb = this.snapshot.cells[t.to];
+      if (!ra || !rb) continue;
+      const sx = ra.x + ra.w / 2;
+      const sy = ra.y + ra.h / 2;
+      const dx = rb.x + rb.w / 2 - sx;
+      const dy = rb.y + rb.h / 2 - sy;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const pad = SWEEP_BAND / 2;
+      const travel = this.timing.slow * SWEEP_K;
+      gl.uniform2f(su.u_origin!, sx - ux * pad + uy * pad, sy - uy * pad - ux * pad);
+      gl.uniform2f(su.u_ax!, ux * (len + 2 * pad), uy * (len + 2 * pad));
+      gl.uniform2f(su.u_ay!, -uy * SWEEP_BAND, ux * SWEEP_BAND);
+      gl.uniform1f(su.u_len!, len);
+      gl.uniform1f(su.u_band!, SWEEP_BAND);
+      gl.uniform1f(su.u_pad!, pad);
+      gl.uniform1f(su.u_progress!, easeOut(clamp01(t.age / travel)));
+      gl.uniform1f(su.u_fade!, 1 - clamp01((t.age - travel) / (this.timing.slow * FADE_K)));
+      gl.uniform1f(su.u_seed!, t.seed);
+      gl.uniform4f(su.u_color!, ...t.ink);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 

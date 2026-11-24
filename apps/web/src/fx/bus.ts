@@ -14,6 +14,13 @@ export interface FxBoardSnapshot {
   cells: Partial<Record<BranchId, FxRect>>;
   /** 順序即編號；fresh＝使用者還沒看過（濕） */
   annotations: readonly {branch: BranchId; fresh: boolean}[];
+  /** 聚焦的宮與最近一步是誰動的（P7-W8；null＝還沒人動過）。fx 比對前後：AI 換了聚焦就在那一格暈一次花青 */
+  focus: {branch: BranchId; by: 'ai' | 'user' | null} | null;
+  /**
+   * 時間層（P7-W8）：key 是時間層本身（換一年、換一個大限都不同），mingBranch 是這一層命宮的格子（資料缺時 null）。
+   * key 變了而且新舊命宮都在盤上，fx 就從舊命宮掃到新命宮；顏色跟著 focus.by（AI 花青、使用者焦墨）。
+   */
+  layer: {kind: 'natal' | 'decadal' | 'yearly' | 'childhood' | 'none'; mingBranch: BranchId | null; key: string};
 }
 
 const boards = new Map<SVGSVGElement, FxBoardSnapshot>();

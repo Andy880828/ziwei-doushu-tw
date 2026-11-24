@@ -97,6 +97,11 @@ export const TID = {
   overviewLogin: 'overview-login',
   /** 面板層的說明（data-kind：guest／unsaved／no-ai／problem／local-fallback） */
   overviewStatus: 'overview-status',
+  // P7-W8（AI 指盤看得見）
+  /** 盤邊一行：最近一次盤面變化（data-by：ai／user；data-kind：sihua／sanfang／layer／focus／clear） */
+  boardPointer: 'board-pointer',
+  /** AI 指盤的花青外框（BoardOverlay；data-visible＝最近一步是 AI 動的） */
+  aiFocusFrame: 'ai-focus-frame',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

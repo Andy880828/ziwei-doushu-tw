@@ -14,13 +14,14 @@ import {ChartBoard} from '../chart/ChartBoard';
 import {PalaceDetail} from '../chart/PalaceDetail';
 import {TimeAxis} from '../chart/TimeAxis';
 import {palaceFullName, sihuaName, starName, stemName} from '../chart/labels';
-import {branchOf, defaultBoardState, focusPalace, resolveLayerView, selectTimeLayer, toggleSanfang, toggleSihuaPath} from '../chart/board-state';
+import {applyUserUpdate, branchOf, defaultBoardState, focusPalace, resolveLayerView, selectTimeLayer, toggleSanfang, toggleSihuaPath} from '../chart/board-state';
 import type {BoardState, BoardTimeLayer} from '../chart/board-state';
 import {sanfangOf} from '../chart/relations';
+import {MOVER_LABEL, pointerLine} from '../chart/pointer';
 import {chartRevealKey, useReveal} from '../chart/reveal';
 import {sihuaPathView} from '../chart/sihua-path';
 import type {ChartSession} from '../chart-session';
-import type {ChartDto} from '@ziwei/contracts';
+import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {TalkSection} from '../agent/TalkSection';
@@ -30,14 +31,14 @@ import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
 import {TID} from '../testids';
 
-/** 三方四正與四化路徑的說明：點亮了哪幾宮、線從哪裡畫到哪裡；資料缺的部分明白寫出來 */
+/** 三方四正與四化路徑的說明：點亮了哪幾宮、線從哪裡畫到哪裡；資料缺的部分明白寫出來（只給報讀器，盤上看得到線） */
 function MarksCaption({chart, view, state}: {chart: ChartDto; view: LayerView; state: BoardState}) {
   const name = (b: BranchId) => palaceFullName(chart.palaceNaming, chart.palaces.find((p) => p.branch === b)!.palace);
   const sf = state.sanfang === null ? null : sanfangOf(chart, branchOf(chart, state.sanfang));
   const path = sihuaPathView(chart, view, state.sihuaPath);
   const layerName = view.kind === 'active' ? `${view.mingLabel.replace('命宮', '')}四化（${stemName(view.stem)}干）` : '生年四化';
   return (
-    <div className="marks-caption visually-hidden" data-testid={TID.marksCaption} aria-live="polite">
+    <div className="marks-caption visually-hidden" data-testid={TID.marksCaption}>
       {sf && (
         <p>
           <span className="marks-key marks-key-sanfang" aria-hidden="true" />
@@ -53,6 +54,36 @@ function MarksCaption({chart, view, state}: {chart: ChartDto; view: LayerView; s
           {path.isPalaceStemFlight ? `${name(path.from)}的宮干就是這一層的天干，這幾條線也就是${name(path.from)}的宮干飛化。` : ''}
         </p>
       )}
+    </div>
+  );
+}
+
+interface BoardPointerProps {
+  chart: ChartDto;
+  timeLayers: TimeLayersDto;
+  view: LayerView;
+  state: BoardState;
+}
+
+/**
+ * 盤邊一行（P7-W8）：最近一次盤面變化是誰動的、動了什麼。AI 動的是花青、使用者動的是濃墨（chart-page.css）。
+ * 與三方四正／四化路徑的說明共用同一個 aria-live：一次變化只報一次。使用者自己移動聚焦時不報（宮格本身已經會被讀出來），
+ * 但畫面上照樣寫出來。
+ */
+function BoardPointer({chart, timeLayers, view, state}: BoardPointerProps) {
+  const line = pointerLine(chart, timeLayers, state);
+  const quietFocus = line !== null && line.by === 'user' && line.kind === 'focus';
+  return (
+    <div className="board-pointer-live" aria-live="polite">
+      <p className="board-pointer" data-testid={TID.boardPointer} data-by={line?.by} data-kind={line?.kind} aria-hidden={quietFocus || undefined}>
+        {line && (
+          <span key={line.seq} className="board-pointer-step">
+            <span className="board-pointer-who">{MOVER_LABEL[line.by]}</span>
+            <span className="board-pointer-text">{line.text}</span>
+          </span>
+        )}
+      </p>
+      <MarksCaption chart={chart} view={view} state={state} />
     </div>
   );
 }
@@ -106,6 +137,8 @@ interface BoardToolsProps {
   board: BoardState;
   setBoard: Dispatch<SetStateAction<BoardState>>;
   chart: ChartDto;
+  timeLayers: TimeLayersDto;
+  view: LayerView;
   reveal: ReturnType<typeof useReveal>;
 }
 
@@ -121,8 +154,8 @@ function InkSwitch({label, on, onToggle}: {label: string; on: boolean; onToggle:
   );
 }
 
-/** 盤上方一列：兩個開關、四化圖例（四個色點加字）、安星順序的兩個動作。安星進度只給報讀器 */
-function BoardTools({board, setBoard, chart, reveal}: BoardToolsProps) {
+/** 盤上方一列：兩個開關、四化圖例（四個色點加字）、盤邊一行（誰動了盤）、安星順序的兩個動作。安星進度只給報讀器 */
+function BoardTools({board, setBoard, chart, timeLayers, view, reveal}: BoardToolsProps) {
   const current = reveal.steps[Math.max(reveal.state.step, 0)]!;
   return (
     <div className="board-tools">
@@ -136,6 +169,7 @@ function BoardTools({board, setBoard, chart, reveal}: BoardToolsProps) {
           </li>
         ))}
       </ul>
+      <BoardPointer chart={chart} timeLayers={timeLayers} view={view} state={board} />
       <p className="visually-hidden" aria-live="polite">
         {reveal.state.playing ? `第 ${Math.max(reveal.state.step, 0) + 1}／${reveal.steps.length} 步　${current.title}：${current.detail}` : ''}
       </p>
@@ -180,7 +214,9 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
 function ChartView({session}: {session: ChartSession}) {
   const {hasSeenReveal, markRevealSeen} = useChartSession();
   const {chart, timeLayers, request, nickname} = session;
-  const [board, setBoard] = useState<BoardState>(() => defaultBoardState(chart));
+  const [board, setBoardRaw] = useState<BoardState>(() => defaultBoardState(chart));
+  // 畫面上所有入口都經過這裡：沒標過誰動的變化一律算使用者動的；AI 的變化在 use-agent-chat 先標了 'ai'（board-state.ts 的 applyUserUpdate）
+  const setBoard: Dispatch<SetStateAction<BoardState>> = useCallback((u) => setBoardRaw((s) => applyUserUpdate(s, u)), []);
   const key = chartRevealKey(chart);
   const markSeen = useCallback(() => markRevealSeen(key), [markRevealSeen, key]);
   const reveal = useReveal(chart, hasSeenReveal(key), markSeen);
@@ -199,7 +235,7 @@ function ChartView({session}: {session: ChartSession}) {
 
   const stage = (
     <div className="chart-stage">
-      <BoardTools board={board} setBoard={setBoard} chart={chart} reveal={reveal} />
+      <BoardTools board={board} setBoard={setBoard} chart={chart} timeLayers={timeLayers} view={view} reveal={reveal} />
       <div className="chart-board">
         <ChartBoard
           chart={chart}
@@ -210,7 +246,6 @@ function ChartView({session}: {session: ChartSession}) {
           center={<BoardCenter chart={chart} timeLayers={timeLayers} request={request} nickname={nickname} />}
         />
       </div>
-      <MarksCaption chart={chart} view={view} state={board} />
       <TimeAxis chart={chart} timeLayers={timeLayers} layer={board.timeLayer} onSelect={onSelectLayer} />
       <p className="visually-hidden" aria-live="polite">
         {view.kind === 'active' ? view.summary : view.kind === 'none' ? view.message : '本命盤'}

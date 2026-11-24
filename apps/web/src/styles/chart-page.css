@@ -73,6 +73,50 @@
 .board-tools > :last-child:not(.legend) {
   margin-inline-start: auto;
 }
+/* 盤邊一行（P7-W8）：最近一次盤面變化是誰動的、動了什麼。夾在圖例與「重播安星順序」之間吃掉剩下的寬度，
+   桌機不多佔一列高度；窄螢幕自己換到下一列。AI 動的：稱呼是花青小墨點加字、文字花青；使用者動的：濃墨。
+   每一步重新落墨（key＝第幾步）：從淡、略糊收成清楚的字，同 DESIGN.md「落下」。 */
+.board-pointer-live {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+.board-pointer {
+  margin: 0;
+  min-block-size: 1lh;
+  /* 與同一列的開關同一個字級：這一行是「盤為什麼在動」的答案，不能比圖例還小 */
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  color: var(--ziwei-ink-2);
+}
+.board-pointer[data-by='ai'] {
+  color: var(--ziwei-huaqing);
+}
+.board-pointer-step {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  animation: ziwei-pointer-land var(--duration-medium) var(--ease-entrance) backwards;
+}
+@keyframes ziwei-pointer-land {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+.board-pointer-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  flex: none;
+  font-weight: 600;
+}
+.board-pointer-who::before {
+  content: '';
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: currentColor;
+}
 /* 開關＝文字：關著是次要字色，開著轉焦墨、字下一條墨線（同導覽列「目前頁」）。不只靠顏色：線本身就是狀態。 */
 .ink-switch {
   appearance: none;

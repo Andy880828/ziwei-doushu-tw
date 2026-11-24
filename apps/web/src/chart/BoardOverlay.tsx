@@ -1,5 +1,5 @@
 // 命盤的註記層（P6-W5）：一個蓋住整盤的 <svg>，畫在宮格文字的**底下**（z-index 低於宮格，宮格沒有填色）。
-// 由下到上：AI 註記的花青暈染 → 三方四正的乾筆連線 → 四化路徑的設色筆觸與落點圓 → 時間層命宮的外框。
+// 由下到上：AI 註記的花青暈染 → 三方四正的乾筆連線 → 四化路徑的設色筆觸與落點圓 → 時間層命宮的外框 → AI 指盤的花青外框。
 // 「語義在 SVG，裝飾在 shader」：這些線與暈染都是看了才懂盤的東西，W8 的 shader 只能疊在同一位置當裝飾。
 // 座標是 CSS px（svg 不設 viewBox，使用者座標＝px），由 measure() 量宮格與星名的外框。
 //
@@ -7,6 +7,13 @@
 // non-scaling-stroke 保持不變）；四化線以 scaleX 拉到長度，起點或終點改變時 transform 過渡過去（可中斷）；
 // 暈染從宮中心暈開，使用者看過後淡下來（乾）。時間與曲線全部取 Astryx 的 --duration-*／--ease-*；
 // reduced-motion 時過渡與動畫都歸零（responsive.css），直接出現。
+//
+// AI 指盤（P7-W8）：最近一步是 AI 動的（state.move.by）時，聚焦的宮多一圈花青外框，跟時間層外框同一個手法滑到新的宮；
+// 使用者自己的聚焦仍是宮格的濃墨細框（board.css 依 svg 的 data-mover 二選一，不會兩個框同時出現）。
+// fx 能力閘門不成立時，「盤在動」就靠這個外框與時間層外框的滑動；fx 在時另有暈墨與掃過（fx/engine.ts）。
+//
+// 四化線從起點宮的**邊上**出發（W4 交接：從宮中心出發會穿過起點宮自己的星名）：起點是「宮中心往落點的方向」
+// 碰到宮格外框的那一點，那裡放一個空心的設色小環當起筆；落點在起點宮自己裡面時才從中心出發。
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CSSProperties} from 'react';
 import type {BranchId, SihuaId, StarId} from '@ziwei/domain';
@@ -66,6 +73,8 @@ const px = (n: number) => `${n.toFixed(1)}px`;
 
 /** 時間層命宮外框的線寬（px）。外框是 1×1 的 rect 以 scale 拉成格子大小，所以內縮半個線寬才不被格線蓋住 */
 const FRAME_STROKE = 3;
+/** AI 指盤外框內縮多少（px）：落在時間層命宮外框（3px）的內側，同一格兩個框都看得到 */
+const AI_FRAME_INSET = FRAME_STROKE + 2;
 
 function trackStyle(g: LineGeometry, extra: Record<string, string | number>): CSSProperties {
   return {'--x': px(g.x), '--y': px(g.y), '--a': `${g.angle.toFixed(2)}deg`, '--len': g.length.toFixed(1), ...extra} as CSSProperties;
@@ -111,16 +120,27 @@ export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProp
     if (grid) setGeo(measure(grid));
   }, [chart, view, state, annotations.length, resizeTick]);
 
-  // fx 層的幾何出口（P6-W8）：同一份 measure() 結果與註記交給 src/fx。fx 沒載入（閘門不成立）時只是存著
+  // fx 層的幾何出口（P6-W8）：同一份 measure() 結果與註記交給 src/fx。fx 沒載入（閘門不成立）時只是存著。
+  // P7-W8 加上聚焦（誰動的）與時間層：fx 比對前後，聚焦換了就在那一格暈墨、時間層換了就從舊命宮掃到新命宮
+  const focusBranch = state.focusPalace === null ? null : branchOf(chart, state.focusPalace);
+  const mover = state.move?.by ?? null;
+  const layerMing = layerMingBranch(chart, view);
+  const layerKey = JSON.stringify(state.timeLayer);
+  const layerKind = view.kind === 'active' ? view.layer : view.kind;
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg || !geo) return;
-    exposeBoard(svg, {cells: geo.cells, annotations});
+    exposeBoard(svg, {
+      cells: geo.cells,
+      annotations,
+      focus: focusBranch === null ? null : {branch: focusBranch, by: mover},
+      layer: {kind: layerKind, mingBranch: layerMing, key: layerKey},
+    });
     return () => exposeBoard(svg, null);
-  }, [geo, annotations]);
+  }, [geo, annotations, focusBranch, mover, layerMing, layerKey, layerKind]);
 
   // 還沒量到之前只放一張空的 svg（要先有它，才量得到它的父元素）
-  if (geo === null) return <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false" />;
+  if (geo === null) return <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false" data-mover={mover ?? undefined} />;
 
   // 時間層命宮的外框：本命時停在命宮但看不見，切到大限時從命宮滑過去
   const mingBranch = layerMingBranch(chart, view) ?? branchOf(chart, chart.palaces.find((p) => p.isMing)!.palace);
@@ -137,9 +157,12 @@ export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProp
     const box = geo.stars[`${b}:${star}`];
     return box ? stopOutside(from, box, geo.gap) : center(geo.cells[b]!);
   };
+  /** 起筆：從起點宮中心往 toward 走，碰到宮格外框的那一點（見檔頭） */
+  const edgeOf = (r: Rect, toward: Point): Point => stopOutside(toward, {x: r.x + r.w / 2, y: r.y + r.h / 2, hw: r.w / 2, hh: r.h / 2}, 0);
+  const focusRect = focusBranch === null ? undefined : geo.cells[focusBranch];
 
   return (
-    <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false">
+    <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false" data-mover={mover ?? undefined}>
       <defs>
         {/* 乾筆：線的邊緣以雜訊位移打毛。用 userSpaceOnUse 的整盤範圍：水平或垂直線的外框高度是 0，預設的濾鏡範圍會把線裁掉 */}
         <filter id={dryId} filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
@@ -188,16 +211,19 @@ export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProp
         </g>
       )}
 
-      {path && fromRect && <circle key="origin" className="sihua-origin" r={6} style={{transform: `translate(${px(center(fromRect).x)}, ${px(center(fromRect).y)})`}} />}
       {drawn.map((s) => {
         const i = path!.segments.indexOf(s);
-        const from = center(fromRect!);
-        const g = lineBetween(from, starPoint(from, s.to, s.star), angles.current.get(s.sihua));
+        const mid = center(fromRect!);
+        const land = starPoint(mid, s.to, s.star);
+        // 落點在別宮：從起點宮的邊上起筆；落在起點宮自己裡面才從中心出發
+        const from = s.to === path!.from ? mid : edgeOf(fromRect!, land);
+        const g = lineBetween(from, land, angles.current.get(s.sihua));
         angles.current.set(s.sihua, g.angle);
         const style = trackStyle(g, {'--lane': laneOf(i, path!.segments.length), '--i': i});
         return (
           <g key={s.sihua} className={`sihua-track sihua-${s.sihua}`} data-self={g.length === 0 || undefined}>
             <line className="sihua-line" data-testid={TID.sihuaLine} x1={0} y1={0} x2={1} y2={0} vectorEffect="non-scaling-stroke" style={style} />
+            <circle className="sihua-start" r={3} style={style} />
             <circle className="sihua-node" r={4} style={style} />
           </g>
         );
@@ -219,6 +245,27 @@ export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProp
               '--y': px(mingRect.y + FRAME_STROKE / 2),
               '--w': Math.max(mingRect.w - FRAME_STROKE, 0).toFixed(1),
               '--h': Math.max(mingRect.h - FRAME_STROKE, 0).toFixed(1),
+            } as CSSProperties
+          }
+        />
+      )}
+
+      {focusRect && (
+        <rect
+          className="ai-focus-frame"
+          data-testid={TID.aiFocusFrame}
+          data-visible={mover === 'ai' || undefined}
+          x={0}
+          y={0}
+          width={1}
+          height={1}
+          vectorEffect="non-scaling-stroke"
+          style={
+            {
+              '--x': px(focusRect.x + AI_FRAME_INSET),
+              '--y': px(focusRect.y + AI_FRAME_INSET),
+              '--w': Math.max(focusRect.w - 2 * AI_FRAME_INSET, 0).toFixed(1),
+              '--h': Math.max(focusRect.h - 2 * AI_FRAME_INSET, 0).toFixed(1),
             } as CSSProperties
           }
         />

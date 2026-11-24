@@ -53,6 +53,10 @@
 .palace[aria-current='true'] {
   box-shadow: inset 0 0 0 1px var(--ziwei-ink-2);
 }
+/* 最近一步是 AI 動的：聚焦改由註記層的花青外框表示（.ai-focus-frame），濃墨細框讓開，同一格不會有兩個聚焦框 */
+.board-grid:has(> .board-overlay[data-mover='ai']) .palace[aria-current='true'] {
+  box-shadow: none;
+}
 
 /* 固定家具：左上宮名與標記、中間星曜、左下大限歲數、右下宮干支 */
 .palace-head {
@@ -367,12 +371,18 @@
   fill: none;
   stroke: var(--sihua);
 }
-/* 起點：空心墨環（落在起點宮的中央，實心點會蓋住字） */
-.sihua-origin {
-  fill: none;
-  stroke: var(--ziwei-ink-1);
-  stroke-width: 2;
+/* 起筆：線從起點宮的邊上出發（不穿過起點宮自己的星名），起筆處一個空心的設色小環；與落點的實心圓成對 */
+.sihua-start {
+  fill: var(--ziwei-paper);
+  stroke: var(--sihua);
+  stroke-width: 1.5;
+  transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(calc(var(--lane) * var(--spacing-1)));
   transition: transform var(--duration-medium) var(--ease-move);
+  animation: ziwei-fade-in var(--duration-fast) var(--ease-entrance) backwards;
+  animation-delay: calc(var(--i) * var(--duration-fast));
+}
+.sihua-track[data-self] .sihua-start {
+  display: none;
 }
 
 /* 時間層的命宮：1×1 的 rect 以 translate＋scale 拉成格子大小，換層時位置與尺寸一起滑過去；線寬不跟著縮放 */
@@ -387,6 +397,22 @@
 }
 .layer-ming-frame[data-visible] {
   opacity: 0.85;
+}
+
+/* AI 指盤（P7-W8）：AI 聚焦的宮一圈花青外框，跟時間層外框同一個手法，換宮時位置與尺寸一起滑過去；
+   使用者一動盤就淡掉（濃墨細框接手）。fx 不可用時「盤在動」就靠這個滑動與時間層外框。 */
+.ai-focus-frame {
+  fill: none;
+  stroke: var(--ziwei-huaqing);
+  stroke-width: 2;
+  opacity: 0;
+  transform: translate(var(--x), var(--y)) scale(var(--w), var(--h));
+  transition:
+    transform var(--duration-slow) var(--ease-move),
+    opacity var(--duration-medium) var(--ease-standard);
+}
+.ai-focus-frame[data-visible] {
+  opacity: 1;
 }
 
 /* 中宮：沒有填色，線從資訊底下穿過（文字在註記層上方） */

@@ -216,3 +216,36 @@ void main() {
   vec3 rgb = u_paper.rgb * paperA + u_ink.rgb * inkA * (1.0 - paperA);
   o = vec4(rgb, paperA + inkA * (1.0 - paperA));
 }`;
+
+/**
+ * ④ 掃過（P7-W8）：換時間層時，一筆淡墨從舊命宮的中心掃到新命宮的中心，讓人看出「命宮移到哪裡」。
+ * 沒有 SVG 線墊底（不像 ③），所以這支自己畫墨：筆鋒在 u_progress 的位置，後面拖一條越來越淡、越來越細的尾巴，
+ * 邊緣以雜訊打毛。u_fade 1→0 是整筆收掉（掃完就消失，靜止時不留東西）。顏色由 engine 依誰動的傳進來。
+ */
+export const SWEEP_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform float u_len;
+uniform float u_band;
+uniform float u_pad;
+uniform float u_progress;
+uniform float u_fade;
+uniform float u_seed;
+uniform vec4 u_color;
+out vec4 o;
+${NOISE}
+void main() {
+  float u = v_uv.x * (u_len + 2.0 * u_pad) - u_pad;
+  float v = (v_uv.y - 0.5) * u_band;
+  float head = u_progress * u_len;
+  if (u > head + 2.0) discard;
+  float behind = max(head - u, 0.0);
+  float tail = exp(-behind / (0.3 * u_len + 1.0));
+  float w = mix(1.5, 6.0, tail);
+  float edge = (vnoise(vec2(u * 0.15 + u_seed, v * 0.6), 0.0, u_seed) - 0.5) * 2.0;
+  float body = 1.0 - smoothstep(0.5 * w - 0.8, 0.5 * w + 0.8, abs(v) + edge);
+  float grain = 0.65 + 0.35 * vnoise(vec2(u * 0.35, v * 0.9 + u_seed * 3.0), 0.0, u_seed + 2.0);
+  float ends = smoothstep(-2.0, 4.0, u) * smoothstep(head + 2.0, head - 1.0, u);
+  float a = clamp(body * tail * grain * ends * 0.5 * u_fade, 0.0, 1.0) * u_color.a;
+  o = vec4(u_color.rgb * a, a);
+}`;

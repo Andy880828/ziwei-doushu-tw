@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；只剩 W11（總驗收）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計約 US$3.64（W11a 的 e2e 有一部分是估計））。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；W11a（部署＋e2e 15/15）已收，W11b（審查截圖 → 收尾審查 → 修一輪 → DESIGN.md → 結案摘要）進行中。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計約 US$3.64（W11a 的 e2e 有一部分是估計））。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
   - `pnpm --filter @ziwei/web test` 286/286；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7-W11a 後 15/15（桌機 10、手機 5）；axe 21 個畫面違規 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
@@ -27,6 +27,8 @@
 | 暗色輔星 | 已降一階墨，仍比落陷主星醒目；再降要改用次要字色 | 使用者審畫面時指出 |
 | WebGL 的 ReadPixels 警告 | e2e 窄放行「GPU stall due to ReadPixels」（headless＋本機 NVIDIA 才看過） | 在有真 GPU 的瀏覽器 console 看到同一則，就查 fx 是否有回讀 |
 | 舊主題變數 | `--ziwei-on-shell`、`--ziwei-on-shell-muted` 仍有消費端 | 下次改 `shell.css` 或帳號頁樣式時改用 ink 階並刪掉 |
+| 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
+| 解讀欄重掛 | 視窗跨過 60rem 時桌機欄與手機抽屜互換，總覽與對話整個重掛、GET 重抓（自動生成已改成每分頁一次，不會重送 run） | 使用者反映旋轉平板或縮放視窗時對話閃一下、或 network 看到重複的 GET 影響額度 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
 
 ## 結案摘要

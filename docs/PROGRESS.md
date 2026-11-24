@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2、W3a ✅，W6（worktree）🔄；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
+- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2、W3a ✅；W3b、W4、W5、W6 各在獨立 worktree 🔄（`testids.ts` 各自只在檔尾 `// P6-Wx` 段新增，合併由主線做；看畫面用 `ZIWEI_API_TARGET=http://127.0.0.1:8080/api` 代理到本機部署）；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
 - **審查時機**（使用者 2026-11-23）：P2 到 P5 全部做完、在本機部署起來之後才審查一次，PHASE 之間不停。上 homelab 正式服要等穩定，由使用者決定時間。需要使用者決定的事先採保守預設，累積在下面的「待審」清單。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
@@ -144,9 +144,9 @@
 | P6-W1c | ✅ 完成並驗證 | e2e 基準（舊 UI）與手機專案 `mobile`（390×844、觸控，只跑 `anonymous.e2e.ts`）。管理員 `e2eadmin2`（`e2eadmin` 已存在、密碼不明），密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）；跑 e2e 要設 `E2E_ADMIN_USER=e2eadmin2` 與 `E2E_ADMIN_PASSWORD_FILE` | `apps/web/playwright.config.ts` | agent：桌機 8/8（1.7 分），W1 的選擇器全部對上、e2e 檔沒改；註冊 2 次；`/health` knowledge ready。主線重跑手機專案 2/3：**a1 在舊 UI 本來就紅**——`forms.ts` 對「出生時間」click 後 `keyboard.type`，390 觸控下輸入不進去，排盤送不出；畫面與斷言都沒改，留給 W3b（重做表單）與 W9。**未驗**：花費沒查帳本；a1 之後的步驟沒在 390 驗到；手機只跑匿名 |
 | P6-W2 | ✅ 完成並驗證 | 主題 `shuimo` 取代 `yubao`（圓角 2px、motion standard＋tempo 1.4）；楷體 `@fontsource/lxgw-wenkai-tc` 5.3.1（400／700）。色值的決定點是 `shuimoTheme.ts` 的 `ziweiColors`（亮／暗成對），變數 `--ziwei-paper`、`-ink-1…5`、`-huaqing`／`-wash`、`-sihua-*`、`-on-fill`、`-font-kai`；舊四個變數暫時對應到新值。為了過對比，亮色淡墨、清墨、次要字、科（藤黃）比草圖深（代價：亮色淡、清兩階靠近）。暗色是墨底 `#131412`、灰白五階、花青提亮 `#6FA3D6` | `apps/web/src/themes/**`、`main.tsx`、`package.json`、`test/theme-contrast.test.ts` | 主線：web 142/142（98＋對比 44）、typecheck 0、`yubao` 0 筆；gzip 入口 115.89、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41，**CSS 107.44 → 216.03**（楷體兩個字重各 115 個 unicode-range 宣告；字型檔按需載入）。探針：焦墨改成紙色 → 紅 4 項（對紙、對 surface、對 popover、五階單調）。看了排盤頁亮色截圖。**未驗**：沒起 API，盤面四化與墨五階的實際觀感沒看；Astryx 衍生 token 沒逐一驗對比；390 寬沒截 |
 | P6-W3a | ✅ 完成並驗證 | 細導覽（品牌楷體、命盤、排盤、我的命盤；右端關於與亮暗切換；`nav` 主要導覽＋站務），沒有頁尾；`/about`（`AboutScreen.tsx`，文字全取 `legal.ts`）；刪 `SiteFooter` 與命盤頁健康聲明；`responsive.css` 只剩 reduced-motion。守門：`about.test.tsx`、`disclaimer-placement.test.ts`（豁免 1 筆：`agent/ChatPanel.tsx` 的 `NI_CONTENT_NOTICE`，W7 重做出處時重評）。e2e 已改：`expectFooterAttribution` → `expectAboutAttribution`、新增 `expectNoDisclaimerOnScreen`。給 W9 的舊 → 新：導覽「命盤與解讀」→「命盤」、「帳號與命盤」→「我的命盤」、新增「關於」；`contentinfo` 消失；h1 與 `document.title` 未改 | `apps/web/src/{App,router,testids}`、`shell/**`、`screens/AboutScreen.tsx`、`styles/**`、`e2e/**` | 主線：web 153/153（142＋about 6＋placement 4＋主題 1）、typecheck 0；gzip 入口 115.17、命盤頁 41.89、排盤頁 81.69、帳號頁 9.44、CSS 215.92、About 1.55。responsive 搬移前後規則集合只差兩條分組選擇器被拆開。探針（刪倪師聲明、命盤頁加回聲明）各紅在對的測試。看了 `/about` 亮色截圖。主線另修 W2 缺陷：`--ziwei-font-kai` 寫成亮暗陣列，產生了 6 引數的 `light-dark()` 而失效；改單一字串，`theme-contrast` 加「每個 light-dark() 恰好兩引數」守門（修前紅在該值）。**未驗**：`account-ai`、`ni-layer` 的 e2e 改動沒跑（要管理員與真閘道，留 W9）；只跑了匿名 g（桌機與手機過） |
-| P6-W3b | ⬜ 未開始 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
-| P6-W4 | ⬜ 未開始 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
-| P6-W5 | ⬜ 未開始 | 盤面重繪、SVG 註記層、墨分五色、AI 註記（見派工單） | `apps/web/src/chart/**`、`styles/board.css` | 命盤測試綠；AI 註記與使用者聚焦分得出來 |
+| P6-W3b | 🔄 進行中 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
+| P6-W4 | 🔄 進行中 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
+| P6-W5 | 🔄 進行中 | 盤面重繪、SVG 註記層、墨分五色、AI 註記（見派工單） | `apps/web/src/chart/**`、`styles/board.css` | 命盤測試綠；AI 註記與使用者聚焦分得出來 |
 | P6-W6 | 🔄 進行中 | 後端接上 `show_summary`、落庫、出處端點逐單元回報（見派工單） | `packages/{agent,contracts}/**`、`apps/api/**` | api 測試綠；真閘道出卡 ≥ 4/5 |
 | P6-W7 | ⬜ 未開始 | 前端小結卡渲染與解讀串流重做（見派工單） | `apps/web/src/{a2ui,agent}/**` 等 | 重播 activity 得到卡片；重整還原 |
 | P6-W8 | ⬜ 未開始 | fx 層：三支 WebGL2 shader 與能力閘門（見派工單） | `apps/web/src/fx/**` 等 | fx chunk ≤ 15 KB gzip；閘門不成立時請求數 0 |

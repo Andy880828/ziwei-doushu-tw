@@ -33,5 +33,9 @@ export default defineConfig({
     video: 'on',
     screenshot: 'on',
   },
-  projects: [{name: 'chromium', use: {...devices['Desktop Chrome'], viewport: {width: 1440, height: 1000}}}],
+  projects: [
+    {name: 'chromium', use: {...devices['Desktop Chrome'], viewport: {width: 1440, height: 1000}}},
+    // 手機（390×844）：只跑匿名流程；其餘案例要註冊帳號與呼叫真閘道，桌機跑一次就夠
+    {name: 'mobile', testMatch: '**/anonymous.e2e.ts', use: {...devices['Desktop Chrome'], viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}},
+  ],
 });

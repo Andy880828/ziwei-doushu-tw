@@ -26,7 +26,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：① 照「P6 工作包」的派工單往下派：W1c 與 W2 可同時 → W3a → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② **W1c 要使用者提供 `E2E_ADMIN_PASSWORD_FILE` 的路徑**（管理員密碼檔），否則完整 e2e 的基準跑不了。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
+- **下一步**：① 照「P6 工作包」的派工單往下派：W1c ✅ → W2 → W3a → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② e2e 的管理員是 `e2eadmin2`，密碼檔在 `data/derived/e2e/admin-password.txt`（使用者 2026-11-24 授權自建，上線前會全部清掉）。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
 - **待審（2026-11-24 使用者已審）**：① 亮度改顯示 v4 表（畫面與 AI 讀盤共用 contracts 的 `DISPLAYED_BRIGHTNESS_TABLE`；代價是只有十四主星標亮度）；②–⑭ 照預設：168 矩陣整段算 NC、507 份草稿維持 pending（關閉倪師層時 mixed 單元整句移除）、不匯入維基文庫、歸納門檻不動、「預報圖」設計方向保留、選句上限在過濾前算、倪師層預設 off、頁尾倪師聲明照常顯示、出處卡最多 8 則、圖譜不可用時停用 AI、出處字串已收斂、重整不恢復出處卡、`/auth/session` 與 `/me` 並存。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -141,7 +141,7 @@
 | P6-P3 | ✅ 完成並驗證 | 小結卡工具 `show_summary` 的參數契約與實測。參數是固定版型（不是區塊聯集）：`topic`、`palaces`（1–4）、`quotes`（1–4 個單元鍵）、`followUps`（0–3 個問句，各 30 字內）；決定點在 `packages/contracts/src/summary-card.ts`。星曜籤與大限條沒有消費端，不做。工具在 `apps/api/src/agent/card-tool.ts`，**還沒註冊進 AI 端點**（P6-W6 接上） | `packages/contracts/src/summary-card.ts`、`apps/api/src/agent/card-tool.ts`、`apps/api/test/card-tool*.ts` | 主線：單元測試 20/20（未知單元鍵、別的主題的單元、倪師層關閉時的倪師單元、多餘的自由文字欄位都回 `is_error`；工具定義與 zod 欄位一致）。真閘道兩輪各 5 題（`CARD_SMOKE=1`）：第一輪「先寫解讀、最後出卡」→ 出卡 4/5，但出了卡就不寫解讀（23–47 字），引文每次塞滿 8 則、退回 1 次；第二輪「先出卡、再解讀」且引文上限 4 → **出卡 5/5、退回 0、每輪 3 次 LLM 呼叫、解讀 545–687 字、9–11 秒、每輪 US$0.059–0.067**。兩輪合計 US$0.64。**未驗**：每種設定只跑 5 題、同一張盤 |
 | P6-P4 | ✅ 完成並驗證 | `shaders` 4.0.7 的探針（子 agent，丟棄式專案）。**結論：不用這個套件**；使用者 2026-11-24 決定改成自己寫 WebGL2 小 shader（紙的纖維、花青暈開、乾筆） | 不進版控 | fx lazy chunk gzip：單一效果 299–301 KB、五個效果 315 KB（固定底座約 300 KB）；只有 WebGPU；沒有 WebGPU 時靜默不畫、不丟例外；預設向 shaders.com 送遙測。能力閘門（無 GPU、減少動態、省流量、沒有 adapter）四種情況 fx 請求數都是 0。**未驗**：真機、手機、Firefox 與 Safari |
 | P6-W1 | ✅ 完成並驗證 | 選擇器契約 `apps/web/src/testids.ts`（元件、vitest、e2e 共用；role＋名稱優先，其次 `data-testid`，狀態沿用語意 `data-*`）與守門測試；`index.css` 拆成 `src/styles/` 九個檔（`responsive.css` 是原檔尾的斷點規則，暫時要最後載入） | `apps/web/src/{testids.ts,styles/**}`、`apps/web/{test,e2e}/**` | 主線：web 98/98（92 加 6 項守門）、typecheck 0；建置後 CSS 位元組數相同（634,681）、3,909 條規則的集合相同、只有區塊先後不同。探針：元件端改一個 testid → 7 項紅；測試加回 class 選擇器 → 守門紅在那一行。**未驗**：沒有逐頁截圖比對；e2e 的新選擇器沒在瀏覽器跑過（→ W1c） |
-| P6-W1c | ⬜ 未開始 | e2e 基準與手機專案（見派工單） | `apps/web/playwright.config.ts`、`apps/web/e2e/**` | 桌機 8/8；手機專案匿名流程全過 |
+| P6-W1c | ✅ 完成並驗證 | e2e 基準（舊 UI）與手機專案 `mobile`（390×844、觸控，只跑 `anonymous.e2e.ts`）。管理員 `e2eadmin2`（`e2eadmin` 已存在、密碼不明），密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）；跑 e2e 要設 `E2E_ADMIN_USER=e2eadmin2` 與 `E2E_ADMIN_PASSWORD_FILE` | `apps/web/playwright.config.ts` | agent：桌機 8/8（1.7 分），W1 的選擇器全部對上、e2e 檔沒改；註冊 2 次；`/health` knowledge ready。主線重跑手機專案 2/3：**a1 在舊 UI 本來就紅**——`forms.ts` 對「出生時間」click 後 `keyboard.type`，390 觸控下輸入不進去，排盤送不出；畫面與斷言都沒改，留給 W3b（重做表單）與 W9。**未驗**：花費沒查帳本；a1 之後的步驟沒在 390 驗到；手機只跑匿名 |
 | P6-W2 | ⬜ 未開始 | 新主題 `shuimo` 取代 `yubao`、楷體字型、墨階與設色變數（見派工單） | `apps/web/src/themes/**` 等 | `theme:build` 通過；對比守門測試綠 |
 | P6-W3a | ⬜ 未開始 | 外殼、`/about`、聲明搬遷、解散 `responsive.css`（見派工單） | `apps/web/src/{App.tsx,router.tsx,shell/**}` 等 | `/about` 守門測試綠；操作畫面查無聲明 |
 | P6-W3b | ⬜ 未開始 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
@@ -155,14 +155,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P6-W1c　e2e 基準與手機專案
-
-- **前置**：要使用者提供 `E2E_ADMIN_PASSWORD_FILE` 的路徑（管理員密碼檔；不要自己找、不要讀進 log）。沒有就只做匿名流程，並在回報寫明。
-- **做什麼**：`pnpm deploy:local:up` 重建（帶進 W1 的 testid）；`playwright.config.ts` 加一個 390×844 的專案，只跑 `anonymous.e2e.ts`；對**舊 UI** 跑一次完整 `pnpm e2e` 當基準。
-- **可改**：`apps/web/playwright.config.ts`、`apps/web/e2e/**`（只修 W1 沒對上的選擇器，不改斷言的意思）。
-- **特別要看**：W1 有兩個選擇器沒在瀏覽器驗過——對話輸入框（`talk-chat` 底下的 `[contenteditable]`）與 Banner 上的 `data-testid`。
-- **驗收**：桌機專案 8/8；手機專案的匿名案例全過（舊 UI 在 390 寬本來就壞的斷言，列出來，不要為了過而改畫面）；回報花費與用掉幾次註冊。這是 P6 兩次完整 e2e 的第一次。
 
 #### P6-W2　主題與字型
 
@@ -251,7 +243,7 @@
 - `pnpm deploy:local:up`，`GET /health` 的 knowledge 是 ready；完整 e2e 一次（P6 的最後一次）；三頁首載 JS 與 fx、字型的數字寫進本檔。
 - 本檔瘦身：P2–P5 與 P6 的表收成結案摘要（現在已超過 30 KB 的上限），判斷理由留在各自的 commit。
 
-**已知未覆蓋（P6）**：完整 e2e 的基準還沒跑（缺管理員密碼檔）；W1 的 CSS 拆分沒有逐頁截圖比對；模型會不會出卡是機率（兩輪各 5 題、同一張盤）；真機與手機上的 shader 流暢度；只測 Chromium。
+**已知未覆蓋（P6）**：手機 a1 在舊 UI 就紅（出生時間觸控輸入）；W1 的 CSS 拆分沒有逐頁截圖比對；模型會不會出卡是機率（兩輪各 5 題、同一張盤）；真機與手機上的 shader 流暢度；只測 Chromium。
 
 ## 阻塞中
 

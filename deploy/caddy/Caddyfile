@@ -25,7 +25,9 @@
 	# 其餘是前端 SPA：找不到檔案就回 index.html，讓前端路由處理
 	handle {
 		root * /srv
-		# 壓縮只放在靜態檔這一段：encode 會累積到最小長度才決定要不要壓，放在 SSE 前面會延遲第一個字
+		# 壓縮只放在靜態檔這一段：encode 會累積到最小長度才決定要不要壓，放在 SSE 前面會延遲第一個字。
+		# 靜態檔在建置時已預壓縮（deploy/caddy/precompress.mjs，最高等級），file_server 直接送 .br／.zst／.gz；
+		# encode 只是沒有預壓縮檔時（小於 1 KB 的檔案）的後備
 		encode zstd gzip
 		# Vite 輸出的 assets/ 檔名帶雜湊，可以長期快取；其餘（index.html 與 SPA 路由）每次都要重新確認。
 		# header 在 try_files 改寫之前就套用，所以用原始路徑判斷，不能寫成 /index.html
@@ -34,7 +36,9 @@
 		@unhashed not path /assets/*
 		header @unhashed Cache-Control "no-cache"
 		try_files {path} /index.html
-		file_server
+		file_server {
+			precompressed br zstd gzip
+		}
 	}
 
 	header {

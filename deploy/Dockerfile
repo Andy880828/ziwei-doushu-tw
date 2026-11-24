@@ -50,7 +50,8 @@ RUN node deploy/api/build.mjs /out
 
 FROM build-deps AS web-build
 COPY apps/web/ apps/web/
-RUN pnpm --filter @ziwei/web build
+COPY deploy/caddy/precompress.mjs deploy/caddy/precompress.mjs
+RUN pnpm --filter @ziwei/web build && node deploy/caddy/precompress.mjs apps/web/dist
 
 # ─── target api ───
 FROM ${NODE_IMAGE} AS api

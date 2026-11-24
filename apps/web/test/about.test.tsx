@@ -1,14 +1,19 @@
 // 守門：/about 是全站唯一放聲明與來源標註的畫面；外殼每一頁都有通往它的連結。
 // 文字取自 src/legal.ts（單一決定點），本檔不寫第二份字串。
-import {cleanup, render} from '@testing-library/react';
-import {afterEach, describe, expect, it} from 'vitest';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {App} from '../src/App';
+import {AuthProvider} from '../src/account/auth';
+import {TID} from '../src/testids';
 import {AboutScreen} from '../src/screens/AboutScreen';
 import {ROUTES, RouterProvider} from '../src/router';
 import type {ColorMode} from '../src/color-mode';
 import {DATASET_ATTRIBUTION, ENGINE_ATTRIBUTIONS, GENERAL_DISCLAIMER, HEALTH_DISCLAIMER, NI_CONTENT_NOTICE} from '../src/legal';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const text = (c: HTMLElement) => (c.textContent ?? '').replace(/\s+/g, ' ');
 const hrefs = (c: HTMLElement) => [...c.querySelectorAll('a')].map((a) => a.getAttribute('href'));
@@ -43,19 +48,87 @@ describe('/about 的內容', () => {
 });
 
 describe('外殼', () => {
-  const colorMode: ColorMode = {preference: 'light', resolved: 'light', toggle: () => undefined} as unknown as ColorMode;
   for (const route of ROUTES.filter((r) => r.id !== 'about')) {
     it(`${route.path}：有導覽，且有通往 /about 的連結`, async () => {
-      window.history.pushState(null, '', route.path);
-      const {container} = render(
-        <RouterProvider>
-          <App colorMode={colorMode} />
-        </RouterProvider>,
-      );
+      stubSession(null);
+      const {container} = renderApp(route.path);
       expect(container.querySelector('nav[aria-label="主要導覽"]')).toBeTruthy();
       expect(hrefs(container)).toContain('/about');
       // 沒有頁尾：聲明不在導覽殼層
       expect(container.querySelector('footer')).toBeNull();
     });
   }
+
+  it('主導覽三項，順序照使用流程：排盤、命盤、我的命盤', () => {
+    stubSession(null);
+    renderApp();
+    const nav = screen.getByRole('navigation', {name: '主要導覽'});
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['排盤', '命盤', '我的命盤']);
+  });
+
+  it('主題圖示鈕的名稱說的是「按下去會變成什麼」', () => {
+    stubSession(null);
+    renderApp();
+    expect(screen.getByRole('button', {name: '改用暗色'})).toBeTruthy();
+  });
+
+  it('匿名：帳號入口是「登入」連結', async () => {
+    stubSession(null);
+    renderApp();
+    const entry = await waitFor(() => {
+      const el = screen.getByTestId(TID.accountEntry);
+      expect(el.getAttribute('data-state')).toBe('anonymous');
+      return el;
+    });
+    expect(entry.textContent).toBe('登入');
+    expect(entry.getAttribute('href')).toBe('/account');
+  });
+
+  it('已登入：帳號入口是使用者名稱的選單鈕，不是「登入」', async () => {
+    stubSession({id: 'u1', username: 'tester', role: 'user', aiApproved: true});
+    renderApp();
+    const entry = await waitFor(() => {
+      const el = screen.getByTestId(TID.accountEntry);
+      expect(el.getAttribute('data-state')).toBe('signed-in');
+      return el;
+    });
+    expect(entry.textContent).toBe('tester');
+    expect(entry.getAttribute('aria-haspopup')).toBeTruthy();
+  });
+
+  it('查不到登入狀態：不假裝沒登入（不寫「登入」）', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', {status: 500})));
+    renderApp();
+    const entry = await waitFor(() => {
+      const el = screen.getByTestId(TID.accountEntry);
+      expect(el.getAttribute('data-state')).toBe('unavailable');
+      return el;
+    });
+    expect(entry.textContent).toBe('帳號');
+  });
 });
+
+const colorModeStub = {preference: 'light', resolved: 'light', toggle: () => undefined} as unknown as ColorMode;
+
+/** 以 fetch 假回應 GET /auth/session 與 GET /me/ai-quota */
+function stubSession(user: {id: string; username: string; role: string; aiApproved: boolean} | null): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes('/auth/session') ? {user} : url.includes('/me/ai-quota') ? {allowed: true, status: 'allowed', balanceUsd: null} : {};
+      return new Response(JSON.stringify(body), {status: 200, headers: {'Content-Type': 'application/json'}});
+    }),
+  );
+}
+
+function renderApp(path = '/about') {
+  window.history.pushState(null, '', path);
+  return render(
+    <RouterProvider>
+      <AuthProvider>
+        <App colorMode={colorModeStub} />
+      </AuthProvider>
+    </RouterProvider>,
+  );
+}

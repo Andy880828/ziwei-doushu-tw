@@ -72,6 +72,11 @@ export const TID = {
   timeChildhood: 'time-childhood',
   yearSelect: 'year-select',
   timeNote: 'time-note',
+  // P7-W3
+  /** 頁首帳號入口（data-state：loading／anonymous／signed-in／unavailable） */
+  accountEntry: 'account-entry',
+  /** 頁首主題切換圖示鈕 */
+  themeToggle: 'theme-toggle',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

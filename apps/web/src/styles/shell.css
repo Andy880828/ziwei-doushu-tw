@@ -43,10 +43,11 @@
 }
 
 .shell-brand {
-  font-family: var(--ziwei-font-kai);
-  font-weight: var(--font-weight-bold);
-  font-size: var(--font-size-xl);
-  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
   color: var(--ziwei-on-shell);
   text-decoration: none;
 }
@@ -60,6 +61,70 @@
 }
 .shell-nav {
   flex: 1;
+}
+.shell-end {
+  gap: var(--spacing-1);
+}
+
+/* 右端文字連結（關於、登入）：與主導覽同色階，不畫底線標示以外的裝飾 */
+.shell-end-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: var(--spacing-2);
+  color: var(--ziwei-on-shell-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.shell-end-link:hover {
+  color: var(--ziwei-on-shell);
+}
+.shell-end-link[aria-current='page'] {
+  color: var(--ziwei-on-shell);
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+.shell-account-slot {
+  display: inline-block;
+  width: var(--spacing-2);
+}
+
+/* 已登入：墨點加使用者名稱（細底線表示可展開），選單由 Astryx DropdownMenu 負責 */
+.shell-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 2.5rem;
+  max-width: 12rem;
+  padding-inline: var(--spacing-1);
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--ziwei-ink-5, currentColor);
+  color: var(--ziwei-on-shell);
+  font: inherit;
+  cursor: pointer;
+}
+.shell-who-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+}
+.shell-who:focus-visible,
+.shell-end-link:focus-visible,
+.shell-brand:focus-visible {
+  outline: 2px solid var(--ziwei-on-shell);
+  outline-offset: 2px;
+}
+.shell-menu-head {
+  padding: var(--spacing-2) var(--spacing-3);
 }
 
 .shell-nav-item {
@@ -78,8 +143,26 @@
   border-block-end-color: var(--ziwei-on-shell);
 }
 
-.shell-mode.shell-mode {
+.shell-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
+  color: var(--ziwei-on-shell-muted);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.shell-mode:hover {
   color: var(--ziwei-on-shell);
+}
+.shell-mode:focus-visible {
+  outline: 2px solid var(--ziwei-on-shell);
+  outline-offset: 2px;
 }
 
 .site-main {
@@ -102,6 +185,13 @@
   }
   .shell-end {
     margin-inline-start: auto;
+    gap: 0;
+  }
+  .shell-nav {
+    scrollbar-width: none;
+  }
+  .shell-who {
+    max-width: 7rem;
   }
 }
 

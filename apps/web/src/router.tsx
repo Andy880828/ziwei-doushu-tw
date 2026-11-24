@@ -4,8 +4,8 @@ import {createContext, useCallback, useContext, useEffect, useMemo, useState} fr
 import type {AnchorHTMLAttributes, MouseEvent, ReactNode, Ref} from 'react';
 
 export const ROUTES = [
-  {id: 'chart', path: '/chart', navLabel: '命盤', title: '命盤與解讀', nav: 'main'},
   {id: 'input', path: '/', navLabel: '排盤', title: '排盤', nav: 'main'},
+  {id: 'chart', path: '/chart', navLabel: '命盤', title: '命盤與解讀', nav: 'main'},
   {id: 'account', path: '/account', navLabel: '我的命盤', title: '帳號與命盤', nav: 'main'},
   {id: 'about', path: '/about', navLabel: '關於', title: '關於', nav: 'end'},
 ] as const;

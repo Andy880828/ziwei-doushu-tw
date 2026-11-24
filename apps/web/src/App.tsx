@@ -5,11 +5,10 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import type {ColorMode} from './color-mode';
-import {ROUTES, matchRoute, useRouter} from './router';
-import type {Route, RouteId} from './router';
+import {matchRoute, useRouter} from './router';
+import type {RouteId} from './router';
 import {FxLayer} from './fx/FxLayer';
-
-const SITE_NAME = '紫微斗數台灣版';
+import {SITE_NAME, ShellBar} from './shell/ShellBar';
 
 /**
  * 各畫面各自切成一個 chunk（動態 import），首頁只下載排盤畫面需要的程式；
@@ -104,30 +103,7 @@ export function App({colorMode}: AppProps) {
       {/* 紙紋、花青暈開、乾筆（src/fx）：能力閘門成立才在閒置時載入，不成立時整層不下載 */}
       <FxLayer />
       <a className="skip-link" href="#main">跳到主要內容</a>
-      <header className="shell-bar">
-        <div className="shell-bar-inner">
-          <Link href="/" color="inherit" className="shell-brand">
-            {SITE_NAME}
-          </Link>
-          <nav className="shell-nav" aria-label="主要導覽">
-            {ROUTES.filter((r) => r.nav === 'main').map((r) => (
-              <NavItem key={r.id} route={r} current={route?.id === r.id} />
-            ))}
-          </nav>
-          <nav className="shell-end" aria-label="站務">
-            {ROUTES.filter((r) => r.nav === 'end').map((r) => (
-              <NavItem key={r.id} route={r} current={route?.id === r.id} />
-            ))}
-            <Button
-              className="shell-mode"
-              variant="ghost"
-              size="sm"
-              label={colorMode.resolved === 'dark' ? '改用亮色' : '改用暗色'}
-              onClick={colorMode.toggle}
-            />
-          </nav>
-        </div>
-      </header>
+      <ShellBar currentId={route?.id} colorMode={colorMode} />
       <main id="main" className="site-main" ref={mainRef} tabIndex={-1}>
         <ScreenBoundary key={route?.id ?? 'not-found'}>
           {/* 下載畫面程式的短暫空檔不畫骨架（DESIGN.md：不畫看起來像載入中的假內容） */}
@@ -135,14 +111,6 @@ export function App({colorMode}: AppProps) {
         </ScreenBoundary>
       </main>
     </div>
-  );
-}
-
-function NavItem({route, current}: {route: Route; current: boolean}) {
-  return (
-    <Link href={route.path} color="inherit" className="shell-nav-item" aria-current={current ? 'page' : undefined}>
-      {route.navLabel}
-    </Link>
   );
 }
 

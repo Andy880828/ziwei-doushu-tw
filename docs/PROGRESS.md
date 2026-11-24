@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W1 後）**：web 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過；typecheck 0；gzip 入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、fx 7.35、CSS 217.74。
+7. **基準（P7-W1 後）**：web 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.35、CSS 218.01。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -100,7 +100,7 @@
 | P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
 | P7-W5 | 🔄 進行中 | 宣紙底紋（shader 與靜態後備） | — |
 | P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
-| P7-W3 | 🔄 進行中 | 外殼：LOGO、導覽分組、主題圖示、帳號入口 | M1 |
+| P7-W3 | ✅ 完成並驗證 | `src/shell/`：北辰 LOGO、導覽「排盤・命盤・我的命盤」、主題圖示鈕、帳號入口（選單延遲載入）；web 215 → 220、入口 gzip 117.20 KB | M1 |
 | P7-W6 | 🔄 進行中 | 總覽契約與零 LLM 骨架 | W1、P1 |
 | P7-W4 | ⬜ 未開始 | 桌機橫式盤面與字級 | W2 |
 | P7-W7a | ⬜ 未開始 | 總覽生成端點與落庫 | W6、P1、P2 |
@@ -122,14 +122,6 @@
 - **可改**：`src/fx/{shaders,engine}.ts`（只限紙紋）、`src/styles/base.css`、`apps/web/public/`、`test/{fx-gate,theme-contrast}.test.ts`。**不可改**：花青與乾筆 shader、`fx/bus.ts`。
 - **驗收**：弱／中／強三種強度 × 亮暗的排盤頁與命盤頁截圖，主線用問答讓使用者挑；紙面最暗處對 `ink-4` ≥ 3:1、對內文 ≥ 4.5:1；fx chunk ≤ 15 KB gzip；閒置 2 秒 rAF 0；減少動態時 fx 請求 0 且後備紙紋看得見。
 - **探針**：拿掉後備 → 「閘門不成立仍有紙紋」的檢查紅。**回報**：截圖、chunk 大小、對比數字。
-
-#### P7-W3　外殼與導覽
-
-- **定案（主線代使用者選，2026-11-25，使用者最後統一審）**：LOGO A「北辰」（墨點加缺口環；B、C 在 16px 糊掉）。版面用配置 1：左 LOGO 緊接主導覽「命盤・排盤・命盤庫」，右側「關於」、主題圖示、帳號入口；390 時主導覽掉到第二列橫捲。帳號入口借配置 2 的已登入形態：未登入是「登入」連結，登入後是使用者名稱選單（AI 額度、我的帳號、登出），「關於」不收進選單。草圖只畫到配置 1 的未登入與配置 2 的已登入，兩者合起來就是要做的樣子。
-- **做**：照上面的定案：LOGO（`public/favicon.svg` 一起換）、導覽分組、主題圖示鈕、帳號入口（讀 `GET /auth/session`，顯示登入狀態與登出）。外殼從 `App.tsx` 抽到新的 `src/shell/`。`document.title` 與各頁 h1 不變；每頁仍有通往 `/about` 的連結。
-- **可改**：`src/App.tsx`、`src/router.tsx`、`src/shell/**`、`src/styles/shell.css`、`apps/web/public/`、`src/testids.ts`、`test/about.test.tsx`。**不可改**：`src/screens/**`。
-- **驗收**：web 測試；四頁 × 1440／390 × 亮暗截圖；鍵盤走訪導覽與帳號選單（Esc 關閉、焦點回到觸發鈕）；axe 無 serious。
-- **探針**：拿掉 `/about` 連結 → `about.test` 紅。**回報**：舊 → 新（e2e 用到 `button「改用暗色」`、`link「排盤」`）。
 
 #### P7-W6　總覽契約與骨架
 

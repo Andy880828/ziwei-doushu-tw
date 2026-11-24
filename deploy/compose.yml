@@ -59,9 +59,11 @@ services:
       LLM_GATEWAY_KEY: ${LLM_GATEWAY_KEY:-}
       LLM_MODEL_MAIN: ${LLM_MODEL_MAIN:-}
       LLM_PRICE_TABLE: ${LLM_PRICE_TABLE:-}
-      # 知識圖譜的編譯檔（P2-3e 產出）。**目前 apps/api 還不讀它**：載入程式是 P3-4b 的範圍。
-      # 先留好掛載點與路徑；檔案不存在時後端照現狀運作（AI 只看命盤結構）。
+      # 知識圖譜的編譯檔（P2-3e 產出），api 啟動時載入一次（apps/api/src/knowledge/runtime.ts）。
+      # 讀不到或壞掉時 AI 解讀與出處卡回 503 knowledge_unavailable，其餘照常；原因看 GET /health。
       KNOWLEDGE_GRAPH_PATH: /srv/knowledge/${KNOWLEDGE_GRAPH_FILE:-knowledge-graph.bin}
+      # 倪師層：全站 on／off，不設＝off（理由見 .env.example）
+      APP_NI_LAYER: ${APP_NI_LAYER:-}
     volumes:
       - ${KNOWLEDGE_GRAPH_DIR:-../data/derived/knowledge}:/srv/knowledge:ro
     expose:

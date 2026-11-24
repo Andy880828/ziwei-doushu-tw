@@ -12,6 +12,7 @@ import { HEALTH_DISCLAIMER } from "@ziwei/contracts";
 import { buildSystemPrompt } from "../src/agent/system-prompt.ts";
 import { FAKE_MODEL, FAKE_PRICE_TABLE, startFakeGateway, type FakeGateway, type Script } from "./fake-gateway.ts";
 import { Client, runCli, startApi, type TestEnv } from "./harness.ts";
+import { FIXTURE_ATTRIBUTION, FIXTURE_TEXT } from "./knowledge-fixture.ts";
 
 let env: TestEnv;
 let gw: FakeGateway;
@@ -244,13 +245,13 @@ describe("純文字一輪", () => {
     expect(types(r.events)).toEqual(["RUN_STARTED", "STATE_SNAPSHOT", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_FINISHED"]);
     expect(ofType(r.events, "RUN_FINISHED")[0].outcome).toEqual({ type: "success" });
     // 第一輪沒帶完整 state：快照把預設值補齊，chartId 是後端綁定的那張
-    expect(ofType(r.events, "STATE_SNAPSHOT")[0].snapshot).toEqual({ chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null });
+    expect(ofType(r.events, "STATE_SNAPSHOT")[0].snapshot).toEqual({ chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null });
 
     expect(gw.requests.length).toBe(before + 1);
     const req = gw.requests.at(-1)!;
     expect(req.body.model).toBe(FAKE_MODEL);
     expect(req.body.system).toContain(HEALTH_DISCLAIMER);
-    expect(req.body.tools?.map((t) => t.name).sort()).toEqual(["ask_user", "clear_marks", "focus_palace", "highlight_sanfang", "read_chart", "read_year", "set_time_layer", "show_sihua_path"]);
+    expect(req.body.tools?.map((t) => t.name).sort()).toEqual(["ask_user", "clear_marks", "focus_palace", "highlight_sanfang", "lookup_readings", "read_chart", "read_year", "set_time_layer", "show_sihua_path", "show_source"]);
     expect(JSON.stringify(req.body.messages.at(-1))).toContain("<ui_state>");
 
     const msgs = await messagesOf(threadId, users.carol.id);
@@ -266,7 +267,7 @@ describe("純文字一輪", () => {
     const r = await run(
       users.carol.c,
       input(threadId, {
-        state: { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null },
+        state: { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null },
         messages: [userMsg("舊問題重送", firstUserId), { id: "a-1", role: "assistant", content: "竄改過的回答" }, userMsg("那財帛宮呢？")],
       }),
     );
@@ -295,7 +296,7 @@ describe("指盤工具與 STATE_DELTA", () => {
       },
       text("財帛宮已標出。"),
     );
-    const start = { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null };
+    const start = { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null };
     const r = await run(users.carol.c, input(threadId, { state: start, messages: [userMsg("看財帛宮")] }));
     await expectContract(r.events);
     expect(ofType(r.events, "TOOL_CALL_START").map((e) => e.toolCallName)).toEqual(["read_chart", "focus_palace", "highlight_sanfang", "focus_palace"]);
@@ -345,6 +346,92 @@ describe("指盤工具與 STATE_DELTA", () => {
   });
 });
 
+describe("斷語工具與出處卡（倪師層預設關閉）", () => {
+  // 小圖譜的內容見 knowledge-fixture.ts。asOf 是 API 換算的台灣今天
+  const todayTaipei = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const threadId = randomUUID();
+  let card: Record<string, unknown>;
+
+  it("lookup_readings：回傳帶類別的單元 id 與繁體文字、出處標註；關閉時沒有任何倪師單元，mixed 換成審過的版本；空主題回「查不到」", async () => {
+    gw.enqueue(
+      {
+        blocks: [
+          { type: "tool_use", name: "lookup_readings", input: { topic: "career" } },
+          { type: "tool_use", name: "lookup_readings", input: { topic: "love" } },
+          { type: "tool_use", name: "lookup_readings", input: { topic: "不存在的主題" } },
+        ],
+      },
+      text("查好了。"),
+    );
+    const r = await run(users.carol.c, input(threadId, { state: { chartId: users.carol.chartId }, messages: [userMsg("我的事業如何？")] }));
+    await expectContract(r.events);
+    const results = ofType<{ content: string }>(r.events, "TOOL_CALL_RESULT");
+    const career = JSON.parse(results[0]!.content);
+    expect(career.單元.map((u: { id: string }) => u.id)).toEqual(["structure:10", "content:1", "content:4", "render:1"]);
+    expect(career.單元.some((u: Record<string, unknown>) => "倪師內容" in u)).toBe(false);
+    expect(career.單元.find((u: { id: string }) => u.id === "content:4").文字).toBe(FIXTURE_TEXT.c4);
+    expect(results[0]!.content).not.toContain(FIXTURE_TEXT.c2);
+    expect(results[0]!.content).not.toContain(FIXTURE_TEXT.c4Original);
+    expect(career.出處).toEqual([{ source: 1, 標註: FIXTURE_ATTRIBUTION }]);
+    expect(career.依據日期).toBe(todayTaipei);
+    expect(results[1]!.content).toMatch(/^查不到：這張盤在「感情婚姻」主題沒有任何斷語單元/u);
+    const toolResults = gw.requests.at(-1)!.body.messages.at(-1)!.content as { is_error?: boolean }[];
+    expect(toolResults.map((b) => b.is_error)).toEqual([false, false, true]);
+  });
+
+  it("show_source：單元 id 必須是這張盤這個主題查得到的；不合格回 is_error 且不改狀態；合格才送 STATE_DELTA（state 只有 id）", async () => {
+    gw.enqueue(
+      {
+        blocks: [
+          // 倪師層關閉時被移除的 pure 單元
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["content:1", "content:2"] } },
+          // 別的主題的單元
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["content:5"] } },
+          // 不存在、格式不對、重複
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["content:999"] } },
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["1"] } },
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["content:1", "content:1"] } },
+          // 合格：同號的內容與渲染單元各算一個
+          { type: "tool_use", name: "show_source", input: { topic: "career", unitIds: ["content:1", "render:1", "content:4"] } },
+        ],
+      },
+      text("出處在右邊。"),
+    );
+    const start = { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: null };
+    const r = await run(users.carol.c, input(threadId, { state: start, messages: [userMsg("出處呢？")] }));
+    await expectContract(r.events);
+    const results = ofType<{ content: string }>(r.events, "TOOL_CALL_RESULT");
+    expect(results[0]!.content).toContain("content:2");
+    expect(results[0]!.content).not.toContain("content:1。");
+    expect(results[1]!.content).toContain("content:5");
+    expect(results[2]!.content).toContain("content:999");
+    expect(results[3]!.content).toMatch(/^參數不合法/u);
+    expect(results[4]!.content).toMatch(/不可重複/u);
+    const toolResults = gw.requests.at(-1)!.body.messages.at(-1)!.content as { is_error?: boolean }[];
+    expect(toolResults.map((b) => b.is_error)).toEqual([true, true, true, true, true, false]);
+    const deltas = ofType<{ delta: { op: string; path: string; value: unknown }[] }>(r.events, "STATE_DELTA");
+    card = { topic: "career", asOf: todayTaipei, units: ["content:1", "render:1", "content:4"] };
+    expect(deltas.map((d) => d.delta)).toEqual([[{ op: "replace", path: "/sourceCard", value: card }]]);
+    expect(JSON.stringify(deltas)).not.toContain(FIXTURE_TEXT.c1);
+  });
+
+  it("下一輪帶回合法的出處卡：不校正、不送快照；出處卡端點用同一組 id 取得內容", async () => {
+    gw.enqueue(text("好。"));
+    const state = { chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: null, sanfang: null, sourceCard: card };
+    const r = await run(users.carol.c, input(threadId, { state, messages: [userMsg("謝謝")] }));
+    await expectContract(r.events);
+    expect(types(r.events)).not.toContain("STATE_SNAPSHOT");
+    const c = card as { topic: string; asOf: string; units: string[] };
+    const res = await users.carol.c.call("GET", `/charts/${users.carol.chartId}/sources?topic=${c.topic}&asOf=${c.asOf}&units=${c.units.join(",")}`);
+    expect(res.status).toBe(200);
+    expect(res.body.cards.map((x: { key: string; text: string }) => [x.key, x.text])).toEqual([
+      ["content:1", FIXTURE_TEXT.c1],
+      ["render:1", FIXTURE_TEXT.r1],
+      ["content:4", FIXTURE_TEXT.c4],
+    ]);
+  });
+});
+
 describe("串流不聚團", () => {
   // P5-1b：閘道每 100 ms 才給一段文字時，api 送出的 TEXT_MESSAGE_CONTENT 也要隔開到達，不可以收齊才一次寫出。
   // 工具呼叫前（同一次 LLM 呼叫裡的文字）與工具呼叫後（第二次 LLM 呼叫）各守一次：兩者在 agent 迴圈裡走不同的路。
@@ -384,12 +471,14 @@ describe("前端送來的 state 被校正", () => {
       focusPalace: "bogus-palace",
       sihuaPath: { fromPalace: "ming", sihua: ["ji", "lu", "ji"] },
       sanfang: "fuqi",
+      // 出處卡指向讀本裡沒有的單元：整欄退回 null
+      sourceCard: { topic: "career", asOf: "2026-01-01", units: ["content:999"] },
       secretInjected: "x",
     };
     const r = await run(users.carol.c, input(threadId, { state: tampered, messages: [userMsg("你好")] }));
     await expectContract(r.events);
     const snap = ofType(r.events, "STATE_SNAPSHOT")[0].snapshot;
-    expect(snap).toEqual({ chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: { fromPalace: "ming", sihua: ["lu", "ji"] }, sanfang: "fuqi" });
+    expect(snap).toEqual({ chartId: users.carol.chartId, timeLayer: { layer: "natal" }, focusPalace: null, sihuaPath: { fromPalace: "ming", sihua: ["lu", "ji"] }, sanfang: "fuqi", sourceCard: null });
     // 既有對話換盤：送別人的盤 id 會被換回對話綁定的那張
     gw.enqueue(text("好。"));
     const r2 = await run(users.carol.c, input(threadId, { state: { ...snap, chartId: users.frank.chartId }, messages: [userMsg("再一次")] }));
@@ -397,7 +486,7 @@ describe("前端送來的 state 被校正", () => {
     expect(JSON.stringify(gw.requests.at(-1)!.body.messages.at(-1))).not.toContain(users.frank.chartId);
 
     const line = await waitForLog((l) => l.msg === "前端送來的 state 被校正" && String(l.correctedFields).includes("secretInjected"));
-    expect(line.correctedFields).toBe("secretInjected,timeLayer,focusPalace,sihuaPath.sihua");
+    expect(line.correctedFields).toBe("secretInjected,timeLayer,focusPalace,sihuaPath.sihua,sourceCard");
     expect(JSON.stringify(line)).not.toContain("bogus-palace");
   });
 });
@@ -602,11 +691,12 @@ describe("RUN_ERROR", () => {
 });
 
 describe("系統提示與其他", () => {
-  it("系統提示含健康聲明「僅供參考、非醫療建議」，也要求查不到就說查不到、只能根據命盤結構回答", () => {
+  it("系統提示含健康聲明「僅供參考、非醫療建議」，也要求斷語只能來自查詢工具、查不到就說查不到、引用要開出處卡", () => {
     expect(HEALTH_DISCLAIMER).toBe("僅供參考、非醫療建議");
     const p = buildSystemPrompt({ todayTaipei: "2026-11-24", lunarYearToday: 2026 });
     expect(p).toContain(HEALTH_DISCLAIMER);
-    expect(p).toContain("只能根據命盤結構回答");
+    expect(p).toContain("斷語只能來自 lookup_readings");
+    expect(p).toContain("show_source");
     expect(p).toContain("查不到依據");
     expect(p).toContain("2026-11-24");
   });

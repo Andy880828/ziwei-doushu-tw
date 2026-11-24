@@ -8,6 +8,11 @@
 // 所以畫面在童限時，送給後端的時間層是「本命」（toWire），畫面上明白寫出 AI 看的是本命（見 ChatPanel）。
 // 後端在一輪之中送回的狀態用「逐欄比對上一份」合併（mergeWire）：後端沒動的欄位保留畫面上的值，童限因此不會被本命蓋掉；
 // 後端真的切了時間層，就照後端的。
+//
+// 出處卡（sourceCard）不是命盤的畫面狀態：只有主題、asOf 與單元 id，由對話面板另外保存（use-agent-chat），
+// 卡片內容拿這些 id 打 GET /charts/:id/sources 取（SourceCards）。形狀的唯一決定點是 @ziwei/contracts 的 sourceCardStateSchema。
+import {sourceCardStateSchema} from '@ziwei/contracts';
+import type {SourceCardState} from '@ziwei/contracts';
 import {PALACES, SIHUA} from '@ziwei/domain';
 import type {PalaceId, SihuaId} from '@ziwei/domain';
 import type {BoardState} from '../chart/board-state';
@@ -20,15 +25,16 @@ export interface WireState {
   focusPalace: PalaceId | null;
   sihuaPath: {fromPalace: PalaceId; sihua: SihuaId[]} | null;
   sanfang: PalaceId | null;
+  sourceCard: SourceCardState | null;
 }
 
 /** 合併時逐欄比對的欄位（chartId 不進畫面狀態） */
 const BOARD_FIELDS = ['timeLayer', 'focusPalace', 'sihuaPath', 'sanfang'] as const satisfies readonly (keyof WireState & keyof BoardState)[];
 
 /** 畫面狀態 → 送給後端的 state。童限送本命（見檔頭）。 */
-export function toWire(board: BoardState, chartId: string): WireState {
+export function toWire(board: BoardState, chartId: string, sourceCard: SourceCardState | null): WireState {
   const timeLayer: WireTimeLayer = board.timeLayer.layer === 'childhood' ? {layer: 'natal'} : board.timeLayer;
-  return {chartId, timeLayer, focusPalace: board.focusPalace, sihuaPath: board.sihuaPath, sanfang: board.sanfang};
+  return {chartId, timeLayer, focusPalace: board.focusPalace, sihuaPath: board.sihuaPath, sanfang: board.sanfang, sourceCard};
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -59,10 +65,16 @@ export function parseWire(raw: unknown): WireState | null {
     if (!isRecord(p) || !isPalace(p.fromPalace) || !Array.isArray(p.sihua) || !p.sihua.every(isSihua)) return null;
     sihuaPath = {fromPalace: p.fromPalace, sihua: p.sihua};
   }
-  return {chartId: raw.chartId, timeLayer, focusPalace: raw.focusPalace, sihuaPath, sanfang: raw.sanfang};
+  let sourceCard: SourceCardState | null = null;
+  if (raw.sourceCard !== null) {
+    const c = sourceCardStateSchema.safeParse(raw.sourceCard);
+    if (!c.success) return null;
+    sourceCard = c.data;
+  }
+  return {chartId: raw.chartId, timeLayer, focusPalace: raw.focusPalace, sihuaPath, sanfang: raw.sanfang, sourceCard};
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * 把後端的新狀態合併進畫面：只套用「跟上一份後端狀態不同」的欄位，其餘保留畫面現在的值。

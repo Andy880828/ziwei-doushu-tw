@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { loadRootEnv, readDbConfig, type DbConfig } from "../src/config.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { createPool, type Db } from "../src/db/pool.ts";
+import { knowledgeFixture } from "./knowledge-fixture.ts";
 
 const API_DIR = fileURLToPath(new URL("..", import.meta.url));
 
@@ -44,13 +45,22 @@ export async function createTestDatabase(): Promise<{ dbName: string; dbConfig: 
   }
   const dbConfig = { ...base, database: dbName };
   const db = createPool(dbConfig, { max: 4, applicationName: "ziwei-test" });
+  // pg-pool 的 end() 在連線「開始」關閉時就 resolve；連線真的斷開前若 DROP … WITH (FORCE) 先到，伺服器以 57P01
+  // 終止那條連線，錯誤沒有人接，測試程序報 Uncaught Exception（並行跑多個 API 時偶發）。所以記下每條連線，等它們真的結束再 DROP。
+  const open = new Set<{ once: (e: "end", f: () => void) => unknown }>();
+  db.on("connect", (c) => {
+    open.add(c);
+    c.once("end", () => open.delete(c));
+  });
   await migrate(db);
   return {
     dbName,
     dbConfig,
     db,
     drop: async () => {
+      const ended = [...open].map((c) => new Promise<void>((r) => c.once("end", () => r())));
       await db.end();
+      await Promise.all(ended);
       await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
       await admin.end();
     },
@@ -65,6 +75,9 @@ function apiEnv(cfg: DbConfig, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv
     LLM_GATEWAY_KEY: "",
     LLM_MODEL_MAIN: "",
     LLM_PRICE_TABLE: "",
+    // 知識圖譜：預設用測試的小圖譜檔（knowledge-fixture.ts），.env 的路徑不漏進來；倪師層用程式的預設值（off）
+    KNOWLEDGE_GRAPH_PATH: knowledgeFixture().good,
+    APP_NI_LAYER: "",
     APP_PG_HOST: cfg.host,
     APP_PG_PORT: String(cfg.port),
     APP_PG_USER: cfg.user,
@@ -114,6 +127,11 @@ export async function startApi(extraEnv: NodeJS.ProcessEnv = {}, entry = "src/ma
       clearTimeout(timer);
       reject(new Error(`API 啟動前就結束了（code ${code}）。輸出：\n${output}`));
     });
+  }).catch(async (err: unknown) => {
+    // 啟動失敗（含預期的失敗，例如設定值不合法）也要收掉子程序與測試資料庫，不留垃圾
+    if (child.exitCode === null) child.kill();
+    await drop();
+    throw err;
   });
   return {
     dbName,

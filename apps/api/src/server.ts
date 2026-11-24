@@ -1,4 +1,4 @@
-// 啟動流程：讀設定 → 連資料庫 → 確認 migration 都套用了 → 啟動 HTTP。
+// 啟動流程：讀設定 → 連資料庫 → 確認 migration 都套用了 → 載入知識圖譜 → 啟動 HTTP。
 // 正式進入點是 main.ts；測試的故障注入入口（test/fault-entry.ts）也走這一條，只換掉 overrides 裡的元件，
 // 這樣「測試跑的 API」與「正式跑的 API」只差在被換掉的那一個元件。
 import { loadAgentRuntime } from "./agent/runtime.ts";
@@ -6,6 +6,7 @@ import { createApp, type AppOverrides } from "./app.ts";
 import { ConfigError, loadRootEnv, readAppConfig } from "./config.ts";
 import { assertMigrated } from "./db/migrate.ts";
 import { createPool } from "./db/pool.ts";
+import { loadKnowledgeRuntime } from "./knowledge/runtime.ts";
 import { Logger, parseLogLevel } from "./logging/logger.ts";
 
 export async function startServer(overrides: AppOverrides = {}): Promise<void> {
@@ -19,7 +20,9 @@ export async function startServer(overrides: AppOverrides = {}): Promise<void> {
     await assertMigrated(db);
     const agent = loadAgentRuntime(process.env, root.child("agent"));
     if (agent.kind === "unconfigured") log.warn("AI 閘道沒有設定，AI 端點會回 503 ai_unavailable", { reason: agent.reason });
-    const app = await createApp(db, root, agent, overrides);
+    // 知識圖譜：只在啟動時載入一次；失敗時 AI 解讀停用、其餘照常（不讓 API 掛掉）
+    const knowledge = loadKnowledgeRuntime(cfg.knowledgeGraphPath, cfg.niLayer, root.child("knowledge"));
+    const app = await createApp(db, root, agent, knowledge, overrides);
     // createApp 預設不信任代理；在反向代理後面時由 APP_TRUST_PROXY 打開（見 config.ts）
     app.set("trust proxy", cfg.trustProxy);
     app.enableShutdownHooks();

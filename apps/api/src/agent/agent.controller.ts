@@ -1,7 +1,7 @@
 // AG-UI 端點：POST /agent/run，輸入是 RunAgentInput，輸出是 AG-UI 事件的 SSE。一輪（run）＝一次 HTTP 請求。
 //
 // 開串流之前依序擋下（都回一般的 JSON 錯誤，不開串流）：
-//   未登入 401（全域守衛）→ 輸入不合法 400 → 閘道沒設定 503 ai_unavailable → aiEligibility 不是 allowed（403／503，
+//   未登入 401（全域守衛）→ 輸入不合法 400 → 閘道沒設定 503 ai_unavailable → 知識圖譜不可用 503 knowledge_unavailable → aiEligibility 不是 allowed（403／503，
 //   見 quota/ledger.ts 的 eligibilityRejection）→ 同一個 thread 已有一輪在跑 409 → 命盤不是你的 404。
 //   走到 aiEligibility 之前沒有任何 LLM 請求；被它擋下也一樣，一個都不送。
 //
@@ -25,11 +25,14 @@ import { findThread, openThread, saveThreadRun, type ThreadRecord } from "../con
 import { withTransaction, type Db } from "../db/pool.ts";
 import { CurrentUser } from "../http/auth.guard.ts";
 import { ApiError, notFound } from "../http/errors.ts";
-import { AGENT_RUNTIME, DB, LOGGER } from "../http/tokens.ts";
+import { AGENT_RUNTIME, DB, KNOWLEDGE, LOGGER } from "../http/tokens.ts";
+import { KNOWLEDGE_UNAVAILABLE, type KnowledgeRuntime, type ReadyKnowledge } from "../knowledge/runtime.ts";
 import type { Logger } from "../logging/logger.ts";
 import { aiEligibility, eligibilityRejection, ledgerRecorder } from "../quota/ledger.ts";
 import { buildChartContext } from "./chart-view.ts";
+import { asOfInRange } from "../charts/chart-dto.ts";
 import { chartTools } from "./chart-tools.ts";
+import { knowledgeTools, sourceCardCheck } from "./knowledge-tools.ts";
 import { chartIdFromState, parseRunInput } from "./run-input.ts";
 import { RUN_LIMITS, type AgentRuntimeResult } from "./runtime.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
@@ -37,11 +40,11 @@ import { uiStateAdapter } from "./ui-state.ts";
 
 const TAIPEI_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
 
-/** 「現在」只在這裡讀一次（後端換算成台灣日期），引擎與迴圈都不讀時鐘。 */
-function todayInTaipei(): { todayTaipei: string; lunarYearToday: number } {
+/** 「現在」只在這裡讀一次（後端換算成台灣日期），引擎、圖譜查詢與迴圈都不讀時鐘。 */
+function todayInTaipei(): { todayTaipei: string; lunarYearToday: number; asOf: { year: number; month: number; day: number } } {
   const todayTaipei = TAIPEI_DATE.format(new Date());
   const [year, month, day] = todayTaipei.split("-").map(Number) as [number, number, number];
-  return { todayTaipei, lunarYearToday: solarToLunar({ year, month, day }).year };
+  return { todayTaipei, lunarYearToday: solarToLunar({ year, month, day }).year, asOf: { year, month, day } };
 }
 
 const isTerminal = (e: Event): boolean => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR;
@@ -60,6 +63,7 @@ export class AgentController {
     @Inject(DB) private readonly db: Db,
     @Inject(LOGGER) logger: Logger,
     @Inject(AGENT_RUNTIME) private readonly runtime: AgentRuntimeResult,
+    @Inject(KNOWLEDGE) private readonly knowledge: KnowledgeRuntime,
   ) {
     this.log = logger.child("agent");
   }
@@ -69,6 +73,9 @@ export class AgentController {
     const input = parseRunInput(body);
     if (this.runtime.kind !== "ready") throw new ApiError(503, "ai_unavailable", "AI 解讀目前沒有啟用，請稍後再試或聯絡管理員");
     const runtime = this.runtime.runtime;
+    // 沒有圖譜就沒有可查證的斷語：整個 AI 解讀停用，不退回「只看命盤結構」（那會讓 AI 在沒有依據下解讀）
+    if (this.knowledge.kind !== "ready") throw new ApiError(503, KNOWLEDGE_UNAVAILABLE.code, KNOWLEDGE_UNAVAILABLE.message);
+    const knowledge = this.knowledge;
 
     const eligibility = await aiEligibility(this.db, user.id);
     const rejection = eligibilityRejection(eligibility);
@@ -95,7 +102,7 @@ export class AgentController {
         this.log.error("保存的命盤排不出來", new Error(`chartFromBirth 回傳 ${built.reason}`), { userId: user.id, chartId: chart.id });
         throw new ApiError(409, "chart_unchartable", "這張命盤目前排不出來，請重新編輯出生資料");
       }
-      await this.stream(user, input, thread, built.ctx, runtime, res);
+      await this.stream(user, input, thread, built.ctx, runtime, knowledge, res);
     } finally {
       this.running.delete(lockKey);
     }
@@ -107,6 +114,7 @@ export class AgentController {
     thread: ThreadRecord,
     ctx: Parameters<typeof chartTools>[0],
     runtime: Extract<AgentRuntimeResult, { kind: "ready" }>["runtime"],
+    knowledge: ReadyKnowledge,
     res: Response,
   ): Promise<void> {
     const fields = { userId: user.id, conversationId: thread.conversationId, runId: input.runId };
@@ -146,13 +154,14 @@ export class AgentController {
       error: (msg: string, err: unknown, f?: Record<string, string | number | boolean | null | undefined>) => this.log.error(msg, err, { ...fields, ...f }),
     };
 
+    const today = todayInTaipei();
     let result: AgentRunResult<unknown> | null = null;
     try {
       result = (await runAgent(input, snapshot, {
         client: runtime.client,
-        options: { model: runtime.model, prices: runtime.prices, system: buildSystemPrompt(todayInTaipei()), ...RUN_LIMITS },
-        tools: chartTools(ctx),
-        state: uiStateAdapter(ctx, (corrected) => this.log.info("前端送來的 state 被校正", { ...fields, correctedFields: corrected.join(",") })),
+        options: { model: runtime.model, prices: runtime.prices, system: buildSystemPrompt(today), ...RUN_LIMITS },
+        tools: [...chartTools(ctx), ...knowledgeTools(ctx, knowledge, today.asOf)],
+        state: uiStateAdapter(ctx, sourceCardCheck(ctx, knowledge, asOfInRange), (corrected) => this.log.info("前端送來的 state 被校正", { ...fields, correctedFields: corrected.join(",") })),
         emit,
         recordUsage: ledgerRecorder(this.db, user.id, this.log.child("quota"), fields),
         logger: agentLog,

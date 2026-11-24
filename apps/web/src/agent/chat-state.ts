@@ -85,7 +85,9 @@ export function failureText(f: ChatFailure): string {
     case 'sign-in':
       return '登入已經失效，請重新登入。';
     case 'retry-later':
-      return f.code === 'run_in_progress' ? '上一輪回答還沒結束，請等它結束或先取消。' : 'AI 解讀暫時無法使用，請稍後再試。';
+      if (f.code === 'run_in_progress') return '上一輪回答還沒結束，請等它結束或先取消。';
+      if (f.code === 'knowledge_unavailable') return '斷語資料庫目前沒有載入，AI 解讀暫停使用；命盤照常可看。';
+      return 'AI 解讀暫時無法使用，請稍後再試。';
     case 'run-error':
       return RUN_ERROR_TEXT.find((r) => r.match(f.code))?.text ?? RUN_ERROR_DEFAULT;
     case 'chart-missing':
@@ -102,7 +104,7 @@ export function failureFromHttp(status: number | null, code: string | null): Cha
     return {kind: 'ask-admin', code};
   }
   if (status === 404) return {kind: 'chart-missing'};
-  // 503（ai_unavailable、quota_unavailable）、409 run_in_progress、網路斷線（status null）、其他：稍後再試
+  // 503（ai_unavailable、knowledge_unavailable、quota_unavailable）、409 run_in_progress、網路斷線（status null）、其他：稍後再試
   return {kind: 'retry-later', code};
 }
 

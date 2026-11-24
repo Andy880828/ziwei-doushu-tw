@@ -5,7 +5,7 @@ import {
   ENGINE_ATTRIBUTIONS,
   GENERAL_DISCLAIMER,
   HEALTH_DISCLAIMER,
-  NI_QUOTE_NOTICE,
+  NI_CONTENT_NOTICE,
 } from '../legal';
 
 /** 頁尾：健康聲明放第一行、字級與本文相同，不縮成角落的小字。 */
@@ -32,7 +32,7 @@ export function SiteFooter() {
               授權。
             </Text>
             <Text type="supporting" color="secondary" display="block">
-              {NI_QUOTE_NOTICE}
+              解讀中{NI_CONTENT_NOTICE}
             </Text>
           </section>
           <section aria-labelledby="footer-engine">

@@ -27,7 +27,7 @@
   3. 對 `MANIFEST.json` 斷言每個年份的 `charts` 與 `rawBytes` 完全相等。
 - **56 GB 的解壓內容不落地成檔案。** 串流處理，或直接寫進 PostgreSQL。
 - **`units:build` 只重建自己的表**（`pipelines/ontology/src/units/schema.ts` 的 `OWN_TABLES`），`kg.rules`、`kg.induce_stats` 與 P2-4 的四張表會保留。它先記下下游表引用的單元身分（類別與原文；草稿表另比倪師類別），重建後逐筆比對：相同就把外鍵加回；不同（例：`v4_norm` 重新入庫讓行 id 位移、分類或 NC 改判）就移除那張下游表、以非 0 結束，並印出要重跑的指令（`induce`，或 `sources/main.ts load-drafts`；草稿在 `data/derived/sources/`，不必重付費）。新增有外鍵指向單元表的下游表，要登記在 `units/downstream.ts`，否則 build 直接擋下。
-- **圖譜檔不會自己跟著 `kg` 更新。** 動過 `induce`、`render:induce`、`select:induce`、`units:build`，或事實字典之後，要重跑 `kg:compile` 再跑 `kg:check --years 1990`。字典變了卻沒重編，api 載入時會被字典摘要擋下；只改規則沒重編則不會被擋，查到的是舊規則。
+- **圖譜檔不會自己跟著 `kg` 更新。** 動過 `induce`、`render:induce`、`select:induce`、`units:build`，或事實字典之後，要重跑 `kg:compile` 再跑 `kg:check --years 1990`。字典變了卻沒重編，api 載入時會被字典摘要擋下；只改規則沒重編則不會被擋，查到的是舊規則。**api 測試用自己寫的小圖譜，看不出真檔載不進來**：換過格式或重編之後，要確認 `GET /health` 的 knowledge 是 ready。`kg:compile` 每份讀本都要排盤，約 6.5 分鐘。
 - 實驗庫的資料在 Docker 的 WSL vhdx，**不在 C 槽**：本機是 `E:\Docker\DockerDesktopWSL\disk\docker_data.vhdx`（容器內 `df` 看到的 1 TB 是動態上限，不是實際空間）。`pipelines/ontology` 的磁碟守門會自己找到它（可用 `LAB_PG_VHDX` 覆寫）。
 - v3.0 資料集不使用：由舊引擎產生，含 2,520 筆不存在的日期。
 
@@ -72,6 +72,7 @@
 - 請求追蹤用回應標頭 `x-litellm-call-id`（經 LiteLLM 時 SDK 的 request id 是空的，參照專案已實測）。
 - **閘道的錯誤訊息不可原樣寫進 log 或回給前端。** 2026-11-22 實測：401 的訊息會帶出金鑰片段與金鑰雜湊。只取 HTTP 狀態、`error.type`、`error.code` 來分類。實測到的對應：金鑰無效是 401 `token_not_found_in_db`；模型不在這把 key 的允許清單是 403 `key_model_access_denied`；請求不合法是 400 `invalid_request_error`。
 - **閘道對「最後一則是 `tool_result`」的請求，會收齊整段才送出**（2026-11-24 實測，其他請求都是逐段送）。看到 AI 文字整段湧出，先用 `packages/agent` 的「文字串流時間」smoke 確認是不是閘道造成的，不要在 repo 裡做假的分段來掩蓋。
+- **不要在 shell 用 `. ./.env` 載入設定再跑 api 或 smoke。** `LLM_PRICE_TABLE` 是 JSON，shell 會改壞引號，而 `process.loadEnvFile` 不覆寫已存在的變數，結果 AI 端點回 503 `ai_unavailable`（2026-11-24 實測）。直接跑，讓程式自己讀 `.env`。
 - **串流回應沒有 `x-litellm-response-cost` 標頭**（非串流才有）。串流的花費要用回應裡的 `usage` 自己算，不可把缺標頭當成 0 元。
 - `claude-sonnet-5-5` 不接受強制的 `tool_choice`（`any`／指定工具都回 400）。要模型一定呼叫工具，用 `auto` 加提示詞，並在工具上設 `strict: true`。
 - 多輪工具呼叫時，上一輪回應的 `content` 要整個原樣放回 `messages`（包含 thinking 區塊），不可只取文字。

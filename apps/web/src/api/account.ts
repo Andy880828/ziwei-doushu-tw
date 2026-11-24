@@ -1,11 +1,11 @@
 // 帳號、保存的命盤、對話紀錄的 API。呼叫與錯誤分類一律走 client.ts 的 callApi（唯一入口）。
 //
-// 回應形狀：@ziwei/contracts 只有排盤與曆法的 schema，帳號類回應的形狀由 apps/api 的 controller 決定
+// 回應形狀：@ziwei/contracts 只有排盤、曆法與出處卡的 schema，帳號類回應的形狀由 apps/api 的 controller 決定
 // （auth.controller.ts 的 publicUser、charts.controller.ts 與 conversations.controller.ts 的 view）。
 // web 不直接依賴 zod，所以這裡用型別守衛逐欄驗；出生資料與設定組仍用 contracts 的 schema。
 // 驗不過一律當成 bad-response（前後端版本不一致），不把半懂的資料畫上畫面。
-import {birthInputSchema, chartProfileSchema, computeChartResponseSchema} from '@ziwei/contracts';
-import type {BirthInputDto, ComputeChartResponse} from '@ziwei/contracts';
+import {birthInputSchema, chartProfileSchema, computeChartResponseSchema, sourceCardsResponseSchema} from '@ziwei/contracts';
+import type {BirthInputDto, ComputeChartResponse, SourceCardState, SourceCardsResponse} from '@ziwei/contracts';
 import type {ChartProfileId} from '@ziwei/domain';
 import type {Interrupt} from '@ag-ui/core';
 import {callApi} from './client';
@@ -116,6 +116,12 @@ export const clearCharts = (o: CallOptions = {}) => callApi('/charts', json('DEL
 /** 用保存的出生輸入重算（GET /charts/:id/computed?asOf=）；asOf 的來源見 api/as-of.ts */
 export const computeSavedChart = (id: string, asOf: string, o: CallOptions = {}): Promise<ApiOutcome<ComputeChartResponse>> =>
   callApi(`/charts/${encodeURIComponent(id)}/computed?asOf=${encodeURIComponent(asOf)}`, json('GET'), computeChartResponseSchema, '排盤 API', o);
+
+/** 出處卡的內容（GET /charts/:id/sources）：用 AI 放進共享狀態的主題、asOf 與單元 id 取 */
+export function fetchSourceCards(chartId: string, card: SourceCardState, o: CallOptions = {}): Promise<ApiOutcome<SourceCardsResponse>> {
+  const q = new URLSearchParams({topic: card.topic, asOf: card.asOf, units: card.units.join(',')});
+  return callApi(`/charts/${encodeURIComponent(chartId)}/sources?${q.toString()}`, json('GET'), sourceCardsResponseSchema, '出處卡 API', o);
+}
 
 // ---- 對話 ----
 

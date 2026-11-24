@@ -1047,6 +1047,71 @@
   gap: var(--spacing-3);
 }
 
+/* 出處卡：AI 引用的斷語原文、授權與來源。倪師內容用警示色的左邊線標出 */
+.source-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.source-cards[data-state='empty'] {
+  border-style: dashed;
+  background: transparent;
+}
+.source-cards-head,
+.source-cards-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+.source-card-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  max-block-size: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.source-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-inline-start: var(--spacing-3);
+  border-inline-start: 2px solid var(--color-border-emphasized);
+}
+.source-card[data-ni] {
+  border-inline-start-color: var(--color-border-warning);
+}
+.source-card-text {
+  margin: 0;
+  max-inline-size: 38em;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.source-card-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.source-cards-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-block-start: var(--spacing-2);
+  border-block-start: 1px solid var(--color-border);
+}
+
 /* ---------- 帳號 ---------- */
 .form-error {
   margin: 0;

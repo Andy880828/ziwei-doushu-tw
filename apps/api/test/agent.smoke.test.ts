@@ -8,6 +8,7 @@ import type { BaseEvent } from "@ag-ui/core";
 import { checkEventSequence, checkEventShapes } from "@ziwei/agent/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadRootEnv } from "../src/config.ts";
+import { resolveGraphPath } from "../src/knowledge/runtime.ts";
 import { Client, runCli, startApi, type TestEnv } from "./harness.ts";
 
 const enabled = process.env.AGENT_SMOKE === "1";
@@ -57,6 +58,8 @@ describe.skipIf(!enabled)("真閘道 smoke", () => {
       LLM_GATEWAY_KEY: process.env.LLM_GATEWAY_KEY,
       LLM_MODEL_MAIN: process.env.LLM_MODEL_MAIN,
       LLM_PRICE_TABLE: process.env.LLM_PRICE_TABLE,
+      // 真的圖譜檔（.env 的 KNOWLEDGE_GRAPH_PATH）；沒設就用測試的小圖譜
+      ...(process.env.KNOWLEDGE_GRAPH_PATH ? { KNOWLEDGE_GRAPH_PATH: resolveGraphPath(process.env.KNOWLEDGE_GRAPH_PATH) } : {}),
     });
     expect((await runCli(env.dbConfig, ["create-admin", "smoke-admin"], "smoke-admin-password-1\n")).code).toBe(0);
     const admin = new Client(env.baseUrl);
@@ -98,6 +101,46 @@ describe.skipIf(!enabled)("真閘道 smoke", () => {
     expect(events.some((e) => e.type === "STATE_DELTA")).toBe(true);
     expect(ledger.rows.length).toBeGreaterThan(0);
   }, 180_000);
+
+  it("斷語：AI 呼叫 lookup_readings 查單元、以 show_source 打開出處卡（STATE_DELTA 只有 id），出處卡端點取得到同一組單元", async () => {
+    const before = await env.db.query(`SELECT count(*)::int AS n FROM ai_quota_ledger WHERE user_id = $1 AND kind = 'usage'`, [carolId]);
+    const events = await runSse(carol, {
+      threadId: randomUUID(),
+      runId: randomUUID(),
+      state: { chartId },
+      messages: [{ id: randomUUID(), role: "user", content: "我的事業運勢怎麼樣？請根據斷語用三句話回答，並打開出處卡。" }],
+      tools: [],
+      context: [],
+      forwardedProps: {},
+    });
+    expect(checkEventShapes(events)).toEqual([]);
+    expect(await checkEventSequence(events)).toBeNull();
+    const starts = events.filter((e) => e.type === "TOOL_CALL_START") as unknown as { toolCallId: string; toolCallName: string }[];
+    const args = (name: string): unknown[] =>
+      starts
+        .filter((s) => s.toolCallName === name)
+        .map((s) => JSON.parse(events.filter((e) => e.type === "TOOL_CALL_ARGS" && (e as unknown as { toolCallId: string }).toolCallId === s.toolCallId).map((e) => (e as unknown as { delta: string }).delta).join("") || "{}"));
+    const text = events.filter((e) => e.type === "TEXT_MESSAGE_CONTENT").map((e) => (e as { delta?: string }).delta).join("");
+    const deltas = events.filter((e) => e.type === "STATE_DELTA").flatMap((e) => (e as unknown as { delta: { path: string; value: any }[] }).delta).filter((d) => d.path === "/sourceCard");
+    const ledger = await env.db.query(`SELECT amount_usd::text AS a FROM ai_quota_ledger WHERE user_id = $1 AND kind = 'usage' ORDER BY created_at OFFSET $2`, [carolId, before.rows[0].n]);
+    const unknownCost = logLines().filter((l) => String(l.msg).includes("未知")).length;
+    process.stdout.write(`smoke 斷語 工具：${starts.map((s) => s.toolCallName).join(",")}
+smoke 斷語 lookup 參數：${JSON.stringify(args("lookup_readings"))}
+smoke 斷語 show_source 參數：${JSON.stringify(args("show_source"))}
+smoke 斷語 回答：${text}
+smoke 斷語 帳本：${ledger.rows.map((r) => r.a).join(",")}（花費未知的 log ${unknownCost} 行）
+`);
+    expect((events.at(-1) as { type: string }).type).toBe("RUN_FINISHED");
+    expect(starts.map((s) => s.toolCallName)).toContain("lookup_readings");
+    expect(deltas.length).toBeGreaterThan(0);
+    const card = deltas.at(-1)!.value as { topic: string; asOf: string; units: string[] };
+    expect(Object.keys(card).sort()).toEqual(["asOf", "topic", "units"]);
+    const r = await carol.call("GET", `/charts/${chartId}/sources?topic=${card.topic}&asOf=${card.asOf}&units=${card.units.join(",")}`);
+    expect(r.status).toBe(200);
+    process.stdout.write(`smoke 斷語 出處卡：${JSON.stringify(r.body.cards.map((c: { key: string; text: string }) => [c.key, c.text.slice(0, 40)]))}
+`);
+    expect(text.length).toBeGreaterThan(0);
+  }, 240_000);
 
   it("串流中途取消：閘道請求在 undici 層以 AbortError 結束，半截回答不寫進紀錄", async () => {
     const threadId = randomUUID();

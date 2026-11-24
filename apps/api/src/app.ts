@@ -18,7 +18,9 @@ import type { Db } from "./db/pool.ts";
 import { AuthGuard } from "./http/auth.guard.ts";
 import { ApiExceptionFilter, routeOf } from "./http/errors.ts";
 import { RateLimiter } from "./http/rate-limit.ts";
-import { AGENT_RUNTIME, CHART_COMPUTE, DB, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
+import { AGENT_RUNTIME, CHART_COMPUTE, DB, KNOWLEDGE, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
+import type { KnowledgeRuntime } from "./knowledge/runtime.ts";
+import { SourcesController } from "./knowledge/sources.controller.ts";
 import { NestLoggerAdapter, requestContext, type Logger } from "./logging/logger.ts";
 
 const MINUTE = 60_000;
@@ -39,15 +41,16 @@ export function defaultRateLimits(): RateLimits {
 
 @Module({})
 class ApiModule {
-  static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult, compute: ComputeChart): DynamicModule {
+  static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult, knowledge: KnowledgeRuntime, compute: ComputeChart): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [AuthController, AdminController, ChartComputeController, CalendarController, ChartsController, ConversationsController, AgentController],
+      controllers: [AuthController, AdminController, ChartComputeController, CalendarController, ChartsController, ConversationsController, AgentController, SourcesController],
       providers: [
         { provide: DB, useValue: db },
         { provide: LOGGER, useValue: log },
         { provide: RATE_LIMITS, useValue: limits },
         { provide: AGENT_RUNTIME, useValue: agent },
+        { provide: KNOWLEDGE, useValue: knowledge },
         { provide: CHART_COMPUTE, useValue: compute },
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
@@ -61,8 +64,8 @@ export interface AppOverrides {
   computeChart?: ComputeChart;
 }
 
-export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
-  const module = ApiModule.create(db, log, overrides.limits ?? defaultRateLimits(), agent, overrides.computeChart ?? computeChart);
+export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, knowledge: KnowledgeRuntime, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
+  const module = ApiModule.create(db, log, overrides.limits ?? defaultRateLimits(), agent, knowledge, overrides.computeChart ?? computeChart);
   const app = await NestFactory.create<NestExpressApplication>(module, {
     logger: new NestLoggerAdapter(log),
     bodyParser: false,

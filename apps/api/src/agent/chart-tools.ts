@@ -6,7 +6,7 @@
 // 工具只操作「這一輪綁定的那張盤」（ChartContext 由端點在檢查所有權後建好），參數裡沒有 chartId，
 // 模型無從要求讀別人的盤。參數用 domain 的 id，由 zod 再驗一次（strict 工具定義只是給模型的提示，不是信任邊界）。
 //
-// 出處卡（open_source_card）要等圖譜查詢（P2-3e）接上才實作；在那之前不放這個工具，也不放假的。
+// 斷語查詢與出處卡（lookup_readings、show_source）在 knowledge-tools.ts。
 import type Anthropic from "@anthropic-ai/sdk";
 import type { BackendTool, StateChange, ToolResult } from "@ziwei/agent";
 import type { JsonPatchOperation } from "@ag-ui/core";
@@ -14,10 +14,10 @@ import { z } from "zod";
 import { PALACE_IDS, SIHUA_IDS, flyingSihua, natalView, sanfangOf, yearView, type ChartContext } from "./chart-view.ts";
 import { UI_TIME_LAYERS, validTimeLayer, type UiState, type UiTimeLayer } from "./ui-state.ts";
 
-const json = (v: unknown): string => JSON.stringify(v);
-const bad = (msg: string): ToolResult<UiState> => ({ content: msg, isError: true });
+export const json = (v: unknown): string => JSON.stringify(v);
+export const bad = (msg: string): ToolResult<UiState> => ({ content: msg, isError: true });
 
-function change(state: Readonly<UiState>, patch: Partial<UiState>): StateChange<UiState> {
+export function change(state: Readonly<UiState>, patch: Partial<UiState>): StateChange<UiState> {
   const next: UiState = { ...state, ...patch };
   // sanitize 保證每個欄位都存在，所以一律用 replace
   const ops: JsonPatchOperation[] = (Object.keys(patch) as (keyof UiState)[]).map((k) => ({ op: "replace", path: `/${k}`, value: next[k] }));
@@ -25,14 +25,14 @@ function change(state: Readonly<UiState>, patch: Partial<UiState>): StateChange<
 }
 
 /** 驗證工具參數；不合法回給模型一個 is_error 結果（不丟例外：丟例外會讓整輪以 tool_failed 結束）。 */
-function parse<S extends z.ZodType>(schema: S, input: unknown): { ok: true; value: z.infer<S> } | { ok: false; result: ToolResult<UiState> } {
+export function parse<S extends z.ZodType>(schema: S, input: unknown): { ok: true; value: z.infer<S> } | { ok: false; result: ToolResult<UiState> } {
   const r = schema.safeParse(input);
   if (r.success) return { ok: true, value: r.data };
   return { ok: false, result: bad(`參數不合法：${r.error.issues.map((i) => `${i.path.join(".") || "(root)"} ${i.message}`).join("；")}`) };
 }
 
 const palaceSchema = z.enum(PALACE_IDS);
-const noArgs: Anthropic.Tool.InputSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
+export const noArgs: Anthropic.Tool.InputSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 const palaceProp = { type: "string", enum: [...PALACE_IDS], description: "宮位 id（ming 命宮、xiongdi 兄弟、fuqi 夫妻、zinv 子女、caibo 財帛、jie 疾厄、qianyi 遷移、puyi 僕役、guanlu 官祿、tianzhai 田宅、fude 福德、fumu 父母）" } as const;
 
 export function chartTools(ctx: ChartContext): BackendTool<UiState>[] {

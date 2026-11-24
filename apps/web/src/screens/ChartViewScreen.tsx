@@ -4,7 +4,6 @@ import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Layout, LayoutPanel} from '@astryxdesign/core/Layout';
-import {Link} from '@astryxdesign/core/Link';
 import {useResizable} from '@astryxdesign/core/Resizable';
 import {Text} from '@astryxdesign/core/Text';
 import {SIHUA} from '@ziwei/domain';
@@ -29,7 +28,8 @@ import {AskBridgeProvider} from '../overview/ask-bridge';
 import {OverviewPanel} from '../overview/OverviewPanel';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
-import {TID} from '../testids';
+import {useAuth} from '../account/auth';
+import {TID, tid} from '../testids';
 
 /** 三方四正與四化路徑的說明：點亮了哪幾宮、線從哪裡畫到哪裡；資料缺的部分明白寫出來（只給報讀器，盤上看得到線） */
 function MarksCaption({chart, view, state}: {chart: ChartDto; view: LayerView; state: BoardState}) {
@@ -100,6 +100,36 @@ const NARROW_QUERY = '(max-width: 60rem)';
 const SHEET_PEEK = '64px';
 const SHEET_HALF = '50%';
 const sheetFull = (navHeight: number): string => `calc(100dvh - ${navHeight}px)`;
+/** 各格 sheet 實際蓋住視窗底部多少（px）。半高的 50% 是對視窗高度算的 */
+const sheetCoverPx = (stop: number, vh: number): number => (stop === 0 ? parseFloat(SHEET_PEEK) : vh * (parseFloat(SHEET_HALF) / 100));
+/** 頁底要留多少空間，盤才捲得到 sheet 上方（CSS 的 --sheet-space） */
+const sheetSpace = (stop: number): string => (stop === 0 ? SHEET_PEEK : `${parseFloat(SHEET_HALF)}dvh`);
+/** 選中的宮與 sheet 上緣之間留的空隙 */
+const SHEET_GAP_PX = 12;
+
+/**
+ * 手機（A0 審計 O9）：sheet 停在收起或半高時，把選中的宮捲到 sheet 上緣之上、完整露出來。
+ * 全高時盤整個被蓋住，不動（使用者在讀 sheet，不搶捲動位置）。宮比可見區還高時以宮的上緣為準。
+ */
+function useKeepPalaceAboveSheet(narrow: boolean, stop: number, fullStop: number, branch: BranchId): void {
+  useEffect(() => {
+    if (!narrow || stop === fullStop) return;
+    const cell = document.querySelector<HTMLElement>(`${tid(TID.palace)}[data-branch="${branch}"]`);
+    if (cell === null) return;
+    // 等 sheet 換到新高度、頁底留白生效後再量
+    const raf = requestAnimationFrame(() => {
+      const r = cell.getBoundingClientRect();
+      const sheetTop = window.innerHeight - sheetCoverPx(stop, window.innerHeight);
+      const below = r.bottom + SHEET_GAP_PX - sheetTop;
+      const above = SHEET_GAP_PX - r.top;
+      const dy = above > 0 ? -above : below > 0 ? Math.min(below, r.top - SHEET_GAP_PX) : 0;
+      if (dy === 0) return;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollBy({top: dy, behavior: reduce ? 'auto' : 'smooth'});
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [narrow, stop, fullStop, branch]);
+}
 
 /** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變。桌機用它算左欄高度（--banner-h），手機用它算 sheet 全高 */
 function useBannerHeight(): number {
@@ -229,6 +259,7 @@ function ChartView({session}: {session: ChartSession}) {
   const bannerHeight = useBannerHeight();
   const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
   const fullStop = sheetStops.length - 1;
+  useKeepPalaceAboveSheet(narrow, stop, fullStop, detailBranch);
 
   const onSelectLayer = (layer: BoardTimeLayer) => setBoard((s) => selectTimeLayer(s, layer, chart, timeLayers));
 
@@ -262,7 +293,7 @@ function ChartView({session}: {session: ChartSession}) {
   );
 
   return (
-    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
+    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
       <h1 className="visually-hidden">命盤與解讀</h1>
       {narrow ? (
         <>
@@ -320,6 +351,27 @@ function ChartView({session}: {session: ChartSession}) {
   );
 }
 
+/**
+ * 還沒有命盤（A0 審計 O11、W1）：「去排盤」是主要按鈕；已登入的人另有「我的命盤」，打開保存過的盤。
+ * 登入狀態還在查或查不到時不放第二個入口（不猜）。
+ */
+function EmptyChart() {
+  const {auth} = useAuth();
+  return (
+    <div className="page page-narrow chart-empty">
+      <Heading level={1}>命盤與解讀</Heading>
+      <Text color="secondary" display="block">
+        這裡還沒有命盤。先去排一張；排好的盤只留在這個分頁，重新整理就會不見。
+      </Text>
+      <div className="chart-empty-actions">
+        {/* 有 href 的 Button 是連結（經 LinkProvider 走站內路由），外觀是按鈕 */}
+        <Button label="去排盤" variant="primary" href="/" />
+        {auth.kind === 'signed-in' && <Button label="我的命盤" variant="ghost" href="/account" />}
+      </div>
+    </div>
+  );
+}
+
 /** 命盤與對話並排：寬螢幕左盤右談，窄螢幕先盤後談。 */
 export function ChartViewScreen() {
   const {session} = useChartSession();
@@ -327,19 +379,7 @@ export function ChartViewScreen() {
   // 保存過的命盤由網址的 ?id= 指定：重新整理或從帳號頁打開時，從後端重算（出生資料不留在瀏覽器）
   const savedId = new URLSearchParams(search).get('id');
   if (savedId !== null && session?.saved?.id !== savedId) return <SavedChartLoader key={savedId} chartId={savedId} />;
-  if (session === null) {
-    return (
-      <div className="page page-narrow">
-        <Heading level={1}>命盤與解讀</Heading>
-        <Text color="secondary" display="block">
-          這裡還沒有命盤。先去排一張；排好的盤只留在這個分頁，重新整理就會不見。
-        </Text>
-        <p>
-          <Link href="/">去排盤</Link>
-        </p>
-      </div>
-    );
-  }
+  if (session === null) return <EmptyChart />;
   // 換一張盤就整個重來（視覺狀態與安星順序都屬於那張盤）
   return (
     <AskBridgeProvider>

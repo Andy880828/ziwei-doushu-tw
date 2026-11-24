@@ -52,14 +52,15 @@
   border-block-end-color: var(--ziwei-ink-1);
   box-shadow: 0 1px 0 0 var(--ziwei-ink-1);
 }
-:is(.astryx-text-input, .astryx-number-input, .astryx-time-input, .astryx-selector):has([aria-invalid='true']) {
+:is(.astryx-text-input, .astryx-number-input, .astryx-time-input, .astryx-selector):is(:has([aria-invalid='true']), [data-status='error']) {
   border-block-end-color: var(--color-text-error);
 }
 :is(.astryx-text-input, .astryx-number-input, .astryx-time-input, .astryx-selector):has([aria-invalid='true']):focus-within {
   box-shadow: 0 1px 0 0 var(--color-text-error);
 }
 
-/* 分段控制（民國／西元、國曆／農曆、男／女…）：沒有底槽，選項是字；選中的字轉焦墨，字下一顆墨點（著重號的位置）。 */
+/* 分段控制（民國／民前／西元、國曆／農曆、男／女…）：沒有底槽，選項是字；選中的字轉焦墨加粗，字下一條 3px 墨線
+   （與導覽列「目前頁」、盤上開關「開」同一個手勢）。P7-W9b（A0 審計 O3）：原本只是一顆 3px 墨點，手機上分不出選了哪個。 */
 .astryx-segmented-control {
   background-color: transparent;
   padding: 0;
@@ -86,11 +87,10 @@
   content: '';
   position: absolute;
   inset-block-end: calc(var(--spacing-1-5) * -1);
-  inset-inline-start: 50%;
-  inline-size: var(--spacing-1-5);
-  block-size: var(--spacing-1-5);
-  translate: -50% 0;
-  border-radius: 46% 54% 50% 50%;
+  inset-inline: 0;
+  block-size: 3px;
+  /* 筆鋒提起的不對稱收尾（DESIGN.md Shapes：底線類） */
+  border-radius: 0 0 3px 1px;
   background: var(--ziwei-ink-1);
 }
 

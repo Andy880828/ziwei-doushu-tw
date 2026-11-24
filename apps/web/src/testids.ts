@@ -105,6 +105,9 @@ export const TID = {
   // P7-W9a（起手問題）
   /** 起手問題的類別鈕（data-category：starters.ts 的類別 id；aria-expanded＝這一類的題目有沒有列出來） */
   starterCategory: 'starter-category',
+  // P7-W9b（操作）
+  /** 排盤表單頂端「有 N 欄要補」（role=status；data-count＝要處理的欄數） */
+  formErrorSummary: 'form-error-summary',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

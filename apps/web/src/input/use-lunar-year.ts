@@ -6,6 +6,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {LunarYearQuery} from '@ziwei/contracts';
 import {fetchLunarYear} from '../api/client';
+import {YEAR_SYSTEMS} from './birth-form';
 import type {BirthFormState} from './birth-form';
 import type {LunarYearState} from './lunar-year';
 
@@ -19,10 +20,11 @@ interface Key {
 }
 
 /** 這個表單狀態要不要查、查什麼。不是農曆、年份沒填、不是整數 → null */
-export function lunarYearKeyOf(form: Pick<BirthFormState, 'dateCalendar' | 'yearCalendar' | 'era' | 'year' | 'profile'>): Key | null {
+export function lunarYearKeyOf(form: Pick<BirthFormState, 'dateCalendar' | 'yearSystem' | 'year' | 'profile'>): Key | null {
   if (form.dateCalendar !== 'lunar') return null;
   if (form.year === null || !Number.isInteger(form.year) || Math.abs(form.year) > MAX_ABS_YEAR) return null;
-  return {year: form.year, query: {profile: form.profile, ...(form.yearCalendar === 'minguo' ? {era: form.era} : {})}};
+  const era = YEAR_SYSTEMS[form.yearSystem].lunarEra;
+  return {year: form.year, query: {profile: form.profile, ...(era === null ? {} : {era})}};
 }
 
 const cacheKey = (k: Key): string => `${k.query.profile}|${k.query.era ?? 'gregorian'}|${k.year}`;

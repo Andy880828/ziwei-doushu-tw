@@ -4,6 +4,7 @@ import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {App} from '../src/App';
 import {AuthProvider} from '../src/account/auth';
+import {ChartSessionProvider} from '../src/chart-session';
 import {TID} from '../src/testids';
 import {AboutScreen} from '../src/screens/AboutScreen';
 import {ROUTES, RouterProvider} from '../src/router';
@@ -108,6 +109,23 @@ describe('外殼', () => {
   });
 });
 
+describe('命盤頁的空狀態（P7-W9b，A0 審計 O11）', () => {
+  it('匿名：「去排盤」是連到排盤頁的按鈕；沒有多出的「我的命盤」（只有導覽列那一個）', async () => {
+    stubSession(null);
+    renderApp('/chart');
+    const go = await screen.findByRole('link', {name: '去排盤'});
+    expect(go.getAttribute('href')).toBe('/');
+    expect(screen.getAllByRole('link', {name: '我的命盤'})).toHaveLength(1);
+  });
+
+  it('已登入：多一個「我的命盤」入口，連到帳號頁', async () => {
+    stubSession({id: 'u1', username: 'tester', role: 'user', aiApproved: true});
+    renderApp('/chart');
+    await waitFor(() => expect(screen.getAllByRole('link', {name: '我的命盤'})).toHaveLength(2));
+    for (const a of screen.getAllByRole('link', {name: '我的命盤'})) expect(a.getAttribute('href')).toBe('/account');
+  });
+});
+
 const colorModeStub = {preference: 'light', resolved: 'light', toggle: () => undefined} as unknown as ColorMode;
 
 /** 以 fetch 假回應 GET /auth/session 與 GET /me/ai-quota */
@@ -127,7 +145,9 @@ function renderApp(path = '/about') {
   return render(
     <RouterProvider>
       <AuthProvider>
-        <App colorMode={colorModeStub} />
+        <ChartSessionProvider>
+          <App colorMode={colorModeStub} />
+        </ChartSessionProvider>
       </AuthProvider>
     </RouterProvider>,
   );

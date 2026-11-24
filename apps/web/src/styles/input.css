@@ -71,6 +71,44 @@
 .field-error {
   color: var(--color-text-error);
 }
+/* ---------- 錯誤（P7-W9b，A0 審計 O1） ---------- */
+/* 表單頂端一行：有幾欄要處理。錯誤色的字，不加底色塊（整頁沒有卡片框） */
+.form-error-summary {
+  margin: 0;
+  color: var(--color-text-error);
+  font-weight: var(--font-weight-semibold);
+}
+/* 欄位下方的錯誤訊息：Astryx 預設是一塊錯誤色底的框；這裡只留錯誤色的字，與欄位左緣齊頭。
+   statusVariant 用 detached（ChartInputScreen），訊息在欄位下方、不疊在輸入框上。 */
+.input-form .astryx-field-status[data-type='error'] {
+  background-color: transparent;
+  color: var(--color-text-error);
+  padding-inline: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ---------- 必填還沒選（P7-W9b，A0 審計 O3） ---------- */
+/* 性別沒選時，兩個選項各有一圈淡墨細框，看得出「這裡要點一個」；選了之後框消失、選中的字下有墨線。
+   框的位置一直留著（透明），選了不會讓字跳動。 */
+.gender-field .astryx-segmented-control-item {
+  padding-inline: var(--spacing-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-element);
+}
+.gender-field[data-unset] .astryx-segmented-control-item {
+  border-color: var(--ziwei-ink-4);
+}
+.gender-field[data-error-for] .astryx-segmented-control-item {
+  border-color: var(--color-text-error);
+}
+
+/* ---------- 進階：收合時也露出現值（P7-W9b，A0 審計 O4） ---------- */
+.advanced-current {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
 .overlap-choice {
   display: flex;
   flex-direction: column;

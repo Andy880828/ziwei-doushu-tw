@@ -7,14 +7,62 @@ import type {BirthInputDto, BirthInputFixReasonId, ComputeChartRequest, ComputeC
 import type {ChartProfileId, GenderId} from '@ziwei/domain';
 import {clockLabel, profileName} from '../chart/labels';
 
-export type YearCalendar = 'minguo' | 'gregorian';
 export type MinguoEra = (typeof MINGUO_ERAS)[number];
+/** 出生年的寫法：民國、民前、西元三選一（A0 審計 O2／W13：原本「民國／西元」與「紀元：民國／民前」問了兩層） */
+export type YearSystem = MinguoEra | 'gregorian';
 export type DateCalendar = 'solar' | 'lunar';
 export type TimeKind = 'taiwan-clock' | 'branch';
 
+type BirthYearDto = BirthInputDto['year'];
+
+interface YearSystemSpec {
+  /** 三選一上的字 */
+  label: string;
+  /** 數字欄的名稱（也是報讀器讀到的名稱） */
+  inputLabel: string;
+  placeholder: string;
+  /** 數字 → 送給 api 的 birth.year。契約的形狀不變：民國與民前都是 calendar minguo，靠 era 分 */
+  toDto: (year: number) => BirthYearDto;
+  /** 查農曆閏月時帶的紀元（GET /calendar/lunar-years 的 era）；西元不帶 */
+  lunarEra: MinguoEra | null;
+  /** 前端擋得掉的年份錯誤；null＝交給後端 */
+  check: (year: number) => string | null;
+}
+
+/**
+ * 三種寫法的唯一決定點：畫面上的字、數字欄名稱、送出的形狀、查閏月帶的紀元、前端驗證。
+ * 用 Record 列出：YearSystem 多一種、這裡漏一種就是型別錯誤。順序是 YEAR_SYSTEM_ORDER。
+ */
+export const YEAR_SYSTEMS: Readonly<Record<YearSystem, YearSystemSpec>> = {
+  minguo: {
+    label: '民國',
+    inputLabel: '民國幾年',
+    placeholder: '例如 79',
+    toDto: (year) => ({calendar: 'minguo', era: 'minguo', year}),
+    lunarEra: 'minguo',
+    check: (year) => (year < 1 ? '民國年從 1 年起算，沒有民國 0 年；民國元年以前請選「民前」' : null),
+  },
+  'before-minguo': {
+    label: '民前',
+    inputLabel: '民前幾年',
+    placeholder: '例如 1',
+    toDto: (year) => ({calendar: 'minguo', era: 'before-minguo', year}),
+    lunarEra: 'before-minguo',
+    check: (year) => (year < 1 ? '民前從 1 年起算（民前 1 年是西元 1911 年）' : null),
+  },
+  gregorian: {
+    label: '西元',
+    inputLabel: '西元幾年',
+    placeholder: '例如 1990',
+    toDto: (year) => ({calendar: 'gregorian', year}),
+    lunarEra: null,
+    check: () => null,
+  },
+};
+export const YEAR_SYSTEM_ORDER: readonly YearSystem[] = ['minguo', 'before-minguo', 'gregorian'];
+
 export interface BirthFormState {
-  yearCalendar: YearCalendar;
-  era: MinguoEra;
+  yearSystem: YearSystem;
   year: number | null;
   dateCalendar: DateCalendar;
   month: number | null;
@@ -30,8 +78,7 @@ export interface BirthFormState {
 }
 
 export const INITIAL_FORM: BirthFormState = {
-  yearCalendar: 'minguo',
-  era: 'minguo',
+  yearSystem: 'minguo',
   year: null,
   dateCalendar: 'solar',
   month: null,
@@ -50,6 +97,19 @@ export const FORM_FIELDS = ['year', 'date', 'time', 'city', 'gender', 'profile',
 export type FormField = (typeof FORM_FIELDS)[number];
 export type FieldErrors = Partial<Record<FormField, string>>;
 
+/** 錯誤從哪裡來：前端驗證（多半是沒填）或後端判定（填了但不成立）。只影響表單頂端那一行的說法 */
+export type ErrorSource = 'client' | 'server';
+
+/**
+ * 表單頂端那一行（A0 審計 O1）：有幾欄要處理。general 不算欄位（它自己有橫幅）。
+ * 沒有欄位錯誤時回 null（不顯示，也不留一個空的報讀區塊）。
+ */
+export function errorSummary(errors: FieldErrors, source: ErrorSource): string | null {
+  const n = FORM_FIELDS.filter((f) => f !== 'general' && errors[f] !== undefined).length;
+  if (n === 0) return null;
+  return source === 'client' ? `有 ${n} 欄要補` : `有 ${n} 欄要修正`;
+}
+
 export type BuildResult = {ok: true; birth: BirthInputDto} | {ok: false; errors: FieldErrors};
 
 const CLOCK_PATTERN = /^(\d{2}):(\d{2})(?::\d{2})?$/;
@@ -60,7 +120,10 @@ export function buildBirthInput(form: BirthFormState, overlap?: OverlapChoiceId)
 
   if (form.year === null) errors.year = '請填出生年';
   else if (!Number.isInteger(form.year)) errors.year = '年份要是整數';
-  else if (form.yearCalendar === 'minguo' && form.year < 1) errors.year = '民國年從 1 年起算，沒有民國 0 年；民國元年以前請選「民前」';
+  else {
+    const bad = YEAR_SYSTEMS[form.yearSystem].check(form.year);
+    if (bad !== null) errors.year = bad;
+  }
 
   if (form.month === null) errors.date = '請選出生月份';
   else if (form.day === null) errors.date = '請填出生日';
@@ -89,7 +152,7 @@ export function buildBirthInput(form: BirthFormState, overlap?: OverlapChoiceId)
   return {
     ok: true,
     birth: {
-      year: form.yearCalendar === 'minguo' ? {calendar: 'minguo', era: form.era, year} : {calendar: 'gregorian', year},
+      year: YEAR_SYSTEMS[form.yearSystem].toDto(year),
       date: form.dateCalendar === 'lunar' ? {calendar: 'lunar', month, day, isLeapMonth: form.isLeapMonth} : {calendar: 'solar', month, day},
       time:
         form.timeKind === 'taiwan-clock'

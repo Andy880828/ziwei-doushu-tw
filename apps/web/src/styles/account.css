@@ -100,6 +100,39 @@
   border-block-start: 1px solid var(--color-border);
 }
 
+/* ---------- 破壞性動作（P7-W9b，A0 審計 O12） ----------
+   刪除單張、清空、刪除帳號：胭脂色的字與細框（--color-error 就是主題的胭脂 #B23A48；字用文字等級的 --color-text-error），
+   與一般的灰底按鈕分得出來。文字鈕（清單裡的「刪除」）只換字色與底線色，不加框。
+   停用時（沒有命盤可清）不用 Astryx 的淡化：字換次要字色、框換淡墨，看得出「這裡有個按鈕，只是現在不能按」。 */
+.danger-action .astryx-button[data-variant='secondary'] {
+  background-color: transparent;
+  color: var(--color-text-error);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+.danger-action .astryx-button[data-variant='secondary']:hover:not([aria-disabled='true']) {
+  background-color: color-mix(in srgb, var(--color-error) 8%, transparent);
+}
+.danger-action .astryx-button[data-variant='secondary'][aria-disabled='true'] {
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 0 0 1px var(--ziwei-ink-4);
+}
+.danger-action .astryx-button[data-variant='ghost'] {
+  color: var(--color-text-error);
+}
+.danger-action .astryx-button[data-variant='ghost'] :where(span span) {
+  box-shadow: inset 0 -1px 0 var(--color-error);
+}
+.danger-action .astryx-button[data-variant='ghost']:hover :where(span span) {
+  box-shadow: inset 0 -2px 0 var(--color-error);
+}
+
+/* 登入／註冊鈕在欄位沒填時停用：主題的停用樣式（淡底、ink-4 字）在紙上幾乎看不見（A0 審計 O12）。
+   字改次要字色（≥ 4.5:1）、框改淡墨，仍明顯比可按的濃墨鈕弱。 */
+.account-form .astryx-button[data-variant='primary'][aria-disabled='true']:not([aria-busy='true']) {
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 0 0 1px var(--ziwei-ink-4);
+}
+
 /* ---------- 窄螢幕 ---------- */
 @media (max-width: 40rem) {
   .danger-list li {

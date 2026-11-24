@@ -20,11 +20,12 @@ import {localDateAsOf} from '../api/as-of';
 import {computeChart} from '../api/client';
 import {branchName, clockLabel, lunarDayName, lunarMonthName, profileName} from '../chart/labels';
 import {useChartSession} from '../chart-session';
-import {buildBirthInput, buildRequest, fixErrors, INITIAL_FORM, invalidErrors} from '../input/birth-form';
-import type {BirthFormState, FieldErrors, FormField} from '../input/birth-form';
+import {buildBirthInput, buildRequest, errorSummary, fixErrors, INITIAL_FORM, invalidErrors, YEAR_SYSTEM_ORDER, YEAR_SYSTEMS} from '../input/birth-form';
+import type {BirthFormState, ErrorSource, FieldErrors, FormField, YearSystem} from '../input/birth-form';
 import {leapCheckbox, lunarDayHint} from '../input/lunar-year';
 import {useLunarYear} from '../input/use-lunar-year';
 import {useRouter} from '../router';
+import {TID} from '../testids';
 
 type TimeValue = Parameters<NonNullable<ComponentProps<typeof TimeInput>['onChange']>>[0] & string;
 type OverlapOptions = Extract<ComputeChartResponse, {kind: 'needs-overlap-choice'}>['options'];
@@ -56,6 +57,19 @@ type Notice =
   | {kind: 'server-error'}
   | {kind: 'network-error'};
 
+/**
+ * 把第一個有錯的欄位捲到畫面中間再聚焦。先捲再 focus({preventScroll})：直接 focus 只會捲到剛好露出輸入框，
+ * 欄位的標籤常被頁首蓋住。減少動態效果時不平滑捲動。
+ */
+function focusFirstError(form: HTMLFormElement | null): HTMLElement | null {
+  const el = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error-for] [role="radio"]') ?? null;
+  if (el === null) return null;
+  const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView?.({block: 'center', behavior: reduce ? 'auto' : 'smooth'});
+  el.focus({preventScroll: true});
+  return el;
+}
+
 export function ChartInputScreen() {
   const {setSession} = useChartSession();
   const {navigate} = useRouter();
@@ -66,17 +80,19 @@ export function ChartInputScreen() {
   const [overlap, setOverlap] = useState<{birth: BirthInputDto; options: OverlapOptions; choice: OverlapChoiceId} | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
   const inflight = useRef<AbortController | null>(null);
-  // 送出後有欄位錯誤：把焦點移到第一個有錯的欄位（鍵盤與報讀器使用者不必自己找錯在哪）。
-  // 用遞增的序號觸發，等錯誤畫上去（aria-invalid）之後才找。
+  const [errorSource, setErrorSource] = useState<ErrorSource>('client');
+  // 送出後有欄位錯誤：捲到第一個有錯的欄位並把焦點放上去（A0 審計 O1：原本畫面停在表單底部，看不到上面的錯）。
+  // 用遞增的序號觸發，等錯誤畫上去（aria-invalid）之後才找；找的順序就是畫面上的順序。
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusTick, setErrorFocusTick] = useState(0);
-  const showErrors = (next: FieldErrors) => {
+  const showErrors = (next: FieldErrors, source: ErrorSource) => {
     setErrors(next);
+    setErrorSource(source);
     setErrorFocusTick((n) => n + 1);
   };
   useEffect(() => {
     if (errorFocusTick === 0) return;
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error-for] [role="radio"]')?.focus();
+    focusFirstError(formRef.current);
   }, [errorFocusTick]);
 
   const update = (patch: Partial<BirthFormState>, clears: FormField[]) => {
@@ -102,7 +118,7 @@ export function ChartInputScreen() {
       // rejected（401／403／404／409）不會出現在匿名排盤上；真的出現就是前後端版本不一致，同樣只能稍後再試
       if (out.kind === 'server-error' || out.kind === 'bad-response' || out.kind === 'rejected') return setNotice({kind: 'server-error'});
       if (out.kind === 'network-error') return setNotice({kind: 'network-error'});
-      if (out.kind === 'invalid') return showErrors(invalidErrors(out.fields));
+      if (out.kind === 'invalid') return showErrors(invalidErrors(out.fields), 'server');
       const r = out.response;
       if (r.kind === 'needs-overlap-choice') {
         setOverlap({birth, options: r.options, choice: 'earlier'});
@@ -110,7 +126,7 @@ export function ChartInputScreen() {
       }
       if (r.kind === 'needs-input-fix') {
         setOverlap(null);
-        showErrors(fixErrors(r));
+        showErrors(fixErrors(r), 'server');
         return;
       }
       setSession({request, chart: r.chart, timeLayers: r.timeLayers, nickname, saved: null});
@@ -129,7 +145,7 @@ export function ChartInputScreen() {
   const submit = () => {
     const built = buildBirthInput(form);
     if (!built.ok) {
-      showErrors(built.errors);
+      showErrors(built.errors, 'client');
       return;
     }
     setErrors({});
@@ -144,10 +160,18 @@ export function ChartInputScreen() {
   };
 
   const status = (f: FormField) => (errors[f] ? {type: 'error' as const, message: errors[f]} : undefined);
+  /** 輸入框類（數字、選單、鐘點）：訊息放在欄位下方、與欄位分開（detached），不蓋住底線與提示字（A0 審計 O1） */
   const withStatus = (f: FormField) => {
+    const s = status(f);
+    return s ? {status: s, statusVariant: 'detached' as const} : {};
+  };
+  /** RadioList 沒有 statusVariant，訊息本來就在選項下方 */
+  const withListStatus = (f: FormField) => {
     const s = status(f);
     return s ? {status: s} : {};
   };
+  const summary = errorSummary(errors, errorSource);
+  const yearSpec = YEAR_SYSTEMS[form.yearSystem];
   const isLunar = form.dateCalendar === 'lunar';
   const lunarYear = useLunarYear(form);
   const leap = leapCheckbox(lunarYear, form);
@@ -170,6 +194,11 @@ export function ChartInputScreen() {
             submit();
           }}
         >
+          {summary !== null && (
+            <p className="form-error-summary" role="status" data-testid={TID.formErrorSummary}>
+              {summary}
+            </p>
+          )}
           {errors.general && <Banner status="error" title="這組資料排不出盤" description={errors.general} collapsible={false} />}
           {notice.kind === 'rate-limited' && (
             <Banner
@@ -204,32 +233,19 @@ export function ChartInputScreen() {
 
             <fieldset className="field-group">
               <legend className="field-legend">出生年</legend>
-              <SegmentedControl
-                label="年份寫法"
-                value={form.yearCalendar}
-                onChange={(v) => update({yearCalendar: v as BirthFormState['yearCalendar']}, ['year'])}
-              >
-                <SegmentedControlItem value="minguo" label="民國" />
-                <SegmentedControlItem value="gregorian" label="西元" />
+              {/* 一個三選一加一個數字欄（A0 審計 O2／W13）。字、欄名、送出的形狀都取 YEAR_SYSTEMS */}
+              <SegmentedControl label="年份寫法" value={form.yearSystem} onChange={(v) => update({yearSystem: v as YearSystem}, ['year'])}>
+                {YEAR_SYSTEM_ORDER.map((id) => (
+                  <SegmentedControlItem key={id} value={id} label={YEAR_SYSTEMS[id].label} />
+                ))}
               </SegmentedControl>
               <div className="year-row">
-                {form.yearCalendar === 'minguo' && (
-                  <Selector
-                    label="紀元"
-                    options={[
-                      {value: 'minguo', label: '民國'},
-                      {value: 'before-minguo', label: '民前（1911 年以前）'},
-                    ]}
-                    value={form.era}
-                    onChange={(v) => v && update({era: v as BirthFormState['era']}, ['year'])}
-                  />
-                )}
                 <NumberInput
-                  label={form.yearCalendar === 'minguo' ? (form.era === 'minguo' ? '民國幾年' : '民前幾年') : '西元年'}
+                  label={yearSpec.inputLabel}
                   value={form.year}
                   onChange={(v) => update({year: v}, ['year'])}
                   isIntegerOnly
-                  placeholder={form.yearCalendar === 'minguo' ? '例如 79' : '例如 1990'}
+                  placeholder={yearSpec.placeholder}
                   {...withStatus('year')}
                 />
               </div>
@@ -263,7 +279,7 @@ export function ChartInputScreen() {
                     value={form.day === null ? null : String(form.day)}
                     onChange={(v) => update({day: v === null ? null : Number(v)}, ['date'])}
                     placeholder="選擇日期"
-                    {...(dayHint ? {status: {type: 'error' as const, message: dayHint}} : {})}
+                    {...(dayHint ? {status: {type: 'error' as const, message: dayHint}, statusVariant: 'detached' as const} : {})}
                   />
                 ) : (
                   <NumberInput
@@ -331,7 +347,8 @@ export function ChartInputScreen() {
               )}
             </fieldset>
 
-            <div className="field-block" data-error-for={errors.gender ? 'gender' : undefined}>
+            {/* 必填、還沒選（data-unset）：選項加淡墨外框，下方一行提示（A0 審計 O3：未選時兩個字長得一樣） */}
+            <div className="field-block gender-field" data-error-for={errors.gender ? 'gender' : undefined} data-unset={form.gender === null || undefined}>
               <span className="field-legend" id="gender-label">
                 性別
               </span>
@@ -344,15 +361,25 @@ export function ChartInputScreen() {
                 <Text type="supporting" display="block">
                   <span className="field-error">{errors.gender}</span>
                 </Text>
+              ) : form.gender === null ? (
+                <Text type="supporting" color="secondary" display="block">
+                  請選一個
+                </Text>
               ) : null}
             </div>
 
-            <Collapsible trigger={<Text weight="semibold">進階</Text>} defaultIsOpen={form.profile !== 'taiwan' || errors.profile !== undefined} className="advanced">
+            {/* 收合時也看得到現在用哪一種宮名（A0 審計 O4） */}
+            <Collapsible
+              trigger={
+                <Text weight="semibold">
+                  進階<span className="advanced-current">（宮名：{profileName(form.profile)}）</span>
+                </Text>
+              } defaultIsOpen={form.profile !== 'taiwan' || errors.profile !== undefined} className="advanced">
               <RadioList
                 label="宮名與排法"
                 value={form.profile}
                 onChange={(v) => update({profile: v as ChartProfileId}, ['profile'])}
-                {...withStatus('profile')}
+                {...withListStatus('profile')}
               >
                 {CHART_PROFILES.map((p) => (
                   <RadioListItem

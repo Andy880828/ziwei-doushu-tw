@@ -382,9 +382,32 @@
 @media (max-width: 60rem) {
   .chart-page {
     --board-size: 100%;
-    /* 收起的 sheet 有多高，頁底就留多高（值由 ChartViewScreen 的 SHEET_PEEK 給）：時間軸捲得到 sheet 上方 */
-    padding-block-end: calc(var(--sheet-peek) + var(--spacing-4));
+    /* sheet 目前蓋住多高，頁底就留多高（值由 ChartViewScreen 的 sheetSpace 給：收起是 SHEET_PEEK、半高是 50dvh）：
+       時間軸與盤的下排都捲得到 sheet 上方（P7-W9b，A0 審計 O9） */
+    padding-block-end: calc(var(--sheet-space, var(--sheet-peek)) + var(--spacing-4));
   }
+  /* sheet 裡的標題列（AI 解讀＋展開／收起）黏在 sheet 上緣：內容捲上去時從它底下穿過，
+     不會被 sheet 的上緣切成半截（W7b 留下的 restored-390：「命盤總覽」標題被切到）；展開／收起也一直按得到。 */
+  .talk-column .talk-head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--color-background-surface, var(--ziwei-paper));
+    padding-block: var(--spacing-1);
+    border-block-end: 1px solid var(--ziwei-ink-5);
+  }
+  /* 被捲動到（焦點、錨點、scrollIntoView）的標題停在黏住的標題列下方，不被它蓋住 */
+  .talk-column :is(h2, h3, section) {
+    scroll-margin-block-start: var(--spacing-12);
+  }
+}
+
+/* ---------- 還沒有命盤（P7-W9b，A0 審計 O11） ---------- */
+.chart-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3) var(--spacing-5);
 }
 
 /*

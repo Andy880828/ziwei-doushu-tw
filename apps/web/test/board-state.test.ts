@@ -288,8 +288,14 @@ describe('墨分五色：亮度 → 墨階對應表', () => {
     for (const t of BRIGHTNESS_TONES) expect(steps, t.id).toContain(INK_BY_TONE[t.id]);
   });
 
-  it('越亮越濃（七級依 domain 的順序單調不減），級別的墨階與它的粗分最多差一階', () => {
-    const inks = BRIGHTNESSES.map((b) => INK_BY_LEVEL[b.id]);
+  it('陷與平同階（P7-W9b）：落陷靠「陷」字標示，不靠整顆淡墨', () => {
+    expect(INK_BY_LEVEL.xian).toBe(INK_BY_LEVEL.ping);
+    expect(majorInk({brightnessUpstream: 'xian', brightnessV4: null}, 'upstream')).toBe(INK_BY_LEVEL.ping);
+  });
+
+  it('越亮越濃（七級除了陷，依 domain 的順序單調不減），級別的墨階與它的粗分最多差一階', () => {
+    const inks = BRIGHTNESSES.filter((b) => b.id !== 'xian').map((b) => INK_BY_LEVEL[b.id]);
+    expect(inks.length).toBe(BRIGHTNESSES.length - 1); // 空跑防護：只排除陷一級
     for (let i = 1; i < inks.length; i++) expect(inks[i]!).toBeGreaterThanOrEqual(inks[i - 1]!);
     for (const b of ALL_BRIGHTNESSES) expect(Math.abs(INK_BY_LEVEL[b.id] - INK_BY_TONE[b.tone]), b.id).toBeLessThanOrEqual(1);
   });

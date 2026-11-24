@@ -63,7 +63,8 @@ describe('什麼時候查', () => {
     expect(lunarYearKeyOf(f({year: 112}))).toBeNull(); // 國曆
     expect(lunarYearKeyOf(f({dateCalendar: 'lunar', year: null}))).toBeNull();
     expect(lunarYearKeyOf(f({dateCalendar: 'lunar', year: 112}))).toEqual({year: 112, query: {profile: 'taiwan', era: 'minguo'}});
-    expect(lunarYearKeyOf(f({dateCalendar: 'lunar', yearCalendar: 'gregorian', year: 2023}))).toEqual({year: 2023, query: {profile: 'taiwan'}});
+    expect(lunarYearKeyOf(f({dateCalendar: 'lunar', yearSystem: 'gregorian', year: 2023}))).toEqual({year: 2023, query: {profile: 'taiwan'}});
+    expect(lunarYearKeyOf(f({dateCalendar: 'lunar', yearSystem: 'before-minguo', year: 1}))).toEqual({year: 1, query: {profile: 'taiwan', era: 'before-minguo'}});
   });
 });
 

@@ -173,7 +173,10 @@ function ChartRow({chart, onChanged}: {chart: SavedChart; onChanged: () => void}
         editing ? undefined : (
           <span className="chart-row-actions">
             <Button label="改名" size="sm" variant="ghost" onClick={() => setEditing(true)} />
-            <Button label="刪除" size="sm" variant="ghost" onClick={() => setConfirming(true)} />
+            {/* 破壞性動作用胭脂色（account.css 的 .danger-action，A0 審計 O12） */}
+            <span className="danger-action">
+              <Button label="刪除" size="sm" variant="ghost" onClick={() => setConfirming(true)} />
+            </span>
             <Dialog isOpen={confirming} onOpenChange={setConfirming} purpose="form">
               <DialogHeader title={`刪除「${chart.name}」？`} onOpenChange={setConfirming} />
               <div className="dialog-body">
@@ -209,7 +212,9 @@ function ClearCharts({count, onDone}: {count: number; onDone: () => void}) {
   };
   return (
     <>
-      <Button label="清空命盤與對話" variant="secondary" isDisabled={count === 0} {...(count === 0 ? {tooltip: '目前沒有保存的命盤'} : {})} onClick={() => setOpen(true)} />
+      <span className="danger-action">
+        <Button label="清空命盤與對話" variant="secondary" isDisabled={count === 0} {...(count === 0 ? {tooltip: '目前沒有保存的命盤'} : {})} onClick={() => setOpen(true)} />
+      </span>
       <Dialog isOpen={open} onOpenChange={setOpen} purpose="form">
         <DialogHeader title="清空所有命盤與對話？" onOpenChange={setOpen} />
         <div className="dialog-body">
@@ -242,7 +247,9 @@ function DeleteAccount({user, onDeleted}: {user: AccountUser; onDeleted: () => v
   };
   return (
     <>
-      <Button label="刪除帳號" variant="secondary" onClick={() => setOpen(true)} />
+      <span className="danger-action">
+        <Button label="刪除帳號" variant="secondary" onClick={() => setOpen(true)} />
+      </span>
       <Dialog
         isOpen={open}
         onOpenChange={(o) => {

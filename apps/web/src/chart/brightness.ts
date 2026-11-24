@@ -38,7 +38,11 @@ export type InkLevel = Exclude<V4Brightness['level'], 'unmarked' | 'unobserved'>
 /** 有粗分的亮度（v4 的 tone 去掉「沒出現過」） */
 export type InkTone = Exclude<V4Brightness['tone'], 'unobserved'>;
 
-/** 級別 → 墨階。廟旺最濃，得利次之，平居中，不、陷、閒最淡。 */
+/**
+ * 級別 → 墨階。廟旺最濃，得利次之，平居中，不、閒最淡。
+ * 陷刻意與平同階（P7-W9b，A0 審計 O8）：整顆淡墨會跟「整宮淡化」「停用」同色，新手讀成這顆星不能用；
+ * 落陷由星名旁的「陷」字標示，不靠墨色。這是七級裡唯一不照「越暗越淡」排的一級。
+ */
 export const INK_BY_LEVEL: Readonly<Record<InkLevel, InkStep>> = {
   miao: 1,
   wang: 1,
@@ -46,7 +50,7 @@ export const INK_BY_LEVEL: Readonly<Record<InkLevel, InkStep>> = {
   li: 2,
   ping: 3,
   bu: 4,
-  xian: 4,
+  xian: 3,
   xianIdle: 4,
 };
 

@@ -7,8 +7,8 @@ import {computeChart} from '../src/api/client';
 import {displayedBrightness} from '../src/chart/brightness';
 import {lunarDayName, palaceFullName} from '../src/chart/labels';
 import {layerView} from '../src/chart/time-layers';
-import {buildBirthInput, fixErrors, formFieldOfPath, INITIAL_FORM, invalidErrors} from '../src/input/birth-form';
-import type {BirthFormState} from '../src/input/birth-form';
+import {buildBirthInput, errorSummary, fixErrors, formFieldOfPath, INITIAL_FORM, invalidErrors, YEAR_SYSTEM_ORDER, YEAR_SYSTEMS} from '../src/input/birth-form';
+import type {BirthFormState, YearSystem} from '../src/input/birth-form';
 import {TIME_LAYERS} from './fixture';
 import raw from './fixtures/compute-1990-taiwan.json';
 
@@ -28,7 +28,7 @@ describe('排盤表單 → 出生資料', () => {
   });
 
   it('民前、農曆閏月、直接選時辰、重疊鐘點的選擇', () => {
-    const lunar = buildBirthInput({...filled, era: 'before-minguo', year: 1, dateCalendar: 'lunar', month: 2, day: 30, isLeapMonth: true, timeKind: 'branch', hourBranchIndex: 0});
+    const lunar = buildBirthInput({...filled, yearSystem: 'before-minguo', year: 1, dateCalendar: 'lunar', month: 2, day: 30, isLeapMonth: true, timeKind: 'branch', hourBranchIndex: 0});
     expect(lunar.ok && birthInputSchema.parse(lunar.birth)).toMatchObject({
       year: {calendar: 'minguo', era: 'before-minguo', year: 1},
       date: {calendar: 'lunar', month: 2, day: 30, isLeapMonth: true},
@@ -36,6 +36,40 @@ describe('排盤表單 → 出生資料', () => {
     });
     const ov = buildBirthInput(filled, 'later');
     expect(ov.ok && ov.birth.time).toMatchObject({overlap: 'later'});
+  });
+
+  it('出生年三選一（P7-W9b）：民國、民前、西元各自組出契約的 birth.year 形狀，農曆輸入也一樣', () => {
+    expect(YEAR_SYSTEM_ORDER).toEqual(['minguo', 'before-minguo', 'gregorian']);
+    expect(Object.keys(YEAR_SYSTEMS).sort()).toEqual([...YEAR_SYSTEM_ORDER].sort()); // 每一種都在畫面上
+    const cases: [YearSystem, number, unknown][] = [
+      ['minguo', 79, {calendar: 'minguo', era: 'minguo', year: 79}],
+      ['before-minguo', 3, {calendar: 'minguo', era: 'before-minguo', year: 3}],
+      ['gregorian', 1990, {calendar: 'gregorian', year: 1990}],
+    ];
+    for (const [yearSystem, year, dto] of cases) {
+      for (const dateCalendar of ['solar', 'lunar'] as const) {
+        const r = buildBirthInput({...filled, yearSystem, year, dateCalendar});
+        expect(r.ok, `${yearSystem}/${dateCalendar}`).toBe(true);
+        if (r.ok) expect(birthInputSchema.parse(r.birth).year, `${yearSystem}/${dateCalendar}`).toEqual(dto);
+      }
+    }
+    // 數字欄的名稱跟著三選一走
+    expect(YEAR_SYSTEM_ORDER.map((id) => YEAR_SYSTEMS[id].inputLabel)).toEqual(['民國幾年', '民前幾年', '西元幾年']);
+  });
+
+  it('民國與民前都沒有 0 年；西元年交給後端判斷', () => {
+    expect(buildBirthInput({...filled, yearSystem: 'before-minguo', year: 0}).ok).toBe(false);
+    const bm = buildBirthInput({...filled, yearSystem: 'before-minguo', year: 0});
+    expect(!bm.ok && bm.errors.year).toContain('民前從 1 年起算');
+    expect(buildBirthInput({...filled, yearSystem: 'gregorian', year: 0}).ok).toBe(true);
+  });
+
+  it('表單頂端一行（O1）：只數欄位錯誤，general 不算；前端是「要補」，後端是「要修正」', () => {
+    const empty = buildBirthInput(INITIAL_FORM);
+    expect(!empty.ok && errorSummary(empty.errors, 'client')).toBe('有 5 欄要補');
+    expect(errorSummary({date: 'x', general: 'y'}, 'server')).toBe('有 1 欄要修正');
+    expect(errorSummary({general: 'y'}, 'client')).toBeNull();
+    expect(errorSummary({}, 'client')).toBeNull();
   });
 
   it('沒填、民國 0 年、農曆三十一：每個欄位有自己的台灣用語錯誤', () => {

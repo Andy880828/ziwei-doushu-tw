@@ -7,14 +7,14 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成並在主線驗收。使用者 2026-11-25 審過 P6 的畫面、提出 8 點，已寫成 **P7 工作包**（16 張派工單，全部 ⬜），**由 Opus 主線派工**；接手只要讀「P7 工作包」一節。本機部署（`deploy/compose.yml`）仍是 P6 的最終版本，`/api/health` knowledge ready。上 homelab 正式服由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：第 0 波 P1、P2、M1、A0、W1 已 ✅；W5 與第 1 波 W2、W3、W6 在子 agent 的 worktree 進行中（🔄）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.41）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 210/210；`pnpm exec vitest run packages apps/api` 808 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過（P7-W1 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
   - web 建置 gzip：入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、About 1.56、fx 7.35（延遲載入）、CSS 217.74。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：① 照 P7 的波次派工，第 0 波（P1、M1、A0、W1、W5）可同時開。② 派工途中要用問答請使用者決定的：M1 挑 LOGO 與導覽配置、W5 挑宣紙強度、P1 超出門檻時、P2 的結果。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
+- **下一步**：① 收 W5、W2、W3、W6（重跑驗收比差額、看截圖、commit）。② 第 2 波：W4 與 W7a 平行，再 W7b。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -89,19 +89,19 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（HEAD `93381b4`）**：web 210/210；`pnpm exec vitest run packages apps/api` 808 過 9 跳過；typecheck 0；gzip 入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、fx 7.35、CSS 217.74。
+7. **基準（P7-W1 後）**：web 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過；typecheck 0；gzip 入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、fx 7.35、CSS 217.74。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
 | P7-P1 | ✅ 完成並驗證 | 每盤 US$0.12、平行 6 整盤 5.4–8.4 秒、引文通過 60/60；結論見「已定案」的 P1 條 | — |
 | P7-P2 | ✅ 完成並驗證 | 20 段至少 2 句對不回 → year 段只留盤面事實、不做白話 | P1 |
 | P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
-| P7-A0 | ⬜ 未開始 | Impeccable 審計：用詞與操作兩份清單 | — |
+| P7-A0 | ✅ 完成並驗證 | 用詞 28、操作 14 條，主線抽 5 條核對成立；已分派到 W2／W3／W4／W9／W10 | — |
 | P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
-| P7-W5 | ⬜ 未開始 | 宣紙底紋（shader 與靜態後備） | — |
-| P7-W2 | ⬜ 未開始 | 前端時間軸：大限全可選、流年可換年 | W1 |
-| P7-W3 | ⬜ 未開始 | 外殼：LOGO、導覽分組、主題圖示、帳號入口 | M1 |
-| P7-W6 | ⬜ 未開始 | 總覽契約與零 LLM 骨架 | W1、P1 |
+| P7-W5 | 🔄 進行中 | 宣紙底紋（shader 與靜態後備） | — |
+| P7-W2 | 🔄 進行中 | 前端時間軸：大限全可選、流年可換年 | W1 |
+| P7-W3 | 🔄 進行中 | 外殼：LOGO、導覽分組、主題圖示、帳號入口 | M1 |
+| P7-W6 | 🔄 進行中 | 總覽契約與零 LLM 骨架 | W1、P1 |
 | P7-W4 | ⬜ 未開始 | 桌機橫式盤面與字級 | W2 |
 | P7-W7a | ⬜ 未開始 | 總覽生成端點與落庫 | W6、P1、P2 |
 | P7-W7b | ⬜ 未開始 | 前端總覽渲染與自動生成 | W6、W4 |
@@ -115,12 +115,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-A0　Impeccable 審計
-
-- **做**：對本機部署 `http://127.0.0.1:8080` 四頁 × 1440／390 跑 Impeccable 的 critique 與 audit（唯讀）。另逐條判斷文案：`ChartViewScreen.tsx`（AI 解讀、重播安星順序、跳過、收合）、`chart/BoardCenter.tsx`（排盤口徑）、`ChartInputScreen.tsx`（進階、排盤設定組）、`agent/{TalkSection,ChatPanel,chat-state,tool-labels}`、`api/account.ts` 的 `QUOTA_STATUS_TEXT`、`chart/TimeAxis.tsx`。
-- **可改**：無（唯讀，產出寫 scratchpad）。**不可改**：全部。
-- **驗收**：兩份清單——用詞（位置、現文、建議、理由）與操作（哪一步卡住、建議），每條附截圖；主線篩過後貼進 W9 的單。**探針**：主線抽 5 條對照畫面。**回報**：兩份清單的路徑與條數。
 
 #### P7-W5　宣紙底紋
 
@@ -153,6 +147,7 @@
 
 #### P7-W4　桌機橫式盤面
 
+- **A0 併入**：O8 字級下限照下列數字，「陷」用字標示、不要整顆星變淡；O7 三方四正與四化線畫在文字層下方、避開中宮資訊，被淡化的宮仍要過 AA；O13 各頁內容欄的寬度與左界統一（排盤頁 h1 在 x≈465、其他頁在 416）。
 - **做**：60rem 以上盤改橫向：寬占滿左欄、高是 `100dvh` 扣導覽與時間軸；`.page`、`.chart-page`、`.shell-bar-inner` 的上限放寬到約 120rem；宮格字級改用 container query 單位加下限（主星 ≥ 22px、輔星 ≥ 14px、雜曜 ≥ 12px、歲數干支 ≥ 11px），中宮跟著放大；檢討解讀欄預設寬度。390 寬與既有 36rem／48rem 門檻的行為不變。現況：盤邊長是 `min(100%, 100dvh − 12.5rem)`，雜曜 9px。
 - **可改**：`src/styles/{chart-page,board,base,shell}.css`、`src/screens/ChartViewScreen.tsx`（只限尺寸）、`test/chart-board.test.tsx`。**不可改**：DOM 結構、testid、`TimeAxis.tsx`。
 - **驗收**：1920×1080、1440×900、1280×720 命盤頁一屏看完、沒有頁面捲軸；用 `getComputedStyle` 量四層字級；三方四正、四化線、fx 落墨仍對齊；390 截圖與改前比對無差異。
@@ -181,6 +176,7 @@
 
 #### P7-W10　水墨多用
 
+- **A0 併入**：O6 安星過程現在約 15 秒才落定，總長壓到 5 秒內，同一分頁第二次起不播；「跳過」改名「跳過動畫」，放大並貼近盤。
 - **做**：安星順序改由 fx 落墨（星名的 DOM 淡入照舊，墨暈疊在同位置；CSS 版是後備）；換頁與亮暗切換的墨色過場（先查 View Transitions，不支援就直接切）；總覽段落落定時一筆淡墨。每種效果都要畫完就停。
 - **可改**：`src/fx/**`、`src/chart/reveal.ts`、`src/styles/{base,board}.css`、`src/App.tsx`（過場掛點一處）、`test/fx-gate.test.ts`。**不可改**：語義層（SVG 與 DOM 的內容）。
 - **驗收**：閒置 rAF 0；fx chunk ≤ 15 KB gzip；三頁首載 JS 不高於基準 +1 KB；減少動態時直接出現且 fx 請求 0；1440 與 390 各錄一段給主線看。
@@ -188,8 +184,12 @@
 
 #### P7-W9　文案、操作與推薦提問
 
-- **做**：照主線篩過的 A0 清單改用詞與操作（清單由主線派工時貼進來）。起手問題改成六類（今年運勢、感情、財運、事業、大運、健康人際）各 3–4 題，一個決定點 `src/agent/starters.ts`；空狀態先顯示類別，點開才列題目。`QUOTA_STATUS_TEXT` 與錯誤橫幅改短，仍要說清楚使用者該做什麼。
-- **可改**：`apps/web/src/**` 的字串、`src/agent/{ChatPanel,TalkSection,starters}.ts(x)`、`src/styles/talk.css`、`src/testids.ts`、受影響的 vitest。**不可改**：role 結構（改名稱要列舊 → 新）、`packages/**`、`apps/api/**`。
+- **A0 清單**（完整條目、file:line、截圖在 `data/derived/probes/p7-a0/{wording,operations}.md`，只讀下列編號那幾條）。主線篩過，要做的：
+  - 用詞：W1–W7、W10–W14、W16–W28。W15 不加「不確定就選第一次」（沒有依據的預設值），只把句子改白話。W12 先查稱呼有沒有送進 AI，再決定說明句。W18 收成單一決定點（`QUOTA_STATUS_TEXT`）。W8、W9 已由 W2 處理，這裡只核對。
+  - 操作：O1（錯誤放欄位下方、送出後捲到並聚焦第一個錯誤、頂端寫幾欄要補）、O2＋W13（出生年改成「民國／民前／西元」三選一加一個數字欄）、O3（選中狀態要看得出來，必填未選加提示）、O4（「進階」旁附現值）、O9（手機點宮後選中的宮要露出來）、O10（重播鈕靠近盤）、O11（空狀態用按鈕，已登入多一個命盤庫入口）、O12（破壞性按鈕用胭脂色系，disabled 對比拉高）。
+  - 不做：關於頁的作者署名改字（屬授權標註，不動）。
+- **做**：照上面的清單改用詞與操作。起手問題改成六類（今年運勢、感情、財運、事業、大運、健康人際）各 3–4 題，一個決定點 `src/agent/starters.ts`；空狀態先顯示類別，點開才列題目。`QUOTA_STATUS_TEXT` 與錯誤橫幅改短，仍要說清楚使用者該做什麼。
+- **可改**：`apps/web/src/**` 的字串、`src/screens/ChartInputScreen.tsx` 與 `src/screens/AccountScreen.tsx`（O1–O4、O12）、`src/screens/ChartViewScreen.tsx`（O9–O11）、它們對應的 `src/styles/*.css`、`src/agent/{ChatPanel,TalkSection,starters}.ts(x)`、`src/styles/talk.css`、`src/testids.ts`、受影響的 vitest。**不可改**：role 結構（改名稱要列舊 → 新）、`packages/**`、`apps/api/**`。
 - **驗收**：web 測試；`rg` 確認清單上的舊字串 0 筆；聲明位置守門仍綠；1440 與 390 截圖。
 - **探針**：清單少一類 → 型別或測試紅。**回報**：文案舊 → 新對照。
 

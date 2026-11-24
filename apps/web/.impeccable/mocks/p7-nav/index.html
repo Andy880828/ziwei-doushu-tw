@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P7-M1 LOGO 與導覽草圖</title>
+<style>
+/* 色值抄自 DESIGN.md frontmatter；元素上不寫死色碼 */
+:root{
+  --paper:#F1F1EC; --surface:#F6F6F2; --popover:#FAFAF7;
+  --ink1:#0C0C0C; --ink2:#2B2B2B; --ink4:#7C7C75; --ink5:#8A8A82; --sec:#6C6C65;
+  --blob:40% 60% 55% 45% / 60% 50% 50% 40%;
+  --sans:"Noto Sans TC Variable","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --kai:"LXGW WenKai TC","Noto Serif TC",serif;
+}
+:root[data-theme=dark]{
+  --paper:#131412; --surface:#1A1B19; --popover:#222320;
+  --ink1:#F0F0EA; --ink2:#D6D6CF; --ink4:#8F8F88; --ink5:#76766F; --sec:#9A9A93;
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink1);font:16px/1.75 var(--sans);padding:24px 16px}
+h1,h2{font-family:var(--kai);font-weight:700;letter-spacing:.08em}
+h1{font-size:1.4rem;margin-bottom:4px} h2{font-size:1.05rem;margin:28px 0 10px}
+.note{color:var(--sec);font-size:.8125rem;max-width:60ch}
+.sheet{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+.sheet figure{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sheet .row{display:flex;gap:18px;align-items:flex-end}
+figcaption{font-size:.8125rem;color:var(--sec);max-width:30ch}
+.logo{display:block;color:var(--ink1)}
+.logo-16{width:16px;height:16px}.logo-24{width:24px;height:24px}.logo-32{width:32px;height:32px}.logo-96{width:96px;height:96px}
+
+.frames{display:grid;gap:28px;justify-items:start}
+.frame-wrap{display:flex;flex-direction:column;gap:6px}
+.frame-label{font-size:.8125rem;color:var(--sec)}
+.frame{container-type:inline-size;background:var(--paper);border:1px solid var(--ink5);position:relative;overflow:hidden}
+.frame.w1440{width:1440px;height:260px}
+.frame.w390{width:390px;height:340px}
+.stub{padding:28px 32px;color:var(--sec);font-size:.8125rem}
+.stub b{font-family:var(--kai);color:var(--ink1);font-size:1.1rem;letter-spacing:.1em;display:block}
+
+.bar{display:flex;align-items:center;gap:20px;padding:0 24px;height:56px;border-bottom:1px solid var(--ink5)}
+.brand{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;color:var(--ink1);text-decoration:none}
+.brand .logo{width:28px;height:28px}
+.nav{display:flex;gap:4px}
+.nav a,.endlink{color:var(--sec);text-decoration:none;font-size:.9375rem;padding:6px 10px;border-bottom:3px solid transparent;display:inline-block;line-height:1.4}
+.nav a:hover,.endlink:hover{color:var(--ink1)}
+.nav a[aria-current=page]{color:var(--ink1);border-bottom-color:var(--ink1)}
+.grow{flex:1}
+.end{display:flex;align-items:center;gap:2px}
+.iconbtn{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:var(--sec);cursor:pointer;border-radius:var(--blob)}
+.iconbtn:hover{color:var(--ink1)}
+.iconbtn svg{width:20px;height:20px}
+:focus-visible{outline:2px solid var(--ink1);outline-offset:2px}
+.sun{display:block}.moon{display:none}
+:root[data-theme=dark] .sun{display:none}:root[data-theme=dark] .moon{display:block}
+
+.who{position:relative}
+.whobtn{display:inline-flex;align-items:center;gap:8px;color:var(--ink1);background:none;border:0;border-bottom:1px solid var(--ink5);font:inherit;font-size:.9375rem;padding:6px 2px;cursor:pointer;min-height:40px}
+.dot{width:8px;height:8px;background:var(--ink1);border-radius:46% 54% 50% 50% / 52% 46% 54% 48%;display:inline-block}
+.menu{position:absolute;right:0;top:48px;min-width:190px;background:var(--popover);border:1px solid var(--ink5);border-radius:3px;padding:8px 0;z-index:3}
+.menu .quota{padding:6px 16px;font-size:.8125rem;color:var(--sec);border-bottom:1px solid var(--ink5);margin-bottom:6px}
+.menu .quota strong{color:var(--ink1);font-weight:600}
+.menu a,.menu button{display:block;width:100%;text-align:left;padding:8px 16px;font:inherit;font-size:.9375rem;color:var(--ink2);background:none;border:0;text-decoration:none;cursor:pointer;min-height:40px}
+.menu a:hover,.menu button:hover{color:var(--ink1);background:var(--surface)}
+
+/* 配置 1：單列；窄時第二列橫捲導覽；右端文字連結 */
+.cfg1 .bar2{display:none}
+@container (max-width:60rem){
+  .cfg1 .bar{padding:0 8px;gap:0 4px}
+  .cfg1 .bar .nav{display:none}
+  .cfg1 .bar2{display:flex;overflow-x:auto;padding:0 8px;border-bottom:1px solid var(--ink5);scrollbar-width:none}
+  .cfg1 .bar{border-bottom:0}
+  .cfg1 .end .endlink{font-size:.875rem;padding:6px 6px}
+}
+/* 配置 2：導覽置中；右端圖示與使用者墨點；窄時主導覽下沉為底部分頁列，「關於」收進帳號選單 */
+.cfg2 .tabbar{display:none}
+.cfg2 .bar{display:grid;grid-template-columns:1fr auto 1fr}
+.cfg2 .end{justify-self:end}
+.cfg2 .brand{justify-self:start}
+@container (max-width:60rem){
+  .cfg2 .bar{display:flex;padding:0 8px 0 12px}
+  .cfg2 .bar .nav{display:none}
+  .cfg2 .aboutlink{display:none}
+  .cfg2 .end{margin-left:auto}
+  .cfg2 .tabbar{display:flex;position:absolute;left:0;right:0;bottom:0;height:56px;border-top:1px solid var(--ink5);background:var(--paper)}
+  .cfg2 .tabbar a{flex:1;display:flex;align-items:center;justify-content:center;color:var(--sec);text-decoration:none;font-size:.9375rem;position:relative}
+  .cfg2 .tabbar a[aria-current=page]{color:var(--ink1)}
+  .cfg2 .tabbar a[aria-current=page]::after{content:"";position:absolute;bottom:10px;width:6px;height:6px;background:var(--ink1);border-radius:46% 54% 50% 50% / 52% 46% 54% 48%}
+  .cfg2 .menu{right:-4px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- A 北辰：一顆不規則墨點，外圍一道缺口的繞行弧 -->
+  <symbol id="logo-a" viewBox="0 0 32 32">
+    <path d="M16 9.2c3.9-.4 7.2 2.7 6.9 6.6-.3 4-3.4 6.9-7.2 6.5-3.7-.4-6.4-3.6-5.7-7.3.6-3.2 3.1-5.5 6-5.8z" fill="currentColor"/>
+    <path d="M26.4 11.2A12.2 12.2 0 1 1 9.2 5.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+  </symbol>
+  <!-- B 界格：方框、十字界線留出中宮，一格落墨 -->
+  <symbol id="logo-b" viewBox="0 0 32 32">
+    <rect x="4" y="4" width="24" height="24" rx="1" fill="none" stroke="currentColor" stroke-width="2.8"/>
+    <path d="M16 4v6.5M16 21.5V28M4 16h6.5M21.5 16H28" stroke="currentColor" stroke-width="2"/>
+    <path d="M18.6 18.9c1.7-.6 3.6.2 4.2 1.9.6 1.6-.2 3.4-1.9 4-1.7.6-3.5-.2-4.1-1.9-.5-1.6.2-3.4 1.8-4z" fill="currentColor"/>
+  </symbol>
+  <!-- C 斗：勺身四點、柄三點，大小遞減；細線連點 -->
+  <symbol id="logo-c" viewBox="0 0 32 32">
+    <path d="M5.2 20 11 21.8 15.2 16.4 9.5 14.4 5.2 20M15.2 16.4 21.5 14 27 8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" opacity=".6"/>
+    <circle cx="5.2" cy="20" r="3" fill="currentColor"/>
+    <circle cx="11" cy="21.8" r="3.3" fill="currentColor"/>
+    <circle cx="15.2" cy="16.4" r="3.2" fill="currentColor"/>
+    <circle cx="9.5" cy="14.4" r="3" fill="currentColor"/>
+    <circle cx="21.5" cy="14" r="2.9" fill="currentColor"/>
+    <circle cx="27" cy="8.6" r="2.8" fill="currentColor"/>
+  </symbol>
+</svg>
+<script>
+const P=new URLSearchParams(location.search);
+const theme=P.get('theme')||'light';document.documentElement.dataset.theme=theme;
+const only=P.get('w');
+const probe=P.get('probe');
+const L={a:'北辰',b:'界格',c:'斗'};
+const logo=(k,cls)=>`<svg class="logo ${cls||''}" role="img" aria-label="${L[k]}"><use href="#logo-${k}"/></svg>`;
+const sunI=`<svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><path d="M12 7.2c2.6-.2 4.9 1.9 4.8 4.6-.1 2.7-2.2 4.8-4.9 4.7-2.5-.1-4.6-2.3-4.4-4.9.1-2.4 2.2-4.2 4.5-4.4z" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></g><path class="moon" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" fill="currentColor"/></svg>`;
+const themeBtn=`<button class="iconbtn" aria-label="${theme==='dark'?'改用亮色':'改用暗色'}">${sunI}</button>`;
+const brand=k=>`<a class="brand" href="/" aria-label="紫微斗數台灣版">${logo(k)}</a>`;
+const navLinks=`<a href="#" aria-current="page">命盤</a><a href="#">排盤</a><a href="#">命盤庫</a>`;
+const nav=`<nav class="nav" aria-label="主要導覽">${navLinks}</nav>`;
+const nav2=`<nav class="bar2" aria-label="主要導覽"><div class="nav">${navLinks}</div></nav>`;
+const stub=`<div class="stub"><b>示意內容區</b>頁首以下維持現況，此稿只比較頁首與導覽。</div>`;
+const menu=`<div class="menu" role="menu"><div class="quota">AI 額度　<strong>尚餘 38 次</strong></div><a href="#" role="menuitem">我的帳號</a><a href="#" role="menuitem">關於</a><button role="menuitem">登出</button></div>`;
+function cfg1(k){
+  return `<div class="cfg1"><header class="bar">${brand(k)}${nav}<span class="grow"></span>
+    <div class="end"><a class="endlink" href="#">關於</a><a class="endlink" href="#">登入</a>${themeBtn}</div></header>${nav2}${stub}</div>`;
+}
+function cfg2(k){
+  return `<div class="cfg2"><header class="bar">${brand(k)}${nav}
+    <div class="end"><a class="endlink aboutlink" href="#">關於</a>${themeBtn}
+     <div class="who"><button class="whobtn" aria-haspopup="menu" aria-expanded="true"><i class="dot"></i>林小明</button>${menu}</div></div></header>
+   ${stub}<nav class="tabbar" aria-label="主要導覽">${navLinks}</nav></div>`;
+}
+const body=document.body;
+const defs=document.querySelector('svg[aria-hidden]');
+if(probe){
+  body.style.padding='0';
+  body.replaceChildren(defs);body.insertAdjacentHTML('beforeend',`<div id="p" style="display:flex;gap:6px;align-items:center;background:var(--paper);padding:6px;width:max-content">${['a','b','c'].map(k=>logo(k,'logo-16')).join('')}</div>`);
+}else{
+  let h=`<h1>P7-M1 LOGO 與導覽草圖</h1><p class="note">三個 LOGO（單色純 SVG、currentColor）× 兩種導覽配置。配置 1＝單列、文字連結、窄螢幕第二列橫捲（未登入）；配置 2＝導覽置中、圖示與使用者墨點、窄螢幕主導覽下沉為底部分頁列（已登入、選單展開）。?theme=dark&amp;w=1440|390 切換。</p>`;
+  if(!only){
+    h+=`<h2>LOGO 候選（96 / 32 / 24 / 16 px）</h2><div class="sheet">`+['a','b','c'].map(k=>`<figure><div class="row">${logo(k,'logo-96')}${logo(k,'logo-32')}${logo(k,'logo-24')}${logo(k,'logo-16')}</div><figcaption>${{a:'A 北辰：紫微星一滴墨，外環一道缺口弧。',b:'B 界格：命盤方框、中宮留空、一格落墨。',c:'C 斗：斗數的斗，勺身四點加柄三點。'}[k]}</figcaption></figure>`).join('')+`</div>`;
+  }
+  const ws=only?[only]:['1440','390'];
+  for(const w of ws){
+    h+=`<h2>${w}px</h2><div class="frames">`;
+    for(const k of ['a','b','c']) for(const [n,f] of [[1,cfg1],[2,cfg2]])
+      h+=`<div class="frame-wrap"><div class="frame-label">LOGO ${k.toUpperCase()} ${L[k]} × 配置 ${n}　${w}px　${theme==='dark'?'暗':'亮'}</div><div class="frame w${w}">${f(k)}</div></div>`;
+    h+=`</div>`;
+  }
+  body.replaceChildren(defs);body.insertAdjacentHTML('beforeend',h);
+}
+</script>
+</body>
+</html>

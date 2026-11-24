@@ -16,3 +16,6 @@ coverage/
 apps/web/e2e-results/
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Agent 工具的 git worktree（子 agent 隔離用）
+.claude/worktrees/

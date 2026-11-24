@@ -91,7 +91,7 @@
 |---|---|---|---|
 | P7-P1 | ⬜ 未開始 | 總覽探針：每段一次呼叫的花費、延遲、引文通過率 | — |
 | P7-P2 | ⬜ 未開始 | 今年運勢探針：20 段逐句核對出處 | P1 |
-| P7-M1 | ⬜ 未開始 | LOGO 3 候選 × 導覽 2 配置的草圖，使用者挑 | — |
+| P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
 | P7-A0 | ⬜ 未開始 | Impeccable 審計：用詞與操作兩份清單 | — |
 | P7-W1 | ⬜ 未開始 | 時間層契約與 API：DTO 帶全部大限與流年 | — |
 | P7-W5 | ⬜ 未開始 | 宣紙底紋（shader 與靜態後備） | — |
@@ -126,12 +126,6 @@
 - **驗收**：主線逐句核對每句白話對得回它引用的單元。0 句對不回 → W7a、W7b 的 year 段做白話；否則 year 段只留盤面事實。結果與 3 段樣本用問答給使用者看。
 - **探針**：混入一段故意引用不相干單元的假樣本，核對要抓得到。**回報**：逐段判定表。
 
-#### P7-M1　LOGO 與導覽草圖
-
-- **做**：`apps/web/.impeccable/mocks/p7-nav/index.html`（Impeccable 預設忽略 mocks，定案那頁要 `git add -f`）。3 個水墨極簡 LOGO（純 SVG、單色、16px 仍可辨；不可用印章、不可滿版毛筆字）× 2 種導覽配置，亮暗、1440 與 390。配置提案：左 LOGO（不帶站名字，`aria-label` 留「紫微斗數台灣版」）；主導覽「命盤・排盤・命盤庫」；右側主題圖示鈕（日／月墨形，accessible name 仍是「改用暗色」「改用亮色」）、帳號入口（未登入「登入」；登入後使用者名稱選單：額度、登出）、「關於」。
-- **可改**：只有該資料夾。**不可改**：`apps/web/src/**`。
-- **驗收**：主線附截圖用問答讓使用者挑 LOGO 與配置。**探針**：16px 與暗色下截圖確認可辨。**回報**：檔案與截圖路徑。
-
 #### P7-A0　Impeccable 審計
 
 - **做**：對本機部署 `http://127.0.0.1:8080` 四頁 × 1440／390 跑 Impeccable 的 critique 與 audit（唯讀）。另逐條判斷文案：`ChartViewScreen.tsx`（AI 解讀、重播安星順序、跳過、收合）、`chart/BoardCenter.tsx`（排盤口徑）、`ChartInputScreen.tsx`（進階、排盤設定組）、`agent/{TalkSection,ChatPanel,chat-state,tool-labels}`、`api/account.ts` 的 `QUOTA_STATUS_TEXT`、`chart/TimeAxis.tsx`。
@@ -161,7 +155,8 @@
 
 #### P7-W3　外殼與導覽
 
-- **做**：照使用者挑定的草圖：LOGO（`public/favicon.svg` 一起換）、導覽分組、主題圖示鈕、帳號入口（讀 `GET /auth/session`，顯示登入狀態與登出）。外殼從 `App.tsx` 抽到新的 `src/shell/`。`document.title` 與各頁 h1 不變；每頁仍有通往 `/about` 的連結。
+- **定案（主線代使用者選，2026-11-25，使用者最後統一審）**：LOGO A「北辰」（墨點加缺口環；B、C 在 16px 糊掉）。版面用配置 1：左 LOGO 緊接主導覽「命盤・排盤・命盤庫」，右側「關於」、主題圖示、帳號入口；390 時主導覽掉到第二列橫捲。帳號入口借配置 2 的已登入形態：未登入是「登入」連結，登入後是使用者名稱選單（AI 額度、我的帳號、登出），「關於」不收進選單。草圖只畫到配置 1 的未登入與配置 2 的已登入，兩者合起來就是要做的樣子。
+- **做**：照上面的定案：LOGO（`public/favicon.svg` 一起換）、導覽分組、主題圖示鈕、帳號入口（讀 `GET /auth/session`，顯示登入狀態與登出）。外殼從 `App.tsx` 抽到新的 `src/shell/`。`document.title` 與各頁 h1 不變；每頁仍有通往 `/about` 的連結。
 - **可改**：`src/App.tsx`、`src/router.tsx`、`src/shell/**`、`src/styles/shell.css`、`apps/web/public/`、`src/testids.ts`、`test/about.test.tsx`。**不可改**：`src/screens/**`。
 - **驗收**：web 測試；四頁 × 1440／390 × 亮暗截圖；鍵盤走訪導覽與帳號選單（Esc 關閉、焦點回到觸發鈕）；axe 無 serious。
 - **探針**：拿掉 `/about` 連結 → `about.test` 紅。**回報**：舊 → 新（e2e 用到 `button「改用暗色」`、`link「排盤」`）。

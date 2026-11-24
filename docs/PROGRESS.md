@@ -146,6 +146,7 @@
   - 用詞：W1–W7、W10–W14、W16–W28。W15 不加「不確定就選第一次」（沒有依據的預設值），只把句子改白話。W12 先查稱呼有沒有送進 AI，再決定說明句。W18 收成單一決定點（`QUOTA_STATUS_TEXT`）。W8、W9 已由 W2 處理，這裡只核對。
   - 操作：O1（錯誤放欄位下方、送出後捲到並聚焦第一個錯誤、頂端寫幾欄要補）、O2＋W13（出生年改成「民國／民前／西元」三選一加一個數字欄）、O3（選中狀態要看得出來，必填未選加提示）、O4（「進階」旁附現值）、O9（手機點宮後選中的宮要露出來）、O10（重播鈕靠近盤）、O11（空狀態用按鈕，已登入多一個命盤庫入口）、O12（破壞性按鈕用胭脂色系，disabled 對比拉高）。
   - 不做：關於頁的作者署名改字（屬授權標註，不動）。
+  - W4 留下的 O8：陷的主星整顆用淡墨（`src/chart/brightness.ts` 的 `INK_BY_LEVEL.xian = 4`），改成與平同階（3），「陷」字標示照舊；這個檔是亮度墨階的唯一決定點，不要在 CSS 另外蓋。
 - **做**：照上面的清單改用詞與操作。起手問題改成六類（今年運勢、感情、財運、事業、大運、健康人際）各 3–4 題，一個決定點 `src/agent/starters.ts`；空狀態先顯示類別，點開才列題目。`QUOTA_STATUS_TEXT` 與錯誤橫幅改短，仍要說清楚使用者該做什麼。
 - **可改**：`apps/web/src/**` 的字串、`src/screens/ChartInputScreen.tsx` 與 `src/screens/AccountScreen.tsx`（O1–O4、O12）、`src/screens/ChartViewScreen.tsx`（O9–O11）、它們對應的 `src/styles/*.css`、`src/agent/{ChatPanel,TalkSection,starters}.ts(x)`、`src/styles/talk.css`、`src/testids.ts`、受影響的 vitest。**不可改**：role 結構（改名稱要列舊 → 新）、`packages/**`、`apps/api/**`。
 - **驗收**：web 測試；`rg` 確認清單上的舊字串 0 筆；聲明位置守門仍綠；1440 與 390 截圖。

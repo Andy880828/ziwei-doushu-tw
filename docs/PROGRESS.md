@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0、P1 完成（P1 使用者 2026-11-23 審查通過）。**P2（資料入庫與 ontology）進行中**。
+- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。分工同 P1：Fable 先做階段 0–2（規則、風格骰選、探針、測試解耦），階段 3 的工作包由 Opus 主線派工。動 P6 之前讀「P6 工作包」一節。
 - **審查時機**（使用者 2026-11-23）：P2 到 P5 全部做完、在本機部署起來之後才審查一次，PHASE 之間不停。上 homelab 正式服要等穩定，由使用者決定時間。需要使用者決定的事先採保守預設，累積在下面的「待審」清單。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
@@ -103,6 +103,41 @@
 | P5-1b | ⛔ 暫緩 | 根因在閘道（LiteLLM），repo 裡沒有緩衝。只有「最後一則訊息是 `tool_result`」的請求，閘道會收齊整段才送出；我們的 AI 一定先呼叫 `read_chart`，所以回答總是整段出現。上游的回應標頭約 0.2 秒就到，閘道卻要約 3 秒（約等於整段生成完）。直打閘道 15 次、涵蓋 10 種情境都重現。**重評觸發條件**：使用者調整 LiteLLM 設定或升級版本後，跑 `AGENT_SMOKE=1 pnpm vitest run packages/agent/test/gateway.smoke.test.ts -t 文字串流時間`；工具之後那一項變紅，就代表閘道修好了，屆時把斷言改成逐段 | `apps/api/test/**`、`packages/agent/test/**`（只加測試） | 主線：agent 與 apps/api 的測試全過。新的「串流不聚團」測試用替身閘道每 100 ms 給一段，兩個探針（controller 收齊才寫、迴圈先收進陣列）都紅在間隔的斷言 |
 | P5-2 | ✅ 完成並驗證 | Playwright e2e 在 `apps/web/e2e/`（`*.e2e.ts`，vitest 撿不到），`pnpm e2e` 對本機部署跑：匿名排盤兩種輸入、未核可被擋、核可後問 AI 與出處卡、取消、三種刪除後直查資料庫、倪師層 on/off、各頁 CC BY 標註、axe、console／network。匿名 `/me` 401 改成新的公開端點 `GET /auth/session`（沒登入回 `{user: null}`） | `apps/web/{e2e,playwright.config.ts}`、`apps/api/src/auth/`、根與 web 的 `package.json` | 主線：重建部署 healthy、`/api/health` knowledge ready；e2e 8/8（1.3 分）；`pnpm test` 913 過 8 跳過、web 91；typecheck 0。agent：axe 15 畫面 serious/critical 0；刪帳號後 6 張表 0 列；c 那輪 US$0.057432（usage 計，入帳）。探針：拿掉 CC BY 紅 g、拿掉 sessions 外鍵紅 e、無名按鈕紅 h。**未驗**：停用帳號時 `/auth/session` 回 null 那行沒有測試守住（停用時 session 已刪）；取消那輪的花費查不到 |
 | P5-3 | ✅ 完成並驗證 | 三個顯示缺陷：來源顯示名稱（`SOURCE_DISPLAY_NAMES`，以圖譜 source.dataset 為鍵，對不到顯示「來源未登記」，頁尾共用）；單元鍵格式一個決定點（`stripUnitKeys`／`countUnitKeys`），提示詞要求出處只走 show_source，前端移除殘留鍵，api log 記 `unitKeysInAnswer`；授權標示 `licenseLabel(license, nc)`，pure／mixed 不再與 CC BY 矛盾。全在 contracts 的 `sources.ts` | `packages/contracts/src/sources.ts`、`apps/web/src/{agent,legal}`、`apps/api/src/agent/**` | 主線：typecheck 0；`pnpm test` 926 過 8 跳過、web 92；重建部署後 e2e 8/8（1.6 分），e2e 斷言出處卡無簡體、畫面無單元鍵、倪師單元授權標示不矛盾。agent 探針：拿掉一筆來源登記、拿掉前端過濾、pure 回 CC BY 各自紅。**未驗**：ni-layer 的 e2e 要 AI 自己挑到倪師單元，沒挑到會紅；串流中鍵被拆兩段時可能短暫閃現前半 |
+
+## P6 工作包（前端大翻修）
+
+規則同 P4。另外：
+- **使用者 2026-11-24 定案**：畫面主角是命盤，AI 解讀是可收合側欄（桌機）／bottom sheet（手機）；桌機與手機並重；shader 連盤面也參與（背景、轉場、星曜亮度、四化飛線、三方四正），宮格文字永遠是 DOM；風格地雷是科技 SaaS 後台感；聲明與警語全部搬到 `/about`（自用、不商用，規則已改在 `AGENTS.md`）；A2UI 落在「主題小結卡」，取代出處卡面板；官方 A2UI renderer 的 lazy chunk 超過約 60 KB gzip 或有相容／無障礙問題就自寫小渲染器，線上格式仍是 A2UI v1.0。
+- **不可改**：命盤 4×4 的地支位置與宮內資訊的種類。渲染技術可換。
+- **語義在 SVG、裝飾在 shader**：四化線、三方四正、AI 註記編號不依賴 WebGPU；沒有 WebGPU 時畫面要完整。無 WebGPU 的退路是靜態 CSS，不引第二套 shader 函式庫（重評觸發條件：使用者實測自己的手機載不到 fx）。
+- **A2UI 的 action 只有兩種**：純前端改 `BoardState`，或變成 user 文字。不做送回 agent 的 action。卡片工具的參數不含自由文字欄位（否則繞過「斷語要有出處」）。
+- **e2e 會花錢且註冊限流每小時 10 次**：整個 P6 只跑三次完整 e2e（舊 UI 基準、W7 接上後、最終）；其餘靠 vitest。
+- 每包開工前讀 Impeccable 的 `reference/craft-floor.md`；Astryx 元件的 props 一律先查 `pnpm exec astryx component <名稱> --dense`。
+- 文案原則：一個畫面只留完成任務必要的標籤。各頁副標、說明段落、「這些資料怎麼用」側欄、命盤頁工具列說明與長圖例、使用者看得到的「尚未接上」佔位框、AI 自述句（「AI 正在讀盤…」之類）都刪掉；錯誤與額度提示保留但改短。
+
+P6 開工前的基準（2026-11-24，HEAD `122747b`）：見階段 0 那一列。
+
+| 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
+|---|---|---|---|---|
+| P6-0 | ✅ 完成並驗證 | 規則改寫（`AGENTS.md` 健康內容與授權、`PRD.md` 成功標準）、追蹤、基準數字 | `AGENTS.md`、`docs/**`、`apps/web/PRODUCT.md` | 基準（HEAD `122747b`）：`pnpm test` 929 過 8 跳過、web 92/92；`pnpm typecheck` 0 錯；web 建置的 gzip：入口 115.72 KB、命盤頁 41.74、排盤頁 81.65、帳號頁 9.39、CSS 107.44。e2e 基準留給 P6-W1（要部署、會花錢） |
+| P6-S1 | ⬜ 未開始 | 風格骰選：Impeccable「替換視覺世界」流程，使用者在決策頁鎖定方向，方向契約寫進 surface brief | `apps/web/.impeccable/**` | 使用者鎖定一張卡；brief 六個區塊齊全 |
+| P6-P1 | ⬜ 未開始 | 探針：`@a2ui/react`＋`@a2ui/web_core`（釘發布滿兩週的版本）在 React 19.3／Vite 8 只註冊自訂 catalog、以 Astryx 元件實作 | 丟棄式，不進版控 | lazy chunk gzip 實測值；axe 無 serious。探針：錯的 catalogId 被拒絕渲染 |
+| P6-P2 | ⬜ 未開始 | 探針：`ACTIVITY_SNAPSHOT` 端到端（不打 LLM）。`ToolResult` 加選填 `activity`，`loop.ts` 在 `STATE_DELTA` 之後、`TOOL_CALL_RESULT` 之前送出 | `packages/agent/src/{tools,loop}.ts`、`packages/agent/test/**` | agent 測試兩道契約都綠。探針：`RUN_STARTED` 前送 activity 被 `verifyEvents` 擋；多一個欄位被 schema 擋 |
+| P6-P3 | ⬜ 未開始 | 探針：strict 卡片工具（區塊聯集 `anyOf`）打真閘道 | smoke | 約 5 輪的實測：閘道收不收、呼叫率、延遲、花費。探針：未知單元鍵與倪師層關閉時的倪師單元回 `is_error` |
+| P6-P4 | ⬜ 未開始 | 探針：`shaders` 4.0.7（只有 WebGPU，唯一相依 typegpu）tree-shake 與能力閘門 | 丟棄式 | 單一效果 chunk gzip 實測值；桌機 Chrome 實跑。探針：`navigator.gpu` 為 undefined、reduced-motion 時不載入 fx chunk |
+| P6-W1 | ⬜ 未開始 | 測試解耦：選擇器契約收斂到單一常數檔（元件、vitest、e2e 共用，改 role／`data-testid`）；`src/index.css` 拆成各區塊檔；Playwright 加 390 寬專案（只跑匿名流程） | `apps/web/src/testids.ts`、`apps/web/{test,e2e}/**`、`apps/web/src/styles/**`、各元件只加屬性 | web 測試數與基準相同且全綠；e2e 在舊 UI 上 8/8 當基準。探針：只在元件端改一個 testid，測試變紅 |
+| P6-W2 | ⬜ 未開始 | 新主題取代 `yubao`、字型（OFL、fontsource 自架）、`--ziwei-*` 變數 | `apps/web/src/themes/**` | `theme:build` 通過；亮色暗色都看過 |
+| P6-W3 | ⬜ 未開始 | 外殼改 Astryx AppShell／TopNav；新增 `/about` 承接全部聲明；刪頁尾聲明區；排盤頁只留表單；帳號頁清單改 List；文案清理 | `apps/web/src/{router.tsx,shell/**,legal.ts}`、`apps/web/src/screens/{ChartInput,Account}Screen.tsx` | `/about` 含健康聲明、資料集與 CC BY 連結、倪師聲明、MIT 聲明（web 單元測試；探針：刪任一項變紅） |
+| P6-W4 | ⬜ 未開始 | 命盤頁 layout：桌機 `Layout` 的 `end` 欄＋`Resizable`（不用 Drawer，會蓋住盤）；手機 `BottomSheet` 無遮罩＋snap points；時間層改成盤旁的時間軸控制；宮位詳情併進解讀面板 | `apps/web/src/screens/ChartViewScreen.tsx`、`apps/web/src/styles/chart-page.css` | 1440 與 390 都走過；收合後盤占滿主視覺 |
+| P6-W5 | ⬜ 未開始 | 盤面重繪；註記層由量測 div 改成 SVG（四化、三方四正、AI 註記編號）；AI 指盤與使用者聚焦分開呈現；清掉 `data-annotated` 死碼。沿用 `BoardOverlay.tsx` 的 `measure()`、ResizeObserver、雜曜隱藏時的退回邏輯 | `apps/web/src/chart/**`、`apps/web/src/styles/board.css` | 命盤測試綠。探針：拿掉 sanfang 狀態，線消失 |
+| P6-W6 | ⬜ 未開始 | 後端卡片工具（strict；區塊：宮位、星曜、引文單元鍵、大限、追問；列舉取自 domain）→ 驗證 → A2UI v1.0 操作 → `ACTIVITY_SNAPSHOT`（`a2ui-surface`）；送出內容連同 asOf 落庫（migration），對話 API 一併回傳；`/charts/:id/sources` 改逐單元回報；移除 `show_source` 與 `sourceCard` 狀態欄 | `packages/{agent,contracts}/src/**`、`apps/api/src/{agent,knowledge}/**` | agent、api 測試綠；fixture 重錄。探針：單元不在這張盤的讀本被拒；跨日重整還原同一個 asOf |
+| P6-W7 | ⬜ 未開始 | 前端 A2UI 渲染（依 P6-P1 結論）與解讀串流重做：引文用 Astryx `Citation`；點宮位籤改 `BoardState` 並在盤上標同一個編號；追問當成新 user 訊息，有反問待答時停用；重整由後端存的 activity 還原 | `apps/web/src/{a2ui,agent}/**` | vitest：重播 activity 得到卡片。探針：陌生 catalog 被忽略；倪師單元缺時只壞那一則引文 |
+| P6-W8 | ⬜ 未開始 | fx 層：能力閘門＋lazy chunk；環境層與盤面光暈／粒子沿 W5 的幾何疊加 | `apps/web/src/fx/**` | 三頁首載 JS 不高於基準；無 WebGPU 時頁面完整 |
+| P6-W9 | ⬜ 未開始 | 總驗收：Impeccable `first-viewport`／`detect`／finish reviewer／documenter 重寫 `DESIGN.md`；最終 e2e；本機部署 | `apps/web/{e2e/**,DESIGN.md}`、`docs/**` | e2e 全綠（含 390 匿名）；`GET /health` 的 knowledge 是 ready |
+
+相依：S1 → W2 → W3／W4／W5（三包檔案不重疊，可平行）；P2、P3 → W6 → W7；P1 → W7；P4、W5 → W8；W1 在所有 W 之前。
+
+**已知未覆蓋（P6）**：WebGPU 的效果路徑沒有自動化測試（headless 沒有 WebGPU），只靠桌機 Chrome 與使用者的手機人工看；模型會不會呼叫卡片工具是機率（`tool_choice` 只能 `auto`），P6-P3 量呼叫率；e2e 只測 Chromium。
 
 ## 阻塞中
 

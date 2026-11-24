@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2、W3a ✅；W3b、W4、W5、W6 各在獨立 worktree 🔄（`testids.ts` 各自只在檔尾 `// P6-Wx` 段新增，合併由主線做；看畫面用 `ZIWEI_API_TARGET=http://127.0.0.1:8080/api` 代理到本機部署）；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
+- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2、W3a ✅；W6 ✅ 在分支 `p6-w6`（等 W7 一起合）；W3b、W4、W5 各在獨立 worktree 🔄（`testids.ts` 各自只在檔尾 `// P6-Wx` 段新增，合併由主線做；看畫面用 `ZIWEI_API_TARGET=http://127.0.0.1:8080/api` 代理到本機部署）；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
 - **審查時機**（使用者 2026-11-23）：P2 到 P5 全部做完、在本機部署起來之後才審查一次，PHASE 之間不停。上 homelab 正式服要等穩定，由使用者決定時間。需要使用者決定的事先採保守預設，累積在下面的「待審」清單。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
@@ -147,7 +147,7 @@
 | P6-W3b | 🔄 進行中 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
 | P6-W4 | 🔄 進行中 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
 | P6-W5 | 🔄 進行中 | 盤面重繪、SVG 註記層、墨分五色、AI 註記（見派工單） | `apps/web/src/chart/**`、`styles/board.css` | 命盤測試綠；AI 註記與使用者聚焦分得出來 |
-| P6-W6 | 🔄 進行中 | 後端接上 `show_summary`、落庫、出處端點逐單元回報（見派工單） | `packages/{agent,contracts}/**`、`apps/api/**` | api 測試綠；真閘道出卡 ≥ 4/5 |
+| P6-W6 | ✅ 完成並驗證（**在分支 `p6-w6`，未合進 main**） | `show_summary` 回 A2UI v1.0 activity 並註冊進 AI 端點（`toA2uiOperations` 與 catalog 常數在 contracts 的 `summary-card.ts`）；移除 `show_source`、`sourceCardCheck`、`SourceCardState`；`ToolContext` 加 `toolUseId`；migration `0003_conversation_activities`（與對話同一交易寫入、複合外鍵 cascade），對話 GET 多回 `activities`；`GET /charts/:id/sources` 逐單元 `status: ok｜unavailable`；`@a2ui/web_core@0.15.0` 只是 apps/api 的 devDependency | `packages/{contracts,agent}`、`apps/api/**` | 主線（在 worktree 重跑）：packages＋apps/api 802 過 10 跳過（基準 794），另 1 項 `facts.test` 只在 worktree 紅（checkout 換行差異；主工作樹 23/23）；非 web typecheck 0，web 8 錯全是 W7 要收的消費端。agent：真閘道 CARD_SMOKE 出卡 5/5、退回 0、卡後解讀 492–579 字；agent.smoke 3/3；合計約 US$0.40；刪對話與帳號後 activity 0 列；探針三個（單元不在讀本、跨日 asOf、元件名 Nope）各紅在對的位置。官方 `MessageProcessor` 對不在 catalog 的元件名**靜默收下**，守門靠 contracts schema。**未驗**：產品庫沒跑 `db:migrate`（合併後要跑）；跨日用改資料庫模擬 |
 | P6-W7 | ⬜ 未開始 | 前端小結卡渲染與解讀串流重做（見派工單） | `apps/web/src/{a2ui,agent}/**` 等 | 重播 activity 得到卡片；重整還原 |
 | P6-W8 | ⬜ 未開始 | fx 層：三支 WebGL2 shader 與能力閘門（見派工單） | `apps/web/src/fx/**` 等 | fx chunk ≤ 15 KB gzip；閘門不成立時請求數 0 |
 | P6-W9 | ⬜ 未開始 | 總驗收、e2e 更新、DESIGN.md 重寫、本機部署（見派工單） | `apps/web/{e2e/**,DESIGN.md}`、`docs/**` | e2e 全綠；`/health` ready |
@@ -203,6 +203,7 @@
 - **卡的長相**（沒有卡片框）：主題名大字楷體；宮位籤一列一個——編號墨點、宮名、該宮主星與四化（取自命盤 DTO，不是模型給的）；引文用楷體、左側一道花青筆觸，下面一行小字是來源名與授權短標（一律走 contracts 的 `sourceDisplay`／`licenseLabel`），倪師單元多一個短標；單一則取不到時只有那一則顯示取不到；追問是底線式的按鈕。
 - **互動**：點宮位籤 → 聚焦那一宮；最新一張卡的宮位 → `BoardState.annotations`（盤上出現同樣的編號）；點追問 → 當成使用者的下一句送出，回答進行中或有反問待答時停用。
 - **其餘對話**：AI 的話用黑體、單一字級、行長 35–40 字；思考摘要維持收合；工具過程縮成一行淡墨小字；「已取消」、反問、錯誤與額度提示保留但改短；空狀態改成兩三個起手問題加輸入框（placeholder「問這張盤」）。
+- **起點**：先把分支 `p6-w6` 合進 main（W4、W5 合進之後），W7 做完兩包一起驗收、一起合；合併後跑 `pnpm db:migrate`。W6 留下的 web 消費端（typecheck 8 錯）：`ChatPanel.tsx`、`agent/ui-state.ts`、`agent/use-agent-chat.ts`（`sourceCard` 狀態與 `closeSourceCard`）、`api/account.ts`、`test/source-cards.test.tsx`；另有 `SourceCards`／`fetchSourceCards`（unavailable 只帶 key）、`toWire`／sanitize 的 `sourceCard`、`tool-labels.ts` 的 `show_source`、testids 的 `sourceCard`／`sourceCardsFoot`、e2e 的 `ni-layer` 與 `account-ai`（e2e 留 W9）。後端快照不再有 `sourceCard`，web 的 parse 目前會要求它。`disclaimer-placement` 的 `ChatPanel.tsx` 豁免要重評。
 - **可改**：`src/a2ui/**`、`src/agent/**`、`src/api/account.ts`、`src/styles/talk.css`、`src/testids.ts`、`test/agent-chat.test.ts`、`test/source-cards.test.tsx`（改寫成小結卡的測試）。
 - **驗收**：vitest——重播事件得到卡片、點宮位籤改盤面狀態、有反問待答時追問停用。探針：陌生的元件名不畫；一個單元取不到只壞那一則。瀏覽器實測真的問一題（約 US$0.06）：出卡、盤上有編號、點宮位籤、重整後還原。不跑 e2e（留給 W9）。
 

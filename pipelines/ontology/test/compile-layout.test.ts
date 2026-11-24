@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { STAR_IDS, TOPICS } from "@ziwei/domain";
 import { FACT_COUNT, SEQ_END, SEQ_START, factId } from "@ziwei/knowledge";
-import { LINE, buildBlanks, buildOrder, labelReading, layoutKeys, memberLit, mergeNodes, nodeParts, pickLiteral } from "../src/compile/layout.ts";
+import { LINE, applySplit, buildBlanks, buildOrder, labelReading, layoutKeys, memberLit, mergeNodes, nodeParts, pickLiteral, splitLiteral, type TopicLayout } from "../src/compile/layout.ts";
 import { META } from "../src/units/scan.ts";
 import { mergeVariants, templateVariant } from "../src/compile/variants.ts";
 
@@ -186,5 +186,38 @@ describe("佔位條件的挑法", () => {
     expect(pickLiteral([other, memberLit(5)], "career", 3)).toBe(memberLit(5));
     expect(pickLiteral([other, own], "career", 0)).toBe(Math.min(other, own));
     expect(memberLit(-3)).toBeGreaterThan(FACT_COUNT);
+  });
+});
+
+describe("次序分裂（衝突對依命盤決定先後）", () => {
+  const I = (...xs: number[]): Int32Array => Int32Array.from(xs);
+  it("字面成立 ⇔ 靜態次序時，原節點掛字面；只有相反那邊能區分時，新節點掛字面；兩邊都分不出或缺一種先後回 null", () => {
+    // 辛年（事實 7）全部是靜態次序，其他讀本全部相反
+    expect(splitLiteral({ staticN: 3, reversedN: 9, staticInter: I(1, 7), reversedInter: I(1, 2), staticUnion: I(1, 7), reversedUnion: I(1, 2, 3) })).toEqual({ literal: 7, when: "static" });
+    expect(splitLiteral({ staticN: 3, reversedN: 9, staticInter: I(1), reversedInter: I(1, 5), staticUnion: I(1, 2), reversedUnion: I(1, 5) })).toEqual({ literal: 5, when: "reversed" });
+    expect(splitLiteral({ staticN: 3, reversedN: 9, staticInter: I(1), reversedInter: I(1), staticUnion: I(1), reversedUnion: I(1) })).toBeNull();
+    expect(splitLiteral({ staticN: 0, reversedN: 9, staticInter: null, reversedInter: I(5), staticUnion: I(), reversedUnion: I(5) })).toBeNull();
+    // 事實優先於成員出現
+    const m = memberLit(42);
+    expect(splitLiteral({ staticN: 1, reversedN: 1, staticInter: I(9, m), reversedInter: I(), staticUnion: I(9, m), reversedUnion: I() })?.literal).toBe(9);
+  });
+  it("applySplit：新節點插在 b 之後，之後的節點序號、空行、段落切點、既有佔位全部位移", () => {
+    const tl: TopicLayout = {
+      order: [100, 200, 300, 400],
+      placements: [[400, [[3, null]]]],
+      blankAfter: [[0, 1], [3, 2], [SEQ_START, 1]],
+      blankPairs: [[2, 3, 0], [0, 2, 3]],
+      paraBreaks: [[0, 1], [2, 3]],
+    };
+    applySplit(tl, 0, 2, 7, "static");
+    expect(tl.order).toEqual([100, 200, 300, 100, 400]);
+    expect(tl.placements).toEqual([[100, [[0, 7], [3, "fallback"]]], [400, [[4, null]]]]);
+    expect(tl.blankAfter).toEqual([[0, 1], [3, 1], [4, 2], [SEQ_START, 1]]);
+    expect(tl.blankPairs).toEqual([[0, 2, 3], [2, 4, 0], [3, 2, 3]]);
+    expect(tl.paraBreaks).toEqual([[0, 1], [2, 4], [3, 1]]);
+    const t2: TopicLayout = { order: [1, 2], placements: [], blankAfter: [], blankPairs: [], paraBreaks: [] };
+    applySplit(t2, 0, 1, 5, "reversed");
+    expect(t2.placements).toEqual([[1, [[0, "fallback"], [2, 5]]]]);
+    expect(() => applySplit(t2, 0, 1, 5, "static")).toThrow(/已經有佔位條件/);
   });
 });

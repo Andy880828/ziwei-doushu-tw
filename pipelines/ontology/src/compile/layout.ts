@@ -15,6 +15,10 @@
 // 就併成一個（例：段尾的「◇ **天魁在X**」不管前面是哪個角色宮的四化都排在段尾）。合併先試整個成員，再試同一段內。
 // 合併後還有多個節點的成員，每個節點要一個佔位條件：在「這個成員出現的讀本」裡，該節點出現 ⇔ 一個事實成立，或某個成員出現。
 // 條件取「全部正例都成立、全部反例都不成立」的單一字面（兩趟掃描：先交集正例、再剔除反例），找不到就記成 fallback 並寫進 notes。
+// 次序分裂：靜態次序表達不了「兩個節點的先後依命盤而定」（buildOrder 的衝突對，例：love 的【经典出处】引文依宮內星序排，
+// 辛年天魁天钺排在火星之後，其他九個年干在前）。對每個衝突對，在兩者都出現的讀本裡學一個單一字面：
+// 它成立 ⇔ 某一種先後（第二趟順便收集）。學到了就把前一個節點的成員多開一個節點放在後一個節點之後，
+// 一個節點掛那個字面、另一個當 fallback；學不到就照舊（記進 notes）。
 //
 // 全部是整數累加、輸出前排序；合併與挑條件都依固定次序（與 worker 完成的先後無關，編譯結果決定性）。
 import readline from "node:readline";
@@ -202,10 +206,23 @@ export interface LearnInput {
   learn: Uint8Array[];
   /** 第三趟：每主題、每個要學的節點的候選字面（遞增）；第二趟是空 */
   cands?: [number, Int32Array][][];
+  /** 第二趟：每主題的衝突對（最終節點序號，前＜後＝靜態次序） */
+  splits?: [number, number][][];
+}
+/** 一個衝突對在一年內的統計：兩種先後各自的讀本數、字面交集（null＝沒有這種讀本）與字面聯集 */
+export interface SplitStat {
+  staticN: number;
+  reversedN: number;
+  staticInter: Int32Array | null;
+  reversedInter: Int32Array | null;
+  staticUnion: Int32Array;
+  reversedUnion: Int32Array;
 }
 export interface PassBPartial {
   /** 每主題：[節點, 正例交集] */
   cands: [number, Int32Array][][];
+  /** 每主題、每個衝突對（與 LearnInput.splits 同序） */
+  splits: SplitStat[][];
 }
 export interface PassCPartial {
   /** 每主題：[節點, 被反例剔除的候選（與 cands 等長的旗標）] */
@@ -360,7 +377,7 @@ async function passA(init: LayoutInit, y: number): Promise<PassAPartial> {
 }
 
 /** 第二、三趟共用：每份讀本的最終節點集合與在場成員 */
-async function* finalOf(init: LayoutInit, li: LearnInput, y: number, app: string): AsyncGenerator<{ t: number; nodes: Set<number>; present: Set<number>; fc: FactCursor }> {
+async function* finalOf(init: LayoutInit, li: LearnInput, y: number, app: string): AsyncGenerator<{ t: number; nodes: Set<number>; first: Map<number, number>; present: Set<number>; fc: FactCursor }> {
   const maps = li.nodeMap.map((f) => {
     const m = new Map<number, number>();
     for (let i = 0; i < f.length; i += 2) m.set(f[i]!, f[i + 1]!);
@@ -371,13 +388,15 @@ async function* finalOf(init: LayoutInit, li: LearnInput, y: number, app: string
     fc.at(r.k, r.ti);
     const lab = labelReading(init, r.ti, r.ids, fc.bits);
     const nodes = new Set<number>(), present = new Set<number>();
-    for (const n of lab.nodes) {
+    const first = new Map<number, number>();
+    lab.nodes.forEach((n, i) => {
       const f = maps[r.ti]!.get(n);
       if (f === undefined) throw new Error(`${y} 年：候選節點 ${n} 不在第一趟的結果裡（讀本在兩趟之間變了？）`);
       nodes.add(f);
+      if (!first.has(f)) first.set(f, i);
       present.add(nodeParts(n).m);
-    }
-    yield { t: r.ti, nodes, present, fc };
+    });
+    yield { t: r.ti, nodes, first, present, fc };
   }
 }
 
@@ -395,10 +414,26 @@ const holds = (bits: FactBits, present: ReadonlySet<number>, lit: number): boole
 
 async function passB(init: LayoutInit, li: LearnInput, y: number): Promise<PassBPartial> {
   const cands = Array.from({ length: NT }, () => new Map<number, Int32Array>());
+  const sp = (li.splits ?? []).map((xs) => xs.map(() => ({ staticN: 0, reversedN: 0, staticInter: null as Int32Array | null, reversedInter: null as Int32Array | null, staticU: new Set<number>(), reversedU: new Set<number>() })));
   for await (const r of finalOf(init, li, y, `ontology-kg-layout-b-${y}`)) {
     const learn = li.learn[r.t]!;
     const c = cands[r.t]!;
     let lits: Int32Array | null = null;
+    (li.splits?.[r.t] ?? []).forEach(([a, b], i) => {
+      const pa = r.first.get(a), pb = r.first.get(b);
+      if (pa === undefined || pb === undefined) return;
+      lits ??= litsOf(r.fc.facts!, r.t, r.present);
+      const x = sp[r.t]![i]!;
+      if (pa < pb) {
+        x.staticN++;
+        x.staticInter = x.staticInter === null ? lits.slice() : intersect(x.staticInter, lits);
+        for (const l of lits) x.staticU.add(l);
+      } else {
+        x.reversedN++;
+        x.reversedInter = x.reversedInter === null ? lits.slice() : intersect(x.reversedInter, lits);
+        for (const l of lits) x.reversedU.add(l);
+      }
+    });
     for (const n of r.nodes) {
       if (!learn[n]) continue;
       const cur = c.get(n);
@@ -412,7 +447,11 @@ async function passB(init: LayoutInit, li: LearnInput, y: number): Promise<PassB
       if (w < cur.length) c.set(n, cur.slice(0, w));
     }
   }
-  return { cands: cands.map((m) => [...m]) };
+  const sorted = (u: Set<number>): Int32Array => Int32Array.from(u).sort();
+  return {
+    cands: cands.map((m) => [...m]),
+    splits: sp.map((xs) => xs.map((x): SplitStat => ({ staticN: x.staticN, reversedN: x.reversedN, staticInter: x.staticInter, reversedInter: x.reversedInter, staticUnion: sorted(x.staticU), reversedUnion: sorted(x.reversedU) }))),
+  };
 }
 
 async function passC(init: LayoutInit, li: LearnInput, y: number, memberOfNode: Int32Array[]): Promise<PassCPartial> {
@@ -580,6 +619,7 @@ export async function scanLayout(init: LayoutInit, years: readonly number[], wor
   const learnFlags: Uint8Array[] = [];
   const memberOfNode: Int32Array[] = [];
   const roleOfNode: Int8Array[] = [];
+  const splitPairs: [number, number][][] = [];
   for (let t = 0; t < NT; t++) {
     const raw = [...posCnt[t]!.keys()].sort((a, b) => a - b);
     const m = mergeNodes(raw, adj[t]!, coocM[t]!, coocS[t]!);
@@ -606,6 +646,18 @@ export async function scanLayout(init: LayoutInit, years: readonly number[], wor
     if (missing.length > 0) notes.push(`主題 ${TOPICS[t]!.id}：${missing.length} 個成員在讀本裡沒出現過，排在最後`);
     const idxOfDense = new Map<number, number>(o.order.map((d, i) => [d, i]));
     const order = [...o.order.map((d) => nodeParts(finals[d]!).m), ...missing];
+    // 次序分裂的候選：衝突對兩邊的成員在 order 裡都只有一個節點（多節點成員已經有佔位條件，不疊加）
+    const nodesOfMember = new Map<number, number>();
+    for (const m of order) inc(nodesOfMember, m);
+    splitPairs.push(
+      o.conflictPairs
+        .map(([a, b]): [number, number] => {
+          const ia = idxOfDense.get(a)!, ib = idxOfDense.get(b)!;
+          return ia < ib ? [ia, ib] : [ib, ia];
+        })
+        .filter(([ia, ib]) => nodesOfMember.get(order[ia]!) === 1 && nodesOfMember.get(order[ib]!) === 1)
+        .sort((x, y) => x[0] - y[0] || x[1] - y[1]),
+    );
     const nm: number[] = [];
     for (const [n, f] of m.final) nm.push(n, idxOfDense.get(dense.get(f)!)!);
     nodeMaps.push(Float64Array.from(nm));
@@ -643,11 +695,22 @@ export async function scanLayout(init: LayoutInit, years: readonly number[], wor
   // 第二、三趟：佔位條件
   const learnInput: LearnInput = { nodeMap: nodeMaps, learn: learnFlags };
   const cands = Array.from({ length: NT }, () => new Map<number, Int32Array | null>());
-  await runPass<PassBPartial>({ init, learn: learnInput, memberOfNode }, "b", years, workers, (p) => {
+  const splitStats: SplitStat[][] = splitPairs.map((xs) => xs.map(() => ({ staticN: 0, reversedN: 0, staticInter: null, reversedInter: null, staticUnion: new Int32Array(0), reversedUnion: new Int32Array(0) })));
+  const meet = (a: Int32Array | null, b: Int32Array | null): Int32Array | null => (a === null ? b : b === null ? a : intersect(a, b));
+  await runPass<PassBPartial>({ init, learn: { ...learnInput, splits: splitPairs }, memberOfNode }, "b", years, workers, (p) => {
     for (let t = 0; t < NT; t++) for (const [n, c] of p.cands[t]!) {
       const cur = cands[t]!.get(n);
       cands[t]!.set(n, cur === undefined ? c : intersect(cur!, c));
     }
+    for (let t = 0; t < NT; t++) p.splits[t]!.forEach((x, i) => {
+      const cur = splitStats[t]![i]!;
+      cur.staticN += x.staticN;
+      cur.reversedN += x.reversedN;
+      cur.staticInter = meet(cur.staticInter, x.staticInter);
+      cur.reversedInter = meet(cur.reversedInter, x.reversedInter);
+      cur.staticUnion = union(cur.staticUnion, x.staticUnion);
+      cur.reversedUnion = union(cur.reversedUnion, x.reversedUnion);
+    });
   }, (d) => d % 10 === 0 && log(`版面第二趟（正例） ${d}/${years.length} 年`));
   const candLists = cands.map((m) => [...m].filter((x): x is [number, Int32Array] => x[1] !== null).sort((a, b) => a[0] - b[0]));
   const killed = candLists.map((l) => new Map(l.map(([n, c]) => [n, new Uint8Array(c.length)])));
@@ -690,11 +753,93 @@ export async function scanLayout(init: LayoutInit, years: readonly number[], wor
     }
     tl.placements.sort((a, b) => a[0] - b[0]);
   }
+  // 次序分裂（見檔頭）：最後才做，因為插入節點會讓後面的節點序號全部位移
+  let splitsDone = 0;
+  for (let t = 0; t < NT; t++) {
+    // 由後往前插，前面的節點序號不受影響
+    const plans = splitPairs[t]!.map((pair, i) => ({ pair, st: splitStats[t]![i]! })).sort((x, y) => y.pair[1] - x.pair[1] || y.pair[0] - x.pair[0]);
+    for (const { pair: [a, b], st } of plans) {
+      const topic = TOPICS[t]!.id;
+      const lit = splitLiteral(st);
+      if (lit === null) {
+        notes.push(`主題 ${topic} 衝突對（節點 ${a}, ${b}）：兩種先後找不到單一字面區分（靜態 ${st.staticN}、相反 ${st.reversedN} 份），維持靜態次序`);
+        continue;
+      }
+      applySplit(topics[t]!, a, b, lit.literal, lit.when);
+      splitsDone++;
+      notes.push(`主題 ${topic} 次序分裂：成員 ${topics[t]!.order[a]} 在 ${lit.literal < FACT_COUNT ? factName(lit.literal) : `成員 ${lit.literal - FACT_COUNT - OFF} 出現`} 時${lit.when === "static" ? "排在" : "改排在"}成員 ${topics[t]!.order[b]} ${lit.when === "static" ? "之前" : "之後"}（靜態 ${st.staticN}、相反 ${st.reversedN} 份）`);
+    }
+  }
+  counts.layout_order_splits = splitsDone;
   counts.layout_cond_fact = condFact;
   counts.layout_cond_member = condMember;
   counts.layout_cond_always = condAlways;
   counts.layout_cond_fallback = condFallback;
   return { readings, topics, counts, notes };
+}
+
+/** 兩個遞增陣列的聯集 */
+function union(a: Int32Array, b: Int32Array): Int32Array {
+  const out: number[] = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (j >= b.length || (i < a.length && a[i]! < b[j]!)) out.push(a[i++]!);
+    else if (i >= a.length || b[j]! < a[i]!) out.push(b[j++]!);
+    else {
+      out.push(a[i++]!);
+      j++;
+    }
+  }
+  return Int32Array.from(out);
+}
+
+/**
+ * 衝突對的區分字面：在兩者都出現的讀本裡，它成立 ⇔ 某一種先後。先找「成立 ⇔ 靜態次序」（when＝static），再找「成立 ⇔ 相反」。
+ * 事實優先於成員出現（成員出現只是資料上剛好精確，不是組版的理由），同類取編號小的。兩種先後缺一種就不是衝突，回 null。
+ */
+export function splitLiteral(st: SplitStat): { literal: number; when: "static" | "reversed" } | null {
+  if (st.staticN === 0 || st.reversedN === 0) return null;
+  const pick = (inter: Int32Array | null, other: Int32Array): number | null => {
+    if (inter === null) return null;
+    const ban = new Set(other);
+    const alive = [...inter].filter((x) => !ban.has(x)).sort((x, y) => Number(x >= FACT_COUNT) - Number(y >= FACT_COUNT) || x - y);
+    return alive[0] ?? null;
+  };
+  const s = pick(st.staticInter, st.reversedUnion);
+  if (s !== null) return { literal: s, when: "static" };
+  const r = pick(st.reversedInter, st.staticUnion);
+  return r === null ? null : { literal: r, when: "reversed" };
+}
+
+/**
+ * 把節點 a 的成員多開一個節點，放在節點 b 的後面（a＜b）。when＝static：原節點掛字面、新節點是 fallback；reversed 反過來。
+ * 新節點的空行與段落切點照抄原節點（它和原節點是同一行，只是位置不同）。
+ */
+export function applySplit(tl: TopicLayout, a: number, b: number, literal: number, when: "static" | "reversed"): void {
+  const at = b + 1;
+  const sh = (x: number): number => (x >= at && x < SEQ_START ? x + 1 : x);
+  const mem = tl.order[a]!;
+  if (tl.placements.some(([m]) => m === mem)) throw new Error(`次序分裂：成員 ${mem} 已經有佔位條件`);
+  tl.order.splice(at, 0, mem);
+  for (const [, ps] of tl.placements) for (const p of ps) p[0] = sh(p[0]);
+  tl.placements.push([mem, when === "static" ? [[a, literal], [at, "fallback"]] : [[a, "fallback"], [at, literal]]]);
+  tl.placements.sort((x, y) => x[0] - y[0]);
+  tl.blankAfter = tl.blankAfter.map(([p, n]): [number, number] => [sh(p), n]);
+  const ba = tl.blankAfter.find(([p]) => p === a);
+  if (ba) tl.blankAfter.push([at, ba[1]]);
+  tl.blankAfter.sort((x, y) => x[0] - y[0]);
+  tl.blankPairs = tl.blankPairs.map(([p, n, c]): [number, number, number] => [sh(p), sh(n), c]);
+  for (const [p, n, c] of [...tl.blankPairs]) {
+    if (p === a) tl.blankPairs.push([at, n, c]);
+    if (n === a) tl.blankPairs.push([p, at, c]);
+  }
+  tl.blankPairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  tl.paraBreaks = tl.paraBreaks.map(([p, n]): [number, number] => [sh(p), sh(n)]);
+  for (const [p, n] of [...tl.paraBreaks]) {
+    if (p === a) tl.paraBreaks.push([at, n]);
+    if (n === a) tl.paraBreaks.push([p, at]);
+  }
+  tl.paraBreaks.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
 }
 
 /** 兩個遞增陣列的交集 */

@@ -73,6 +73,8 @@ export async function runKgCheck(opt: { norm: string; years: number[]; graph?: s
     trad: { lines: 0, mismatch: 0, examples: [] as { s: string; t: string; whole: string }[] },
     off: { readingsChanged: 0, itemsOn: 0, itemsOff: 0, ncItems: 0, notSubset: 0, orphanOff: 0, orphanOffRaw: 0, orphanOn: 0, orphanV4: 0, glossWithoutRun: 0, markerLines: 0, examples: [] as string[] },
     sectionStats: {} as Record<string, [number, number]>,
+    /** 行序列不同的讀本：各主題份數、第一個分歧處（實際的前後兩行對照）的分佈前幾名 */
+    seqDiff: { byTopic: {} as Record<string, number>, byFirstDiff: {} as Record<string, number> },
     redMembers: [] as [string, Tally][], examples: [] as string[],
     bench: null as null | Record<string, number>,
   };
@@ -189,6 +191,14 @@ export async function runKgCheck(opt: { norm: string; years: number[]; graph?: s
       for (const [gk, k] of pg) if (ag.has(gk) && ag.get(gk) !== k) r.render.textMismatch++;
       // 次序：整份行序列（含重複、含〔词义〕、不含空行）；再含空行；舊口徑（首次出現序列）
       if (actualSeq.join("\n") === predSeq.join("\n")) r.seqEqual++;
+      else {
+        r.seqDiff.byTopic[topic] = (r.seqDiff.byTopic[topic] ?? 0) + 1;
+        let i = 0;
+        while (i < actualSeq.length && actualSeq[i] === predSeq[i]) i++;
+        const short = (k: string | undefined): string => (k === undefined ? "（結尾）" : k.slice(0, 60));
+        const key = `${topic} 實際 ${short(actualSeq[i])} ／ 推出 ${short(predSeq[i])}`;
+        r.seqDiff.byFirstDiff[key] = (r.seqDiff.byFirstDiff[key] ?? 0) + 1;
+      }
       const firstActual = [...actual];
       if (firstActual.join("\n") === [...pred].join("\n")) r.firstOrderEqual++;
       const predLayout: string[] = [];
@@ -345,6 +355,7 @@ export async function runKgCheck(opt: { norm: string; years: number[]; graph?: s
   log("INFO", MOD, `倪師層關閉：讀本有變 ${r.off.readingsChanged}；單元 ${r.off.itemsOn} → ${r.off.itemsOff}；NC 殘留 ${r.off.ncItems}；非子集 ${r.off.notSubset}；孤立結構行 關閉後新增 ${r.off.orphanOff}（關閉時共 ${r.off.orphanOffRaw}、開啟時 ${r.off.orphanOn}、v4 原文 ${r.off.orphanV4}）；〔词义〕前非內文 ${r.off.glossWithoutRun}；倪師標記殘留 ${r.off.markerLines}`);
   log("INFO", MOD, `查詢問題：開 ${r.issuesOn}、關 ${r.issuesOff}`);
   if (r.bench) log("INFO", MOD, `速度：${JSON.stringify(r.bench)}`);
+  for (const [k, n] of Object.entries(r.seqDiff.byFirstDiff).sort((a, b) => b[1] - a[1]).slice(0, 10)) log("WARN", MOD, `次序不同：${n} 份 ${k}`);
   for (const [k, x] of r.redMembers.slice(0, 15)) log("WARN", MOD, `紅：${k.slice(0, 120)} ${JSON.stringify(x)}`);
   for (const e of r.examples.slice(0, 5)) log("WARN", MOD, `例：${e.slice(0, 400)}`);
   if (opt.out) writeFileSync(opt.out, JSON.stringify(r, null, 1));

@@ -18,6 +18,7 @@ import {laneOf, lineBetween, sihuaPathView, stopOutside} from './sihua-path';
 import type {Box, LineGeometry, Point} from './sihua-path';
 import type {LayerView} from './time-layers';
 import {TID, tid} from '../testids';
+import {exposeBoard} from '../fx/bus';
 
 interface Rect {
   x: number;
@@ -109,6 +110,14 @@ export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProp
     const grid = svgRef.current?.parentElement;
     if (grid) setGeo(measure(grid));
   }, [chart, view, state, annotations.length, resizeTick]);
+
+  // fx 層的幾何出口（P6-W8）：同一份 measure() 結果與註記交給 src/fx。fx 沒載入（閘門不成立）時只是存著
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !geo) return;
+    exposeBoard(svg, {cells: geo.cells, annotations});
+    return () => exposeBoard(svg, null);
+  }, [geo, annotations]);
 
   // 還沒量到之前只放一張空的 svg（要先有它，才量得到它的父元素）
   if (geo === null) return <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false" />;

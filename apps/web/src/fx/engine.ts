@@ -1,0 +1,575 @@
+// fx 層本體（P6-W8）：延遲載入的 chunk，只有能力閘門（gate.ts）成立時才會被下載。
+//
+// 「語義在 SVG，裝飾在 shader」：這裡畫的東西都疊在 BoardOverlay 的 SVG 上當紋理，SVG 與宮格文字照舊；
+// 畫布拆掉（context lost、使用者中途開了減少動態效果）畫面就是 W5 的靜態版，不缺任何資訊。
+//
+// 「畫完就停」：只有在有東西在動（暈開、乾掉、筆鋒、漣漪）時才排 requestAnimationFrame；
+// 分頁隱藏或畫布捲出視窗時不排；靜止時畫布保留最後一張（preserveDrawingBuffer），不重畫。
+import type {BranchId, SihuaId} from '@ziwei/domain';
+import {exposedBoards, onBoardsChange} from './bus';
+import type {FxBoardSnapshot, FxRect} from './bus';
+import {BRUSH_FS, PAPER_FS, QUAD_VS, WASH_FS} from './shaders';
+import {TID, tid} from '../testids';
+
+type RGBA = readonly [number, number, number, number];
+
+const DPR_MAX = 2;
+/** 紙紋貼圖一格的邊長（CSS px）。也交給 CSS（--fx-paper-size），鋪排的尺寸只在這裡決定 */
+const PAPER_TILE = 256;
+/** 紙紋的濃度（墨色的 alpha 上限）。亮色是紙上的墨纖維；暗色是墨底上的淡纖維，太亮會像灰塵，壓低一點 */
+const PAPER_STRENGTH = {light: 0.07, dark: 0.05} as const;
+/** 乾筆帶寬（線兩側各留給筆毛的範圍，px）與各種線的筆毛濃度（相對線色）。三方四正的 SVG 線本身是淡墨、又有濾鏡打毛，筆毛壓到很淡，否則兩側會像多了兩條邊線 */
+const BRUSH_BAND = 12;
+const BRUSH_INK = {sanfang: 0.15, sihua: 0.6} as const;
+/** 乾掉、漣漪消退的時間相對 --duration-slow 的倍數 */
+const DRY_K = 1.2;
+const RIPPLE_K = 0.9;
+/** 游標離濕墨的宮格多近就有反應（px） */
+const RIPPLE_REACH = 24;
+
+// ---------- 主題 → 顏色與時間 ----------
+
+let colorCtx: CanvasRenderingContext2D | null = null;
+
+/** 任何 CSS 顏色字串 → 0..1 的 RGBA（經 2D canvas 正規化，oklch、color()、rgba 都吃） */
+function parseColor(css: string): RGBA {
+  colorCtx ??= document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  if (!colorCtx) return [0, 0, 0, 0];
+  colorCtx.clearRect(0, 0, 1, 1);
+  colorCtx.fillStyle = css;
+  colorCtx.fillRect(0, 0, 1, 1);
+  const d = colorCtx.getImageData(0, 0, 1, 1).data;
+  return [d[0]! / 255, d[1]! / 255, d[2]! / 255, d[3]! / 255];
+}
+
+/** 在 host 底下解析一個 CSS 顏色運算式（主題變數用 light-dark()，要在實際的配色環境裡才解得出來） */
+function themeColor(host: Element, expr: string): RGBA {
+  const probe = document.createElement('span');
+  probe.style.display = 'none';
+  probe.style.color = expr;
+  host.appendChild(probe);
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return parseColor(c);
+}
+
+function durationMs(host: Element, name: string, fallback: number): number {
+  const raw = getComputedStyle(host).getPropertyValue(name).trim();
+  const m = /^([\d.]+)(ms|s)$/.exec(raw);
+  if (!m) return fallback;
+  return m[2] === 's' ? Number(m[1]) * 1000 : Number(m[1]);
+}
+
+function lengthPx(host: Element, name: string): number {
+  const raw = getComputedStyle(host).getPropertyValue(name).trim();
+  const m = /^([\d.]+)(rem|px)$/.exec(raw);
+  if (!m) return 0;
+  return m[2] === 'rem' ? Number(m[1]) * parseFloat(getComputedStyle(document.documentElement).fontSize) : Number(m[1]);
+}
+
+const isDark = (paper: RGBA) => paper[0] + paper[1] + paper[2] < 1.5;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
+const dpr = () => Math.min(window.devicePixelRatio || 1, DPR_MAX);
+
+// ---------- WebGL 小工具 ----------
+
+interface Program {
+  prog: WebGLProgram;
+  u: Record<string, WebGLUniformLocation | null>;
+}
+
+function compile(gl: WebGL2RenderingContext, fs: string, uniforms: readonly string[]): Program {
+  const make = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`fx：shader 編譯失敗：${gl.getShaderInfoLog(s) ?? '（沒有訊息）'}`);
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, make(gl.VERTEX_SHADER, QUAD_VS));
+  gl.attachShader(prog, make(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`fx：shader 連結失敗：${gl.getProgramInfoLog(prog) ?? '（沒有訊息）'}`);
+  const u: Program['u'] = {};
+  for (const name of ['u_res', 'u_origin', 'u_ax', 'u_ay', ...uniforms]) u[name] = gl.getUniformLocation(prog, name);
+  return {prog, u};
+}
+
+/** 單位方形（TRIANGLE_STRIP 四個頂點），location 0 */
+function unitQuad(gl: WebGL2RenderingContext): void {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+}
+
+function loseContext(gl: WebGL2RenderingContext): void {
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
+// ---------- ① 紙紋：畫一次成貼圖就停 ----------
+
+class PaperGrain {
+  private url: string | null = null;
+  private generation = 0;
+
+  /** 依目前的主題畫一張貼圖，交給 CSS 當背景（:root[data-fx-paper]）；畫完 context 立刻釋放 */
+  render(host: Element): void {
+    const gen = ++this.generation;
+    const size = Math.round(PAPER_TILE * dpr());
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const gl = canvas.getContext('webgl2', {premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false});
+    if (!gl) return;
+    try {
+      const p = compile(gl, PAPER_FS, ['u_ink', 'u_strength']);
+      unitQuad(gl);
+      gl.viewport(0, 0, size, size);
+      gl.useProgram(p.prog);
+      const paper = themeColor(host, 'var(--ziwei-paper)');
+      const ink = themeColor(host, 'var(--ziwei-ink-3)');
+      gl.uniform2f(p.u.u_res!, size, size);
+      gl.uniform2f(p.u.u_origin!, 0, 0);
+      gl.uniform2f(p.u.u_ax!, size, 0);
+      gl.uniform2f(p.u.u_ay!, 0, size);
+      gl.uniform4f(p.u.u_ink!, ...ink);
+      gl.uniform1f(p.u.u_strength!, isDark(paper) ? PAPER_STRENGTH.dark : PAPER_STRENGTH.light);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    } catch (err) {
+      console.warn('fx：紙紋貼圖畫不出來，維持素面', err);
+      loseContext(gl);
+      return;
+    }
+    canvas.toBlob((blob) => {
+      loseContext(gl);
+      if (!blob || gen !== this.generation) return;
+      const old = this.url;
+      this.url = URL.createObjectURL(blob);
+      const root = document.documentElement;
+      root.style.setProperty('--fx-paper-grain', `url("${this.url}")`);
+      root.style.setProperty('--fx-paper-size', `${PAPER_TILE}px`);
+      root.setAttribute('data-fx-paper', '');
+      // 舊的貼圖等新的那張換上之後才釋放，換主題時不閃一下素面
+      if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000);
+    });
+  }
+
+  dispose(): void {
+    this.generation++;
+    const root = document.documentElement;
+    root.removeAttribute('data-fx-paper');
+    root.style.removeProperty('--fx-paper-grain');
+    root.style.removeProperty('--fx-paper-size');
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null;
+  }
+}
+
+// ---------- ② 花青暈開＋③ 乾筆：每張盤一張畫布 ----------
+
+interface Wash {
+  branch: BranchId;
+  seed: number;
+  /** 暈開經過的時間（ms）；Infinity＝已定住 */
+  age: number;
+  wet: number;
+  fresh: boolean;
+}
+
+interface Stroke {
+  kind: 'sanfang' | 'sihua';
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  core: number;
+  ink: RGBA;
+  delay: number;
+  age: number;
+  seed: number;
+}
+
+interface Pointer {
+  x: number;
+  y: number;
+  strength: number;
+}
+
+function seedOf(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 37;
+}
+
+function cellAt(cells: FxBoardSnapshot['cells'], x: number, y: number, reach = 0): BranchId | null {
+  for (const [b, r] of Object.entries(cells) as [BranchId, FxRect][]) {
+    if (x >= r.x - reach && x <= r.x + r.w + reach && y >= r.y - reach && y <= r.y + r.h + reach) return b;
+  }
+  return null;
+}
+
+const num = (el: Element, attr: string) => Number(el.getAttribute(attr) ?? 'NaN');
+const cssNum = (el: SVGElement, name: string) => parseFloat(el.style.getPropertyValue(name));
+
+class BoardFx {
+  private readonly canvas = document.createElement('canvas');
+  private readonly gl: WebGL2RenderingContext;
+  private readonly wash: Program;
+  private readonly brush: Program;
+  private readonly washes = new Map<BranchId, Wash>();
+  private readonly strokes = new Map<string, Stroke>();
+  private readonly pointer: Pointer = {x: 0, y: 0, strength: 0};
+  private readonly io: IntersectionObserver | null = null;
+  private snapshot: FxBoardSnapshot;
+  private colors = {huaqing: [0, 0, 0, 0] as RGBA, paper: [0, 0, 0, 0] as RGBA};
+  private timing = {slow: 700, fast: 125};
+  private size = {w: 0, h: 0, dpr: 1};
+  private raf = 0;
+  private last = 0;
+  private clock = 0;
+  private onScreen = true;
+  private dead = false;
+
+  constructor(
+    private readonly svg: SVGSVGElement,
+    snapshot: FxBoardSnapshot,
+    /** false：fx 載入時這張盤已經在畫面上了，既有的註記與線直接畫成定住的樣子，不重演一次 */
+    animateExisting: boolean,
+    private readonly onDead: () => void,
+  ) {
+    this.snapshot = snapshot;
+    const gl = this.canvas.getContext('webgl2', {premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: true});
+    if (!gl) throw new Error('fx：命盤畫布取不到 WebGL2 context');
+    this.gl = gl;
+    this.wash = compile(gl, WASH_FS, ['u_size', 'u_spread', 'u_wet', 'u_seed', 'u_time', 'u_pointer', 'u_color']);
+    this.brush = compile(gl, BRUSH_FS, ['u_len', 'u_band', 'u_pad', 'u_core', 'u_progress', 'u_seed', 'u_inkA', 'u_ink', 'u_paper']);
+    unitQuad(gl);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    this.canvas.className = 'fx-board';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    // e2e 與量測用的掛鉤（不是 testid：testids.ts 是別的包的檔案，畫布也不是給使用者操作的元素）
+    this.canvas.dataset.fx = 'board';
+    // 疊在 SVG 註記層的正上方、宮格文字的底下（同一個 z-index，DOM 順序在 SVG 之後）
+    svg.after(this.canvas);
+
+    this.canvas.addEventListener('webglcontextlost', this.lost);
+    document.addEventListener('visibilitychange', this.kick);
+    const grid = svg.parentElement!;
+    grid.addEventListener('pointermove', this.move, {passive: true});
+    grid.addEventListener('pointerdown', this.move, {passive: true});
+    if (typeof IntersectionObserver === 'function') {
+      this.io = new IntersectionObserver((entries) => {
+        this.onScreen = entries.at(-1)?.isIntersecting ?? true;
+        this.kick();
+      });
+      this.io.observe(this.canvas);
+    }
+
+    this.retheme(false);
+    this.update(snapshot, animateExisting);
+  }
+
+  /** 盤面幾何或註記變了（BoardOverlay 每次重新量完都會送一次） */
+  update(snapshot: FxBoardSnapshot, animateNew = true): void {
+    if (this.dead) return;
+    this.snapshot = snapshot;
+    this.resize();
+
+    const seen = new Set<BranchId>();
+    for (const a of snapshot.annotations) {
+      seen.add(a.branch);
+      const w = this.washes.get(a.branch);
+      if (w) w.fresh = a.fresh;
+      else this.washes.set(a.branch, {branch: a.branch, seed: seedOf(a.branch), age: animateNew ? 0 : Infinity, wet: a.fresh ? 1 : 0, fresh: a.fresh});
+    }
+    for (const b of this.washes.keys()) if (!seen.has(b)) this.washes.delete(b);
+
+    const lines = this.readLines();
+    for (const [key, s] of lines) {
+      const old = this.strokes.get(key);
+      // 同一條線（同樣的起訖宮）只是換了位置（版面重排）：沿用進度，不重畫一次
+      this.strokes.set(key, old ? {...s, age: old.age, delay: old.delay} : {...s, age: animateNew ? 0 : Infinity});
+    }
+    for (const key of this.strokes.keys()) if (!lines.has(key)) this.strokes.delete(key);
+
+    this.draw();
+    this.kick();
+  }
+
+  /** 主題（亮／暗）換了：重讀顏色並重畫目前的樣子 */
+  retheme(redraw = true): void {
+    if (this.dead) return;
+    const grid = this.svg.parentElement!;
+    this.colors = {huaqing: themeColor(grid, 'var(--ziwei-huaqing)'), paper: themeColor(grid, 'var(--ziwei-paper)')};
+    this.timing = {slow: durationMs(grid, '--duration-slow', 700), fast: durationMs(grid, '--duration-fast', 125)};
+    if (!redraw) return;
+    // 線色跟著主題換：重讀 SVG 線的 computed stroke
+    const lines = this.readLines();
+    for (const [key, s] of this.strokes) {
+      const fresh = lines.get(key);
+      if (fresh) s.ink = fresh.ink;
+    }
+    this.draw();
+  }
+
+  /** 從 SVG 讀出三方四正與四化線（同一份 measure() 的座標，畫在 BoardOverlay 算好的位置上） */
+  private readLines(): Map<string, Omit<Stroke, 'age'>> {
+    const out = new Map<string, Omit<Stroke, 'age'>>();
+    const {cells} = this.snapshot;
+    const grid = this.svg.parentElement!;
+    for (const el of this.svg.querySelectorAll<SVGLineElement>(`${tid(TID.sanfangLine)}[data-kind='trine']`)) {
+      const [sx, sy, ex, ey] = [num(el, 'x1'), num(el, 'y1'), num(el, 'x2'), num(el, 'y2')];
+      if (![sx, sy, ex, ey].every(Number.isFinite)) continue;
+      const key = `sanfang:${cellAt(cells, sx, sy)}-${cellAt(cells, ex, ey)}`;
+      const cs = getComputedStyle(el);
+      out.set(key, {kind: 'sanfang', sx, sy, ex, ey, core: parseFloat(cs.strokeWidth) || 3, ink: parseColor(cs.stroke), delay: 0, seed: seedOf(key)});
+    }
+    const lane = lengthPx(grid, '--spacing-1');
+    for (const el of this.svg.querySelectorAll<SVGLineElement>(tid(TID.sihuaLine))) {
+      const track = el.parentElement;
+      if (!track || track.hasAttribute('data-self')) continue;
+      const sihua = [...track.classList].find((c) => c.startsWith('sihua-') && c !== 'sihua-track')?.slice(6) as SihuaId | undefined;
+      const [x, y, a, len, ln, i] = ['--x', '--y', '--a', '--len', '--lane', '--i'].map((n) => cssNum(el, n)) as [number, number, number, number, number, number];
+      if (!sihua || ![x, y, a, len].every(Number.isFinite) || len <= 0) continue;
+      const rad = (a * Math.PI) / 180;
+      const off = (Number.isFinite(ln) ? ln : 0) * lane;
+      const sx = x - Math.sin(rad) * off;
+      const sy = y + Math.cos(rad) * off;
+      const ex = sx + Math.cos(rad) * len;
+      const ey = sy + Math.sin(rad) * len;
+      const key = `sihua:${sihua}:${cellAt(cells, ex, ey)}`;
+      const cs = getComputedStyle(el);
+      out.set(key, {kind: 'sihua', sx, sy, ex, ey, core: parseFloat(cs.strokeWidth) || 2.5, ink: parseColor(cs.stroke), delay: (Number.isFinite(i) ? i : 0) * this.timing.fast, seed: seedOf(key)});
+    }
+    return out;
+  }
+
+  private resize(): void {
+    const r = this.svg.getBoundingClientRect();
+    const d = dpr();
+    if (r.width === this.size.w && r.height === this.size.h && d === this.size.dpr) return;
+    this.size = {w: r.width, h: r.height, dpr: d};
+    this.canvas.width = Math.max(1, Math.round(r.width * d));
+    this.canvas.height = Math.max(1, Math.round(r.height * d));
+  }
+
+  private readonly move = (e: PointerEvent): void => {
+    const r = this.svg.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const b = cellAt(this.snapshot.cells, x, y, RIPPLE_REACH);
+    const w = b ? this.washes.get(b) : undefined;
+    if (!w || w.wet <= 0.01) return;
+    this.pointer.x = x;
+    this.pointer.y = y;
+    this.pointer.strength = 1;
+    this.kick();
+  };
+
+  private readonly lost = (): void => {
+    // 不 preventDefault：不等瀏覽器還回 context，直接退回靜態（SVG 一直都在）
+    this.dispose();
+    this.onDead();
+  };
+
+  /** 有東西在動才排下一格；分頁隱藏、畫布不在視窗內時不排（回來時接著動） */
+  private readonly kick = (): void => {
+    if (this.dead || this.raf !== 0 || document.hidden || !this.onScreen || !this.animating()) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  };
+
+  private animating(): boolean {
+    if (this.pointer.strength > 0) return true;
+    for (const w of this.washes.values()) if (w.age < this.washMs() || w.wet !== (w.fresh ? 1 : 0)) return true;
+    for (const s of this.strokes.values()) if (s.age < s.delay + this.timing.slow) return true;
+    return false;
+  }
+
+  private washMs(): number {
+    // 跟 SVG 暈染的 ziwei-wash-spread 同一個長度（--duration-slow × 1.4，約一秒）
+    return this.timing.slow * 1.4;
+  }
+
+  private readonly frame = (now: number): void => {
+    this.raf = 0;
+    if (this.dead) return;
+    const dt = Math.min(now - this.last, 50);
+    this.last = now;
+    this.clock += dt;
+    const dryStep = dt / (this.timing.slow * DRY_K);
+    for (const w of this.washes.values()) {
+      if (w.age < this.washMs()) w.age += dt;
+      const target = w.fresh ? 1 : 0;
+      w.wet = w.wet < target ? Math.min(target, w.wet + dryStep) : Math.max(target, w.wet - dryStep);
+    }
+    for (const s of this.strokes.values()) if (s.age < s.delay + this.timing.slow) s.age += dt;
+    this.pointer.strength = Math.max(0, this.pointer.strength - dt / (this.timing.slow * RIPPLE_K));
+    this.draw();
+    this.kick();
+  };
+
+  private draw(): void {
+    const {gl} = this;
+    if (gl.isContextLost()) return;
+    const {w, h} = this.size;
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    // 座標一律是 CSS px；u_res 用 CSS 尺寸，viewport 用實際像素，DPR 自然套上
+
+    gl.useProgram(this.wash.prog);
+    const wu = this.wash.u;
+    gl.uniform2f(wu.u_res!, w, h);
+    gl.uniform4f(wu.u_color!, ...this.colors.huaqing);
+    gl.uniform1f(wu.u_time!, this.clock / 1000);
+    for (const a of this.washes.values()) {
+      const r = this.snapshot.cells[a.branch];
+      if (!r) continue;
+      gl.uniform2f(wu.u_origin!, r.x, r.y);
+      gl.uniform2f(wu.u_ax!, r.w, 0);
+      gl.uniform2f(wu.u_ay!, 0, r.h);
+      gl.uniform2f(wu.u_size!, r.w, r.h);
+      gl.uniform1f(wu.u_spread!, easeOut(clamp01(a.age / this.washMs())));
+      gl.uniform1f(wu.u_wet!, a.wet);
+      gl.uniform1f(wu.u_seed!, a.seed);
+      gl.uniform3f(wu.u_pointer!, this.pointer.x - r.x, this.pointer.y - r.y, this.pointer.strength);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    gl.useProgram(this.brush.prog);
+    const bu = this.brush.u;
+    gl.uniform2f(bu.u_res!, w, h);
+    gl.uniform4f(bu.u_paper!, ...this.colors.paper);
+    for (const s of this.strokes.values()) {
+      const dx = s.ex - s.sx;
+      const dy = s.ey - s.sy;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const pad = BRUSH_BAND / 2;
+      // 帶狀方形：沿線方向 len＋兩端各 pad，垂直方向 BRUSH_BAND
+      gl.uniform2f(bu.u_origin!, s.sx - ux * pad + uy * pad, s.sy - uy * pad - ux * pad);
+      gl.uniform2f(bu.u_ax!, ux * (len + 2 * pad), uy * (len + 2 * pad));
+      gl.uniform2f(bu.u_ay!, -uy * BRUSH_BAND, ux * BRUSH_BAND);
+      gl.uniform1f(bu.u_len!, len);
+      gl.uniform1f(bu.u_band!, BRUSH_BAND);
+      gl.uniform1f(bu.u_pad!, pad);
+      gl.uniform1f(bu.u_core!, s.core);
+      gl.uniform1f(bu.u_progress!, easeOut(clamp01((s.age - s.delay) / this.timing.slow)));
+      gl.uniform1f(bu.u_seed!, s.seed);
+      gl.uniform1f(bu.u_inkA!, BRUSH_INK[s.kind]);
+      gl.uniform4f(bu.u_ink!, ...s.ink);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  dispose(): void {
+    if (this.dead) return;
+    this.dead = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.io?.disconnect();
+    document.removeEventListener('visibilitychange', this.kick);
+    const grid = this.svg.parentElement;
+    grid?.removeEventListener('pointermove', this.move);
+    grid?.removeEventListener('pointerdown', this.move);
+    this.canvas.removeEventListener('webglcontextlost', this.lost);
+    if (!this.gl.isContextLost()) loseContext(this.gl);
+    this.canvas.remove();
+  }
+}
+
+// ---------- 掛載 ----------
+
+/** gate.ts 在閘門成立時呼叫；回傳的函式把 fx 全部卸下，畫面回到靜態 */
+export function mountFx(): () => void {
+  const host = document.getElementById('main') ?? document.body;
+  const paper = new PaperGrain();
+  const boards = new Map<SVGSVGElement, BoardFx>();
+  /** context lost 過的盤不再重建（同一張盤一直丟 context，重建只會一直失敗） */
+  const retired = new WeakSet<SVGSVGElement>();
+  let first = true;
+
+  const sync = () => {
+    const exposed = exposedBoards();
+    for (const [svg, fx] of boards) {
+      if (!exposed.has(svg) || !svg.isConnected) {
+        fx.dispose();
+        boards.delete(svg);
+      }
+    }
+    for (const [svg, snap] of exposed) {
+      if (!svg.isConnected || retired.has(svg)) continue;
+      const fx = boards.get(svg);
+      if (fx) {
+        fx.update(snap);
+        continue;
+      }
+      try {
+        boards.set(
+          svg,
+          new BoardFx(svg, snap, !first, () => {
+            boards.delete(svg);
+            retired.add(svg);
+          }),
+        );
+      } catch (err) {
+        retired.add(svg);
+        console.warn('fx：命盤畫布初始化失敗，這張盤維持靜態', err);
+      }
+    }
+    first = false;
+  };
+
+  // 主題切換：App 會改 <html> 的 color-scheme；等這一輪樣式套上之後再讀顏色
+  // 紙紋自己也會寫 <html> 的 style（--fx-paper-*），所以只在配色相關的值真的變了才重畫，否則會自己觸發自己
+  const root = document.documentElement;
+  const schemeOf = () => `${root.style.colorScheme}|${root.className}|${root.dataset.theme ?? ''}`;
+  let scheme = schemeOf();
+  let themeTimer = 0;
+  const mo = new MutationObserver(() => {
+    const next = schemeOf();
+    if (next === scheme) return;
+    scheme = next;
+    window.clearTimeout(themeTimer);
+    themeTimer = window.setTimeout(() => {
+      paper.render(host);
+      for (const fx of boards.values()) fx.retheme();
+    }, 0);
+  });
+  mo.observe(root, {attributes: true, attributeFilter: ['style', 'class', 'data-theme']});
+
+  // 使用者中途開了「減少動態效果」：整層卸下
+  const rm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const onRm = () => {
+    if (rm.matches) dispose();
+  };
+  rm.addEventListener('change', onRm);
+
+  const off = onBoardsChange(sync);
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    off();
+    mo.disconnect();
+    window.clearTimeout(themeTimer);
+    rm.removeEventListener('change', onRm);
+    for (const fx of boards.values()) fx.dispose();
+    boards.clear();
+    paper.dispose();
+  }
+
+  paper.render(host);
+  sync();
+  return dispose;
+}

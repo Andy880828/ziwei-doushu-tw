@@ -7,6 +7,7 @@ import {Text} from '@astryxdesign/core/Text';
 import type {ColorMode} from './color-mode';
 import {ROUTES, matchRoute, useRouter} from './router';
 import type {Route, RouteId} from './router';
+import {FxLayer} from './fx/FxLayer';
 
 const SITE_NAME = '紫微斗數台灣版';
 
@@ -100,6 +101,8 @@ export function App({colorMode}: AppProps) {
 
   return (
     <div className="site">
+      {/* 紙紋、花青暈開、乾筆（src/fx）：能力閘門成立才在閒置時載入，不成立時整層不下載 */}
+      <FxLayer />
       <a className="skip-link" href="#main">跳到主要內容</a>
       <header className="shell-bar">
         <div className="shell-bar-inner">

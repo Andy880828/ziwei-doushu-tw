@@ -39,8 +39,14 @@ export async function fillSolar(page: Page, b: SolarBirth): Promise<void> {
   await pick(page, '月', `${b.month} 月`);
   await page.getByRole('spinbutton', {name: '日'}).fill(String(b.day));
   await page.getByRole('radio', {name: '鐘點與縣市'}).check();
-  await page.getByRole('textbox', {name: '出生時間（當時鐘錶上的時間）'}).click();
-  await page.keyboard.type(b.clock);
+  const clock = page.getByLabel('鐘點', {exact: true});
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+    // 觸控裝置：這是原生選時器（單一 <input type=time>），不是分段輸入，直接填 HH:MM
+    await clock.fill(`${b.clock.slice(0, 2)}:${b.clock.slice(2)}`);
+  } else {
+    await clock.click();
+    await page.keyboard.type(b.clock);
+  }
   await page.getByRole('button', {name: /^出生地/}).click();
   await page.getByRole('option', {name: b.city, exact: true}).click();
   await page.getByRole('radio', {name: b.gender, exact: true}).check();

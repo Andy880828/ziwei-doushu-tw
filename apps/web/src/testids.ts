@@ -31,13 +31,8 @@ export const TID = {
   talkChat: 'talk-chat',
   talkAnswer: 'talk-answer',
   talkText: 'talk-text',
-  talkTool: 'talk-tool',
   /** 對話區的錯誤橫幅（Banner） */
   chatBanner: 'chat-banner',
-  // 出處卡
-  sourceCard: 'source-card',
-  sourceCardsFoot: 'source-cards-foot',
-  cardLicense: 'card-license',
   // 帳號
   quotaStatus: 'quota-status',
   chartRow: 'chart-row',
@@ -54,17 +49,19 @@ export const TID = {
   annotationMark: 'annotation-mark',
   /** 註記層 SVG 裡 AI 註記的花青暈染（data-branch 是哪一宮） */
   annotationWash: 'annotation-wash',
-  // P6-W7（小結卡；舊的 sourceCard／sourceCardsFoot 只剩 e2e 在用，W9 改完 e2e 後刪）
+  // P6-W7（小結卡）
   /** 一張小結卡（data-surface 是 A2UI 的 surfaceId） */
   summaryCard: 'summary-card',
   /** 卡上的宮位籤（data-palace 是宮位 id、data-focused） */
   cardPalace: 'card-palace',
   /** 卡上的引文（data-state 是 ok／unavailable、data-ni、data-unit） */
   cardQuote: 'card-quote',
+  /** 引文的授權短標（在 cardQuote 的 cite 裡） */
+  cardLicense: 'card-license',
   cardFollowUp: 'card-follow-up',
   /** 空狀態的起手問題 */
   starterQuestion: 'starter-question',
-  // P6-W9a（對話區；talkTool 已無元素：工具步驟不再列在畫面上，W9 改完 e2e 後刪）
+  // P6-W9a（對話區；工具步驟不再列在畫面上，只剩 talkProgress 給報讀器）
   /** 回答進行中的呼吸墨點（aria-hidden，沒有文字） */
   talkPending: 'talk-pending',
   /** 只給報讀器的進度（role=status，只報最新一個工具步驟） */

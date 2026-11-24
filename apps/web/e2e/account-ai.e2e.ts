@@ -1,4 +1,4 @@
-// 流程 b（未核可帳號問 AI 被拒，api 沒有送出 LLM 請求）、c（核可後問 AI：lookup_readings、出處卡、指盤、健康聲明）、
+// 流程 b（未核可帳號問 AI 被拒，api 沒有送出 LLM 請求）、c（核可後問 AI：小結卡引文、指盤、健康聲明）、
 // d（回答到一半取消，畫面不顯示成錯誤）、e（刪除單筆命盤、清空、刪除帳號，之後直接查資料庫）。
 // 用真閘道；花費從額度帳本的 usage 列加總（串流沒有花費標頭，由 api 用 usage 換算，見 AGENTS.md「LLM」）。
 // 同一個使用者依序走完，所以是 serial：前一步失敗，後面的直接跳過。
@@ -92,7 +92,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await log.check(info);
 });
 
-test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY 4.0 與來源、命盤被指到、健康聲明在畫面上', async ({page}, info) => {
+test('c 管理員核可 → 問 AI：小結卡引文帶 CC BY 4.0 與來源、命盤被指到、健康聲明在畫面上', async ({page}, info) => {
   const log = new ProblemLog(page);
   const admin = await adminContext();
   const r = await admin.post(`/api/admin/users/${user.id}/ai-approval`, {data: {grantUsd: '2'}});
@@ -112,40 +112,48 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
 
   const before = ledgerUsage(user.id);
   const t0 = Date.now();
-  await ask(page, '請看我的疾厄宮：先聚焦疾厄宮並點亮它的三方四正，再查詢健康主題的斷語，打開出處卡，用三句話回答。');
+  await ask(page, '請看我的疾厄宮：先聚焦疾厄宮並點亮它的三方四正，再查詢健康主題的斷語，用小結卡整理，用三句話回答。');
   const answer = page.getByTestId(TID.talkAnswer).last();
   await expect(answer).toHaveAttribute('data-status', 'done', {timeout: 200_000});
   const seconds = (Date.now() - t0) / 1000;
 
-  // 呼叫了 lookup_readings（工具說明是 tool-labels.ts 的「查詢「主題」的斷語」）
-  await expect(answer.getByTestId(TID.talkTool).filter({hasText: /^查詢「.+」的斷語$/}).first()).toBeVisible();
+  // 畫面不再列工具步驟（talkTool 已無元素）；進度只給報讀器，結束後是空字串。
+  // 有沒有呼叫 lookup_readings 改由結果證明：小結卡的引文要有內容（引文單元鍵只能來自 lookup_readings 的結果）
+  await expect(page.getByTestId(TID.talkProgress)).toHaveText('');
+  await expect(page.getByTestId(TID.talkPending)).toHaveCount(0);
   await expect(answer.getByTestId(TID.talkText).first()).not.toBeEmpty();
   // 命盤被指到：AI 用後端工具改了共享狀態（聚焦、三方四正），盤上看得到
-  await expect(answer.getByTestId(TID.talkTool).filter({hasText: /^(聚焦|點亮|畫出)/}).first()).toBeVisible();
   const pointed = await board.evaluate((el, palaceSel) => ({
     sanfang: el.hasAttribute('data-sanfang-on'),
     current: el.querySelector(palaceSel)?.getAttribute('aria-label') ?? null,
   }), `${tid(TID.palace)}[aria-current="true"]`);
   expect(pointed.sanfang || !(pointed.current ?? '').startsWith('命宮'), JSON.stringify(pointed)).toBe(true);
-  // 出處卡：載入完成、至少一則、授權 CC BY 4.0 與來源；倪師層 off，沒有倪師單元
-  const cards = page.getByRole('region', {name: '出處'});
-  await expect(cards).toHaveAttribute('data-state', 'ready', {timeout: 30_000});
-  const cardCount = await cards.getByTestId(TID.sourceCard).count();
+  // 小結卡：出現、宮位籤、至少一則引文載入完成、授權 CC BY 4.0 與來源；倪師層 off，沒有倪師單元
+  const cards = page.getByTestId(TID.summaryCard);
+  await expect(cards.first(), '模型沒有出小結卡（機率事件；重跑或調整問法）').toBeVisible({timeout: 30_000});
+  const lastCard = cards.last();
+  await expect(lastCard.getByTestId(TID.cardPalace).first()).toBeVisible();
+  const quotes = lastCard.getByTestId(TID.cardQuote);
+  await expect(quotes.first()).toBeVisible({timeout: 30_000});
+  await expect(lastCard.locator(`${tid(TID.cardQuote)}[data-state="unavailable"]`)).toHaveCount(0);
+  const cardCount = await quotes.count();
   expect(cardCount).toBeGreaterThan(0);
-  await expect(cards.getByRole('link', {name: /CC BY 4\.0/}).first()).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
-  // 來源行：繁體顯示名稱（登記表），不是圖譜檔的簡體加英文原字串
-  await expect(cards.getByTestId(TID.sourceCardsFoot)).toContainText(`來源：${DATASET_V4_DISPLAY_NAME}`);
-  const cardsText = (await cards.textContent()) ?? '';
-  expect(simplifiedResidue(cardsText), '出處卡不可有簡體字').toEqual([]);
+  // 盤上的註記編號與最新一張卡的宮位籤數量一致（同一份資料）
+  await expect(board.getByTestId(TID.annotationMark)).toHaveCount(await lastCard.getByTestId(TID.cardPalace).count());
+  await expect(lastCard.getByRole('link', {name: /CC BY 4\.0/}).first()).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
+  // 來源：繁體顯示名稱（登記表），不是圖譜檔的簡體加英文原字串（sourceCardsFoot 已無元素，來源在每則引文的 cite 裡）
+  const cardsText = (await lastCard.textContent()) ?? '';
+  expect(cardsText).toContain(DATASET_V4_DISPLAY_NAME);
+  expect(simplifiedResidue(cardsText), '小結卡不可有簡體字').toEqual([]);
   expect(cardsText).not.toMatch(/Ziwei|來源未登記/);
-  // 每則卡的授權標示：倪師層 off，全是一般單元，「授權 CC BY 4.0」
-  const licenseTexts = (await cards.getByTestId(TID.cardLicense).allTextContents()).map(withoutNewTabHint);
+  // 每則引文的授權標示：倪師層 off，全是一般單元，「授權 CC BY 4.0」
+  const licenseTexts = (await quotes.getByTestId(TID.cardLicense).allTextContents()).map(withoutNewTabHint);
   expect(licenseTexts).toEqual(Array(cardCount).fill('授權 CC BY 4.0'));
   // AI 回答顯示的文字沒有單元鍵（提示詞擋不住的部分由前端的 stripUnitKeys 擋；api 的計數另記）
   const shown = (await page.getByTestId(TID.talkText).allTextContents()).join(' ');
   expect(countUnitKeys(shown), '畫面上的 AI 文字不可有單元鍵').toBe(0);
-  await expect(cards.locator(`${tid(TID.sourceCard)}[data-ni]`)).toHaveCount(0);
-  await expect(cards).not.toContainText('倪海廈內容');
+  await expect(page.locator(`${tid(TID.cardQuote)}[data-ni]`)).toHaveCount(0);
+  await expect(lastCard).not.toContainText('倪師內容');
   await expect(page.getByTestId(TID.talkChat).getByTestId(TID.chatBanner)).toHaveCount(0);
   await shot(page, 'c-ai-answer');
   await expectNoSeriousA11y(page, info, 'chart-ai-answer');

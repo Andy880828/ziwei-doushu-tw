@@ -1,5 +1,5 @@
 // 流程 f：倪師層。預設 off → 改成 APP_NI_LAYER=on 重起 api（compose 的環境變數覆寫，.env 不動）→ 最後一定改回 off。
-// off 時「服務可以正常解讀、出處卡沒有倪師單元」由 account-ai.e2e.ts 的 c 用真閘道驗；這裡驗同一組查詢在兩種設定下輸出確實不同。
+// off 時「服務可以正常解讀、小結卡沒有倪師單元」由 account-ai.e2e.ts 的 c 用真閘道驗；這裡驗同一組查詢在兩種設定下輸出確實不同。
 //
 // 單元鍵是用圖譜檔（sha256 4ac31193…）對下面這張盤、健康主題、asOf 2026-01-01 實際查出來的（P5-2 報告附查法）：
 //   NC_KEYS   倪師層開啟時在讀本裡、關閉時被移除的單元（nc 分別是 mixed、pure、pure）
@@ -19,7 +19,7 @@ const PLAIN_KEY = 'content:10929';
 
 interface Cards {
   status: number;
-  body: {cards?: {key: string; nc: string; niContent: boolean; ncFree: boolean; license: string}[]; error?: {code: string; fields?: {path: string; code: string}[]}};
+  body: {cards?: {key: string; status: 'ok' | 'unavailable'; nc: string; niContent: boolean; ncFree: boolean; license: string}[]; error?: {code: string; fields?: {path: string; code: string}[]}};
 }
 
 /** 在頁面裡打出處卡端點（session cookie 是 Secure，要由瀏覽器送） */
@@ -33,8 +33,6 @@ async function sources(page: Page, chartId: string, units: string[]): Promise<Ca
 
 test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪師單元與 nc 標示；最後改回 off', async ({page}, info) => {
   const log = new ProblemLog(page);
-  log.allow(/response 400 GET \/api\/charts\/[0-9a-f-]+\/sources/, '倪師層 off 時查倪師單元，400 not_in_reading 是這個流程要驗的結果');
-  log.allow(/console error: Failed to load resource: the server responded with a status of 400/, '同上：瀏覽器對 400 一定會在 console 記一筆');
   const result: Record<string, unknown> = {};
   expect((await health()).knowledge).toEqual({status: 'ready', niLayer: 'off'});
 
@@ -53,13 +51,15 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
   expect(reg).toMatchObject({register: 201, chart: 201});
 
   try {
-    // off：一般單元查得到，沒有倪師標示；倪師單元被移除（400 not_in_reading，每一個鍵都被指出來）
+    // off：一般單元查得到，沒有倪師標示；倪師單元被移除（200，每一個鍵都是 unavailable）
     const offPlain = await sources(page, reg.chartId, [PLAIN_KEY]);
     expect(offPlain.status).toBe(200);
     expect(offPlain.body.cards!.map((c) => [c.nc, c.niContent])).toEqual([['none', false]]);
     const offNc = await sources(page, reg.chartId, NC_KEYS);
-    expect(offNc.status).toBe(400);
-    expect(offNc.body.error!.fields!.map((f) => f.code)).toEqual(['not_in_reading', 'not_in_reading', 'not_in_reading']);
+    // 自 W7 起單一單元取不到只壞那一則：整體 200，每個倪師單元是 status unavailable，且不帶任何內容欄位
+    expect(offNc.status).toBe(200);
+    expect(offNc.body.cards!.map((c) => [c.key, c.status])).toEqual(NC_KEYS.map((k) => [k, 'unavailable']));
+    expect(offNc.body.cards!.flatMap((c) => Object.keys(c).filter((k) => k !== 'key' && k !== 'status'))).toEqual([]);
     result.off = {plain: offPlain, nc: offNc};
 
     restartApi('on');
@@ -81,7 +81,7 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
       expect(t).toContain('禁止商用');
       expect(t, `${c.key} 不可是單獨的「授權 CC BY 4.0」`).not.toMatch(/^授權 CC BY 4\.0/);
     }
-    // 真的讓 AI 在 on 時打開出處卡：有倪師單元的卡，畫面上的授權標示不是單獨的 CC BY 4.0，也沒有簡體字
+    // 真的讓 AI 在 on 時用小結卡整理：有倪師單元的卡，畫面上的授權標示不是單獨的 CC BY 4.0，也沒有簡體字
     const userId = sql(`SELECT id FROM users WHERE username = '${name}';`)[0]![0]!;
     const admin = await adminContext();
     expect((await admin.post(`/api/admin/users/${userId}/ai-approval`, {data: {grantUsd: '1'}})).status()).toBe(200);
@@ -90,13 +90,14 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     await skipReveal(page);
     const input = page.getByTestId(TID.talkChat).locator('[contenteditable]');
     await input.click();
-    await page.keyboard.type('查詢健康主題的斷語，打開出處卡，請優先挑選標示「倪師內容」的單元，一句話回答。');
+    await page.keyboard.type('查詢健康主題的斷語，用小結卡整理，請優先挑選標示「倪師內容」的單元，一句話回答。');
     await page.keyboard.press('Enter');
     const answer = page.getByTestId(TID.talkAnswer).last();
     await expect(answer).toHaveAttribute('data-status', 'done', {timeout: 200_000});
-    const cards = page.getByRole('region', {name: '出處'});
-    await expect(cards).toHaveAttribute('data-state', 'ready', {timeout: 30_000});
-    const niCards = cards.locator(`${tid(TID.sourceCard)}[data-ni]`);
+    const cards = page.getByTestId(TID.summaryCard);
+    await expect(cards.first(), '模型沒有出小結卡（機率事件；重跑）').toBeVisible({timeout: 30_000});
+    await expect(page.getByTestId(TID.cardQuote).first()).toBeVisible({timeout: 30_000});
+    const niCards = page.locator(`${tid(TID.cardQuote)}[data-ni]`);
     expect(await niCards.count(), 'AI 沒有選到倪師單元，無法驗畫面上的授權標示（重跑或調整問法）').toBeGreaterThan(0);
     const niLicenses = (await niCards.getByTestId(TID.cardLicense).allTextContents()).map(withoutNewTabHint);
     for (const t of niLicenses) {
@@ -104,9 +105,9 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
       expect(t).toContain('CC BY-NC-SA 4.0');
       expect(t).not.toMatch(/^授權 CC BY 4\.0/);
     }
-    expect(simplifiedResidue((await cards.textContent()) ?? '')).toEqual([]);
+    expect(simplifiedResidue((await cards.allTextContents()).join(''))).toEqual([]);
     result.onCards = {niLicenses};
-    await shot(page, 'f-ni-on-source-cards');
+    await shot(page, 'f-ni-on-summary-card');
     // /about 在 on 時照樣有來源標註與倪師聲明（倪師聲明在 off 時也顯示，見 PROGRESS 待審 ⑨）
     await page.goto('/');
     await expectAboutAttribution(page);

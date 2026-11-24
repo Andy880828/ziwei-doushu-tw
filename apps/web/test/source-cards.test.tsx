@@ -206,7 +206,7 @@ describe('P6-W9a 對話區', () => {
     const dot = screen.getByTestId(TID.talkPending);
     expect(dot.getAttribute('aria-hidden')).toBe('true');
     expect(dot.textContent).toBe('');
-    expect(screen.queryAllByTestId(TID.talkTool)).toHaveLength(0);
+    expect(screen.queryAllByTestId('talk-tool')).toHaveLength(0);
     const progress = screen.getByTestId(TID.talkProgress);
     expect(progress.getAttribute('role')).toBe('status');
     expect(progress.textContent).toBe('查詢「事業職業」的斷語…');

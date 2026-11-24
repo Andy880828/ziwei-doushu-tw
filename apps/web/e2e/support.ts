@@ -60,6 +60,10 @@ export class ProblemLog {
   private allowed: {re: RegExp; why: string}[] = [];
 
   constructor(page: Page) {
+    // 2026-11-24 實測（本機 NVIDIA 驅動、headless Chromium 158）：只要頁面有 WebGL 畫布（fx 的紙紋與落墨），
+    // Chromium 就會記一則 warning「GL Driver Message … GPU stall due to ReadPixels」。沒有截圖與錄影時也有（開 / 首載即出現），
+    // 不是 e2e 工具造成；內容是驅動的效能提示，不是例外或失敗。只放行這一個固定句型，其餘 warning 照樣擋。
+    this.allow(/console warning: \[\.WebGL-[0-9a-fx]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/, 'Chromium 對 WebGL 畫布的驅動效能提示（fx 畫布存在就會有），非應用程式錯誤');
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') this.all.push({kind: 'console', text: `${m.type()}: ${m.text()} @ ${m.location().url}`});
     });

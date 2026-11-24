@@ -74,6 +74,16 @@ interface Props {
   signedIn: boolean | null;
 }
 
+/**
+ * 這個分頁裡已經自動生成過的盤（模組層級，不放在元件裡）。視窗寬度跨過窄版門檻時，桌機解讀欄與手機抽屜是兩棵不同的元件樹，
+ * 總覽會卸載重掛；放在 useRef 會在重掛後忘記，又送一次 run（P7-W11a e2e 實測，被後端 409 overview_exists 擋下，但前端不該靠它）。
+ */
+const AUTO_RAN = new Set<string>();
+/** 只給測試用：每個測試前清掉，避免同一個 chartId 在測試之間互相影響 */
+export function resetAutoRanForTests(): void {
+  AUTO_RAN.clear();
+}
+
 export function useOverview({session, signedIn}: Props): UseOverview {
   const chartId = session.saved?.id ?? null;
   const [operations, setOperations] = useState<unknown>(null);
@@ -85,7 +95,6 @@ export function useOverview({session, signedIn}: Props): UseOverview {
   const [pending, setPending] = useState<ReadonlySet<OverviewSectionId>>(new Set());
   const [problem, setProblem] = useState<RunProblem | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const autoRan = useRef<string | null>(null);
   const runAc = useRef<AbortController | null>(null);
   const metasRef = useRef(metas);
   metasRef.current = metas;
@@ -154,8 +163,8 @@ export function useOverview({session, signedIn}: Props): UseOverview {
           apply(out.response.operations, out.response.sections);
           setAutoGenerate(out.response.autoGenerate);
           setStatus('ready');
-          if (out.response.autoGenerate && autoRan.current !== chartId) {
-            autoRan.current = chartId;
+          if (out.response.autoGenerate && !AUTO_RAN.has(chartId)) {
+            AUTO_RAN.add(chartId);
             void run(chartId, undefined);
           }
           return;

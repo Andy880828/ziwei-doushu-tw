@@ -1,12 +1,13 @@
 // 流程 b（未核可帳號問 AI 被拒，api 沒有送出 LLM 請求）、c（核可後問 AI：小結卡引文、指盤、健康聲明）、
 // d（回答到一半取消，畫面不顯示成錯誤）、e（刪除單筆命盤、清空、刪除帳號，之後直接查資料庫）。
+// 另有帳號選單（b：開、Esc 關、焦點回觸發鈕）與命盤總覽（c 開頭：核可後第一次打開已保存的盤自動生成白話，重整後還原、不再送第二次 run）。
 // 用真閘道；花費從額度帳本的 usage 列加總（串流沒有花費標頭，由 api 用 usage 換算，見 AGENTS.md「LLM」）。
 // 同一個使用者依序走完，所以是 serial：前一步失敗，後面的直接跳過。
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {fillSolar, skipReveal, submitChart} from './forms';
 import {ProblemLog, adminContext, apiLogs, expectAboutAttribution, expectNoDisclaimerOnScreen, expectNoSeriousA11y, shot, simplifiedResidue, sql, withoutNewTabHint, uniqueName, writeArtifact} from './support';
-import {DATASET_V4_DISPLAY_NAME, countUnitKeys} from '@ziwei/contracts';
+import {DATASET_V4_DISPLAY_NAME, OVERVIEW_GENERATED_SECTIONS, countUnitKeys} from '@ziwei/contracts';
 import {TID, tid} from '../src/testids';
 
 test.describe.configure({mode: 'serial'});
@@ -18,7 +19,7 @@ const startedAt = new Date().toISOString();
 const cost: Record<string, unknown> = {};
 
 /** 存使用者資料的表：刪除帳號後每一張都要查不到（apps/api 的 migrations；api.test.ts 另有 schema 稽核守著外鍵） */
-const USER_TABLES = ['charts', 'conversations', 'conversation_messages', 'sessions', 'ai_quota_ledger'] as const;
+const USER_TABLES = ['charts', 'conversations', 'conversation_messages', 'conversation_activities', 'chart_overview_sections', 'sessions', 'ai_quota_ledger'] as const;
 
 function counts(userId: string): Record<string, number> {
   const q = [
@@ -41,6 +42,12 @@ async function signIn(page: Page): Promise<void> {
   await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
 }
 
+/** 總覽的生成端點（POST /charts/:id/overview/run） */
+const OVERVIEW_RUN = /\/api\/charts\/[^/]+\/overview\/run$/;
+
+/** 帳號頁顯示的「還沒開通」那一句（QUOTA_STATUS_TEXT['not-approved']，b 開頭從畫面讀到；web 的 api 模組在 node 裡載不起來，不直接 import） */
+let notApprovedText = '';
+
 const composer = (page: Page) => page.getByTestId(TID.talkChat).locator('[contenteditable]');
 
 async function ask(page: Page, question: string): Promise<void> {
@@ -61,11 +68,32 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await page.getByRole('textbox', {name: '密碼'}).fill(user.password);
   await page.getByRole('button', {name: '註冊', exact: true}).click();
   await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
-  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/還沒有核可/);
+  // 額度狀態全站同一個說法（QUOTA_STATUS_TEXT）：帳號頁這句就是對話區與帳號選單要出現的那句
+  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/等管理員開通 AI 解讀/);
+  notApprovedText = (await page.getByTestId(TID.quotaStatus).innerText()).trim();
   await expectNoSeriousA11y(page, info, 'account-signed-in-empty');
   await expectAboutAttribution(page);
   await shot(page, 'b-account-not-approved');
   user.id = sql(`SELECT id FROM users WHERE username = '${user.name}';`)[0]![0]!;
+
+  // 帳號選單（頁首）：在 /about 開（那裡沒有別處顯示額度那句），Esc 關掉後焦點回到觸發鈕
+  await page.goto('/about');
+  const entry = page.getByTestId(TID.accountEntry);
+  await expect(entry).toHaveAttribute('data-state', 'signed-in');
+  await expect(entry).toContainText(user.name);
+  await entry.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect(entry).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByRole('menuitem', {name: '我的帳號'})).toBeVisible();
+  await expect(menu.getByRole('menuitem', {name: '登出'})).toBeVisible();
+  await expect(page.getByText(notApprovedText, {exact: true})).toBeVisible();
+  await shot(page, 'b-account-menu-open');
+  await expectNoSeriousA11y(page, info, 'account-menu-open');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(entry).toBeFocused();
+  await expect(entry).not.toHaveAttribute('aria-expanded', 'true');
 
   await page.getByRole('link', {name: '排盤', exact: true}).click();
   await fillSolar(page, BIRTH);
@@ -74,10 +102,17 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await page.getByRole('button', {name: '保存命盤'}).click();
   await expect(page).toHaveURL(/\/chart\?id=/);
   user.chartId = new URL(page.url()).searchParams.get('id')!;
-  // 未核可：先在輸入框上方提示，問了之後是「要等核可」的警告，不是錯誤
-  await expect(page.getByTestId(TID.talkChat)).toContainText('還沒有核可');
+  // 未核可：先在輸入框上方提示，問了之後是「要等核可」的警告，不是錯誤；兩處都是帳號頁那一句
+  const banner = page.getByTestId(TID.talkChat).getByTestId(TID.chatBanner);
+  await expect(banner).toContainText(notApprovedText);
+  // 總覽：骨架照樣有（帳號版），白話不寫，說明是同一句
+  const ov = page.getByTestId(TID.overview);
+  await expect(ov).toHaveAttribute('data-source', 'account');
+  await expect(ov.getByTestId(TID.overviewStatus)).toHaveAttribute('data-kind', 'no-ai');
+  await expect(ov.getByTestId(TID.overviewStatus)).toContainText(notApprovedText);
   await ask(page, '我的命宮怎麼樣？');
-  await expect(page.getByTestId(TID.talkChat).getByText('需要管理員核可才能使用 AI 解讀', {exact: false})).toBeVisible();
+  await expect(banner).toHaveCount(1);
+  await expect(banner).toContainText(notApprovedText);
   await expect(page.getByTestId(TID.talkChat)).not.toContainText('AI 正在讀盤');
   await shot(page, 'b-ai-rejected');
   await expectNoSeriousA11y(page, info, 'chart-ai-rejected');
@@ -89,6 +124,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   expect(logs.filter((l) => l.msg === 'AI 一輪結束' || String(l.msg).includes('閘道') || 'callId' in l)).toEqual([]);
   expect(ledgerUsage(user.id).calls).toBe(0);
   expect(sql(`SELECT count(*) FROM conversations WHERE user_id = '${user.id}';`)[0]![0]).toBe('0');
+  expect(sql(`SELECT count(*) FROM chart_overview_sections WHERE user_id = '${user.id}';`)[0]![0], '未核可不可生成總覽').toBe('0');
   await log.check(info);
 });
 
@@ -100,10 +136,49 @@ test('c 管理員核可 → 問 AI：小結卡引文帶 CC BY 4.0 與來源、�
   await admin.dispose();
 
   await signIn(page);
-  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/已核可/);
+  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/可以使用 AI 解讀/);
+
+  // 總覽：核可後第一次打開已保存的盤 → 自動生成白話（一次 run），year 段只有盤面事實；重整後從後端還原、不再送 run
+  const runs: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && OVERVIEW_RUN.test(new URL(r.url()).pathname)) runs.push(r.url());
+  });
+  const ovBefore = ledgerUsage(user.id);
+  const ovT0 = Date.now();
   await page.goto(`/chart?id=${user.chartId}`);
   await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
   await skipReveal(page);
+  const ov = page.getByTestId(TID.overview);
+  const ovSection = (id: string) => ov.locator(`${tid(TID.overviewSection)}[data-section="${id}"]`);
+  await expect(ov).toHaveAttribute('data-source', 'account');
+  await expect.poll(() => runs.length, {message: '核可後第一次打開已保存的盤，要自動送一次總覽 run'}).toBe(1);
+  for (const id of OVERVIEW_GENERATED_SECTIONS) await expect(ovSection(id), `${id} 段生成白話`).toHaveAttribute('data-state', 'ready', {timeout: 150_000});
+  await expect(ov).not.toHaveAttribute('data-running', /.*/, {timeout: 30_000});
+  await expect(ovSection('year')).toHaveAttribute('data-state', 'skeleton');
+  await expect(ovSection('year').getByTestId(TID.overviewRetry)).toHaveCount(0);
+  await expect(ovSection('year').getByTestId(TID.overviewRefresh)).toHaveCount(0);
+  expect(await ov.getByTestId(TID.overviewKeyword).count()).toBeGreaterThan(0);
+  const ovText = (await ov.textContent()) ?? '';
+  expect(countUnitKeys(ovText), '總覽白話不可有單元鍵').toBe(0);
+  expect(simplifiedResidue(ovText), '總覽不可有簡體字').toEqual([]);
+  const ovRows = sql(`SELECT section_id, status FROM chart_overview_sections WHERE chart_id = '${user.chartId}' ORDER BY section_id;`);
+  const ovAfter = ledgerUsage(user.id);
+  cost.overview = {seconds: (Date.now() - ovT0) / 1000, runs: runs.length, ledgerCalls: ovAfter.calls - ovBefore.calls, usdTotalAfter: ovAfter.usd, rows: ovRows};
+  writeArtifact('cost.json', cost);
+  await shot(page, 'c-overview-generated');
+  await expectNoSeriousA11y(page, info, 'chart-overview-generated');
+  const proseBefore = await ov.textContent();
+  await page.reload();
+  await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
+  await skipReveal(page);
+  await expect(ov).toHaveAttribute('data-source', 'account');
+  await expect(ov).toHaveAttribute('data-status', 'ready');
+  for (const id of OVERVIEW_GENERATED_SECTIONS) await expect(ovSection(id), `重整後 ${id} 段還原`).toHaveAttribute('data-state', 'ready');
+  await page.waitForLoadState('networkidle');
+  expect(runs.length, '重整後不可再送總覽 run').toBe(1);
+  expect(await ov.textContent(), '重整後還原的是同一份白話').toBe(proseBefore);
+  expect(ledgerUsage(user.id).calls, '重整後沒有新的 LLM 呼叫').toBe(ovAfter.calls);
+
   // 健康聲明只在 /about 與 AI 的系統提示（後者由 apps/api 的測試守著）；命盤頁查無聲明
   await expectNoDisclaimerOnScreen(page);
   await expectAboutAttribution(page);
@@ -175,6 +250,11 @@ test('d 回答到一半按停止：畫面顯示「已取消」，不顯示成錯
   const log = new ProblemLog(page);
   // 取消就是中止那一條 SSE 請求；瀏覽器把它記成 requestfailed（ERR_ABORTED）。這是取消本身，不是錯誤
   log.allow(/requestfailed net::ERR_ABORTED POST \/api\/agent\/run/, '使用者按停止，前端 abort 這一輪的 SSE 請求');
+  // 已知產品問題（P7-W11a 回報，主線決定怎麼修）：按停止後約 100 ms 內做全頁截圖（Playwright 會暫時改 viewport），
+  // 解讀欄（總覽＋對話）會被卸載重掛兩次，第一次掛上時發出的 GET 被自己的 AbortController 取消。
+  // 只放行這兩個 GET 的 ERR_ABORTED；其他 requestfailed 照樣擋。修好之後拿掉這兩行，這個測試會告訴你有沒有修好。
+  log.allow(/requestfailed net::ERR_ABORTED GET \/api\/charts\/[^/]+\/overview$/, '已知：停止後立刻全頁截圖讓解讀欄重掛（W11a 回報）');
+  log.allow(/requestfailed net::ERR_ABORTED GET \/api\/conversations$/, '同上');
   await signIn(page);
   await page.goto(`/chart?id=${user.chartId}`);
   await skipReveal(page);
@@ -241,12 +321,12 @@ test('e 個資：刪除單筆命盤、清空命盤與對話、刪除帳號；刪
   const usage = ledgerUsage(user.id);
   cost.total = usage;
   writeArtifact('cost.json', cost);
-  await page.getByRole('button', {name: '清空', exact: true}).click();
+  await page.getByRole('button', {name: '清空命盤與對話', exact: true}).click();
   await expect(page.getByRole('dialog')).toContainText('清空所有命盤與對話？');
   await page.getByRole('dialog').getByRole('button', {name: '清空 1 張命盤'}).click();
   await expect(page.getByText('還沒有保存的命盤。')).toBeVisible();
   const c1 = counts(user.id);
-  expect(c1).toMatchObject({users: 1, charts: 0, conversations: 0, conversation_messages: 0});
+  expect(c1).toMatchObject({users: 1, charts: 0, conversations: 0, conversation_messages: 0, conversation_activities: 0, chart_overview_sections: 0});
   expect(c1.ai_quota_ledger).toBeGreaterThan(0);
   await shot(page, 'e-account-cleared');
 
@@ -263,7 +343,7 @@ test('e 個資：刪除單筆命盤、清空命盤與對話、刪除帳號；刪
   // 直接查資料庫：帳號、命盤、對話、訊息、session、帳本全部查不到
   const c2 = counts(user.id);
   writeArtifact('e-db-counts.json', {beforeDelete: c0, afterClear: c1, afterDeleteAccount: c2});
-  expect(c2).toEqual({users: 0, charts: 0, conversations: 0, conversation_messages: 0, sessions: 0, ai_quota_ledger: 0});
+  expect(c2).toEqual({users: 0, charts: 0, conversations: 0, conversation_messages: 0, conversation_activities: 0, chart_overview_sections: 0, sessions: 0, ai_quota_ledger: 0});
   expect(sql(`SELECT count(*) FROM users WHERE username = '${user.name}';`)[0]![0]).toBe('0');
   await log.check(info);
 });

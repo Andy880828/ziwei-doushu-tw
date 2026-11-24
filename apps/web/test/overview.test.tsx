@@ -8,6 +8,7 @@ import {parseOverview, sectionTitle} from '../src/a2ui/overview';
 import {AskBridgeProvider, useRegisterAsk} from '../src/overview/ask-bridge';
 import {OverviewPanel} from '../src/overview/OverviewPanel';
 import {runOverview} from '../src/overview/run-overview';
+import {resetAutoRanForTests} from '../src/overview/use-overview';
 import {defaultBoardState} from '../src/chart/board-state';
 import type {ChartSession} from '../src/chart-session';
 import {TID} from '../src/testids';
@@ -84,6 +85,7 @@ function Registrar({send}: {send: (t: string) => void}) {
 }
 
 beforeEach(() => {
+  resetAutoRanForTests();
   authMock.value = {auth: {kind: 'anonymous'}, refresh: () => {}, quota: {kind: 'unknown'}, refreshQuota: () => {}};
 });
 afterEach(() => {
@@ -246,6 +248,23 @@ describe('OverviewPanel', () => {
     await waitFor(() => expect((screen.getAllByTestId(TID.overviewFollowUp)[0] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getAllByTestId(TID.overviewFollowUp)[0]!);
     expect(send).toHaveBeenCalledWith('這張盤整體的格局重點是什麼？');
+  });
+
+  it('卸載重掛（視窗跨過窄版門檻時桌機欄與手機抽屜互換）：同一張盤在這個分頁只自動送一次 run', async () => {
+    authMock.value = {...(authMock.value as object), auth: signedIn};
+    const sk = opsWith({});
+    const done = opsWith({career: 'ready'});
+    const {calls} = stubApi({
+      // 後端還沒寫入任何一列前，GET 都會說 autoGenerate true（重掛時第一輪可能還在跑）
+      get: () => json(200, {chartId: 'c', asOf: '2026-11-24', operations: sk.ops, sections: sk.metas, autoGenerate: true}),
+      run: () => sse([{type: 'RUN_STARTED'}, snapshot(done.ops, done.metas), {type: 'RUN_FINISHED', outcome: {type: 'success'}}]),
+    });
+    const first = render(<Harness session={savedSession} />);
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('/overview/run'))).toHaveLength(1));
+    first.unmount();
+    render(<Harness session={savedSession} />);
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('/overview') && !c.url.includes('/run')).length).toBeGreaterThanOrEqual(2));
+    expect(calls.filter((c) => c.url.includes('/overview/run'))).toHaveLength(1);
   });
 
   it('額度不能用（run 403）：說明現在該做什麼（找管理員），不是通用錯誤', async () => {

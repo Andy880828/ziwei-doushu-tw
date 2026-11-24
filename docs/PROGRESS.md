@@ -7,11 +7,11 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；只剩 W11（總驗收）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$3.08）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；只剩 W11（總驗收）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計約 US$3.64（W11a 的 e2e 有一部分是估計））。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 285/285；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
-  - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
-  - web 建置 gzip（P7-W9b 後）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 57.84、排盤頁 59.07、帳號頁 8.89、fx 9.96（延遲載入）、CSS 219.92，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
+  - `pnpm --filter @ziwei/web test` 286/286；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7-W11a 後 15/15（桌機 10、手機 5）；axe 21 個畫面違規 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
+  - web 建置 gzip（P7-W9b 後）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 57.84、排盤頁 59.07、帳號頁 8.89、fx 9.96（延遲載入）、CSS 219.92，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.1 KB／zstd 108.4，入口 JS br 97.7（P7-W11a 實量）。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
 - **下一步**：W11（總驗收、e2e、DESIGN.md、部署）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W9b 後）**：web 285/285；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.53 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 57.84、排盤頁 59.07、帳號頁 8.89、fx 9.96、CSS 219.92；另有紙紋貼圖 21 KB。
+7. **基準（P7-W11a 後）**：web 286/286；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.53 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 57.84、排盤頁 59.07、帳號頁 8.89、fx 9.96、CSS 219.92；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|

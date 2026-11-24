@@ -2,7 +2,8 @@
 // g（每個對外頁面的頁尾來源標註）、h（axe）、i（console／network）。不登入、不用 AI。
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
-import {centerValue, fillLunar, fillSolar, skipReveal, submitChart} from './forms';
+import {centerValue, fillLunar, fillSolar, openTalkSheet, skipReveal, submitChart} from './forms';
+import {OVERVIEW_SECTIONS} from '@ziwei/contracts';
 import {ProblemLog, expectAboutAttribution, expectNoDisclaimerOnScreen, expectNoSeriousA11y, shot} from './support';
 import {TID, tid} from '../src/testids';
 
@@ -47,7 +48,7 @@ test.describe('匿名', () => {
     expect(await centerValue(page, '出生鐘點')).toBe('臺北市 08:30');
     expect(await centerValue(page, '農曆')).toBe('五月廿三');
     expect(await centerValue(page, '時辰')).toBe('辰時');
-    expect(await centerValue(page, '排盤口徑')).toBe('台灣口徑');
+    expect(await centerValue(page, '宮名與排法')).toBe('台灣慣用');
     const board = page.getByRole('figure', {name: /十二宮命盤/});
     await expect(board.getByRole('region')).toHaveCount(12);
     await expect(board.getByRole('region', {name: /^交友宮/})).toHaveCount(1);
@@ -57,7 +58,7 @@ test.describe('匿名', () => {
     // 安星順序：第一次看這張盤會播放；跳過後可以重播
     await expect(page.getByText(/第 \d／5 步/)).toBeVisible();
     await skipReveal(page);
-    await page.getByRole('button', {name: '重播安星順序'}).click();
+    await page.getByRole('button', {name: '重看排盤過程'}).click();
     await expect(page.getByText(/第 \d／5 步/)).toBeVisible();
     await skipReveal(page);
 
@@ -81,19 +82,19 @@ test.describe('匿名', () => {
     // 手機：解讀區是 bottom sheet，展開到全高再掃一次（桌機沒有 sheet）
     const expand = page.getByRole('button', {name: '展開', exact: true});
     if (await expand.isVisible()) {
-      // 收起 → 半高 → 全高：每按一次「展開」往上一段，到全高鈕名變成「縮小」
-      const shrink = page.getByRole('button', {name: '縮小', exact: true});
+      // 收起 → 半高 → 全高：每按一次「展開」往上一段，到全高鈕名變成「收起」
+      const shrink = page.getByRole('button', {name: '收起', exact: true});
       for (let i = 0; i < 3 && !(await shrink.isVisible()); i++) {
         await expand.click();
         await page.waitForTimeout(600);
       }
       await expect(shrink).toBeVisible();
       await expectNoSeriousA11y(page, info, 'chart-sheet-expanded');
-      await page.getByRole('button', {name: '縮小', exact: true}).click();
+      await page.getByRole('button', {name: '收起', exact: true}).click();
     }
 
     // 鍵盤：關掉兩個開關後，只用 Tab／空白鍵／方向鍵重來一次。
-    // DOM 順序：三方四正 → 四化路徑 → 重播安星順序 → 十二宮 → 時間軸（時間層、大限、流年）→ 對話區
+    // DOM 順序：三方四正 → 四化路徑 → 重看排盤過程 → 十二宮 → 時間軸（時間層、大限、流年）→ 總覽（段標題、登入入口）→ 對話區
     await sanfang.click();
     await sihua.click();
     await expect(board).not.toHaveAttribute('data-sanfang-on', 'true');
@@ -106,7 +107,7 @@ test.describe('匿名', () => {
     await expect(sihua).toBeChecked();
     await expect(page.getByTestId(TID.marksCaption)).toContainText('生年四化的落點');
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', {name: '重播安星順序'})).toBeFocused();
+    await expect(page.getByRole('button', {name: '重看排盤過程'})).toBeFocused();
     // 十二宮只佔一個 Tab 停駐點（命宮），宮與宮之間用方向鍵
     await page.keyboard.press('Tab');
     await expect(board.getByRole('region', {name: /^命宮/})).toBeFocused();
@@ -119,10 +120,11 @@ test.describe('匿名', () => {
     // 聚焦移動：下方的宮位說明與三方四正都跟著換
     await expect(page.getByRole('heading', {level: 2, name: new RegExp(`^${movedPalace}`)})).toBeVisible();
     await expect(page.getByTestId(TID.marksCaption)).toContainText(`三方四正：本宮${movedPalace}`);
-    // 下一個 Tab 就離開命盤，先到時間軸的「本命」（不會卡在十二宮之間），再往下才是對話區的「登入或註冊」
+    // 下一個 Tab 就離開命盤，先到時間軸的「本命」（不會卡在十二宮之間），再往下是總覽的登入入口（各段標題之後），最後是對話區的「登入或註冊」
     await page.keyboard.press('Tab');
     await expect(page.getByRole('radio', {name: '本命'})).toBeFocused();
-    await tabUntil(page, page.getByRole('link', {name: '登入或註冊'}), 8);
+    await tabUntil(page, page.getByTestId(TID.overviewLogin), 16);
+    await tabUntil(page, page.getByTestId(TID.talkGuest).getByRole('link', {name: '登入或註冊'}), 8);
     await shot(page, 'a1-chart-keyboard');
     await expectAboutAttribution(page);
     await log.check(info);
@@ -171,6 +173,129 @@ test.describe('匿名', () => {
     await expect(page.getByRole('button', {name: '改用亮色'})).toBeVisible();
     await expectNoSeriousA11y(page, info, 'input-dark');
     await shot(page, 'g-input-dark');
+    await log.check(info);
+  });
+
+  test('a3 換流年與大限：‹ › 與選年換流年、12 段大限逐段可選；同一分頁第二張盤不自動播安星', async ({page}, info) => {
+    const log = new ProblemLog(page);
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    // 這個分頁的第一張盤：自動播
+    await expect(page.getByRole('button', {name: '跳過動畫', exact: true})).toBeVisible();
+    await skipReveal(page);
+    const board = page.getByRole('figure', {name: /十二宮命盤/});
+    const layerMing = board.locator(`${tid(TID.palace)}[data-layer-ming]`);
+    const layerMingBranch = async (): Promise<string> => {
+      await expect(layerMing).toHaveCount(1);
+      return (await layerMing.getAttribute('data-branch'))!;
+    };
+    const tabs = page.getByRole('radiogroup', {name: '時間層'});
+    // 本命：沒有時間層命宮
+    await expect(tabs.getByRole('radio', {name: '本命'})).toBeChecked();
+    await expect(layerMing).toHaveCount(0);
+
+    // 流年：預設今年（asOf 由後端給），‹ › 一次一年，流年命宮跟著換宮；也可以直接選年
+    await tabs.getByRole('radio', {name: '流年'}).click();
+    await expect(tabs.getByRole('radio', {name: '流年'})).toBeChecked();
+    const yearSel = page.getByRole('combobox', {name: '流年（農曆年）'});
+    await expect(yearSel).toBeVisible();
+    const y0 = Number(await yearSel.inputValue());
+    expect(y0).toBeGreaterThan(1990);
+    const b0 = await layerMingBranch();
+    await expect(board.getByTestId(TID.starLayerSihua)).toHaveCount(4);
+    const steps = page.getByRole('group', {name: '流年'});
+    await steps.getByRole('button', {name: '後一年'}).click();
+    await expect(yearSel).toHaveValue(String(y0 + 1));
+    expect(await layerMingBranch(), '流年命宮要隨年份換宮').not.toBe(b0);
+    await steps.getByRole('button', {name: '前一年'}).click();
+    await steps.getByRole('button', {name: '前一年'}).click();
+    await expect(yearSel).toHaveValue(String(y0 - 1));
+    expect(await layerMingBranch()).not.toBe(b0);
+    await yearSel.selectOption(String(y0 + 3));
+    await expect(yearSel).toHaveValue(String(y0 + 3));
+    await expect(board.getByTestId(TID.starLayerSihua)).toHaveCount(4);
+    await shot(page, 'a3-chart-yearly');
+    await expectNoSeriousA11y(page, info, 'chart-yearly');
+
+    // 大限：十二段，恰好一段是目前大限；每一段都選得到，選了那一段就有大限命宮
+    await tabs.getByRole('radio', {name: '大限'}).click();
+    const segGroup = page.getByRole('radiogroup', {name: '大限'});
+    const segs = segGroup.getByTestId(TID.timeSegment);
+    await expect(segs).toHaveCount(12);
+    await expect(segGroup.locator(`${tid(TID.timeSegment)}[data-current]`)).toHaveCount(1);
+    await expect(segGroup.getByTestId(TID.timeReason)).toHaveCount(0);
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const seg = segs.nth(i);
+      await seg.click();
+      await expect(seg).toHaveAttribute('aria-checked', 'true');
+      await expect(seg).toHaveAttribute('data-index', String(i));
+      seen.add(await layerMingBranch());
+    }
+    expect(seen.size, '十二段大限的命宮落在十二個不同的宮').toBe(12);
+    await shot(page, 'a3-chart-decadal');
+
+    // 回本命：時間層命宮消失
+    await tabs.getByRole('radio', {name: '本命'}).click();
+    await expect(layerMing).toHaveCount(0);
+
+    // 同一分頁的第二張盤：不自動播（chart/reveal.ts，P7-W10），直接是播完的狀態
+    await page.goto('/');
+    await fillLunar(page, LUNAR);
+    await submitChart(page);
+    await expect(page.getByRole('button', {name: '重看排盤過程'})).toBeVisible();
+    await expect(page.getByRole('button', {name: '跳過動畫', exact: true})).toHaveCount(0);
+    await expect(page.getByText(/第 \d／5 步/)).toHaveCount(0);
+    await log.check(info);
+  });
+
+  test('a4 匿名的命盤總覽：排完盤就有骨架（七段、各段盤面事實），沒有生成操作；點段標題盤面跟著聚焦', async ({page}, info) => {
+    const log = new ProblemLog(page);
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    await openTalkSheet(page);
+    const ov = page.getByTestId(TID.overview);
+    await expect(ov.getByRole('heading', {name: '命盤總覽'})).toBeVisible();
+    // 匿名＝只有骨架（零 LLM）：資料來源是 local，七段依 contracts 的順序，全是 skeleton
+    await expect(ov).toHaveAttribute('data-status', 'ready');
+    await expect(ov).toHaveAttribute('data-source', 'local');
+    const sections = ov.getByTestId(TID.overviewSection);
+    await expect(sections).toHaveCount(OVERVIEW_SECTIONS.length);
+    expect(await sections.evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual(OVERVIEW_SECTIONS.map((s) => s.id));
+    for (const s of OVERVIEW_SECTIONS) {
+      const sec = ov.locator(`${tid(TID.overviewSection)}[data-section="${s.id}"]`);
+      await expect(sec, `${s.id} 段`).toHaveAttribute('data-state', 'skeleton');
+      await expect(sec.getByTestId(TID.overviewFact).first(), `${s.id} 段的盤面事實`).toBeVisible();
+    }
+    // year 段：只有流年的盤面事實，沒有任何生成操作
+    const year = ov.locator(`${tid(TID.overviewSection)}[data-section="year"]`);
+    await expect(year.getByRole('heading', {name: '今年運勢'})).toBeVisible();
+    await expect(year.getByTestId(TID.overviewRetry)).toHaveCount(0);
+    await expect(year.getByTestId(TID.overviewRefresh)).toHaveCount(0);
+    await expect(year.getByTestId(TID.overviewPending)).toHaveCount(0);
+    // 匿名：整個總覽沒有生成操作與白話；只有一句「登入後…」與登入入口；追問停用（沒有對話面板）
+    await expect(ov.getByTestId(TID.overviewRetry)).toHaveCount(0);
+    await expect(ov.getByTestId(TID.overviewRefresh)).toHaveCount(0);
+    await expect(ov.getByTestId(TID.overviewKeyword)).toHaveCount(0);
+    await expect(ov.getByTestId(TID.overviewStatus)).toHaveAttribute('data-kind', 'guest');
+    await expect(ov.getByTestId(TID.overviewLogin)).toHaveAttribute('href', '/account');
+    const followUps = ov.getByTestId(TID.overviewFollowUp);
+    expect(await followUps.count()).toBeGreaterThan(0);
+    for (const f of await followUps.all()) await expect(f).toBeDisabled();
+    await shot(page, 'a4-overview-skeleton');
+    await expectNoSeriousA11y(page, info, 'chart-overview');
+
+    // 點段標題＝使用者自己的動作：盤面聚焦該宮並點亮三方四正
+    const board = page.getByRole('figure', {name: /十二宮命盤/});
+    const career = ov.locator(`${tid(TID.overviewSection)}[data-section="career"]`).getByRole('heading').getByRole('button');
+    await expect(career).toHaveAttribute('aria-pressed', 'false');
+    await career.click();
+    await expect(career).toHaveAttribute('aria-pressed', 'true');
+    await expect(board.getByRole('region', {name: /^事業宮/})).toHaveAttribute('aria-current', 'true');
+    await expect(board).toHaveAttribute('data-sanfang-on', 'true');
     await log.check(info);
   });
 });

@@ -86,6 +86,13 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     const admin = await adminContext();
     expect((await admin.post(`/api/admin/users/${userId}/ai-approval`, {data: {grantUsd: '1'}})).status()).toBe(200);
     await admin.dispose();
+    // 核可後第一次打開已保存的盤會自動生成總覽（約 US$0.12，與倪師層無關；總覽由 account-ai 的 c 驗）。
+    // 這裡攔下那一次 run、回後端「已經生成過」的 409（前端把 409 當成不用處理、重讀一次），省下這筆花費
+    log.allow(/response 409 POST \/api\/charts\/[^/]+\/overview\/run/, '本測試攔下總覽自動生成（route.fulfill 409），不是後端錯誤');
+    log.allow(/console error: Failed to load resource: the server responded with a status of 409/, '同上：瀏覽器對 409 一定會在 console 記一筆');
+    await page.route(/\/api\/charts\/[^/]+\/overview\/run$/, (route) =>
+      route.request().method() === 'POST' ? route.fulfill({status: 409, contentType: 'application/json', body: JSON.stringify({error: {code: 'overview_exists'}})}) : route.fallback(),
+    );
     await page.goto(`/chart?id=${reg.chartId}`);
     await skipReveal(page);
     const input = page.getByTestId(TID.talkChat).locator('[contenteditable]');
@@ -107,6 +114,11 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     }
     expect(simplifiedResidue((await cards.allTextContents()).join(''))).toEqual([]);
     result.onCards = {niLicenses};
+    // 花費（帳號刪除後帳本跟著刪，先記下來；報告用）
+    await expect(answer).toHaveAttribute('data-status', 'done');
+    const [usage] = sql(`SELECT count(*), coalesce(-sum(amount_usd), 0)::text FROM ai_quota_ledger WHERE user_id = '${userId}' AND kind = 'usage';`);
+    result.cost = {ledgerCalls: Number(usage![0]), usd: usage![1]};
+    writeArtifact('f-cost.json', result.cost);
     await shot(page, 'f-ni-on-summary-card');
     // /about 在 on 時照樣有來源標註與倪師聲明（倪師聲明在 off 時也顯示，見 PROGRESS 待審 ⑨）
     await page.goto('/');

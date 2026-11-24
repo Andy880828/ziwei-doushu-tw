@@ -12,13 +12,19 @@ import Anthropic from "@anthropic-ai/sdk";
 import { EventType, aggregateTokenUsage, contentToText, type Event, type Interrupt, type RunAgentInput, type TokenUsage } from "@ag-ui/core";
 import { resolveCallCost, type LlmCallRecord, type PriceTable } from "./cost.ts";
 import { CALL_ID_HEADER, classifyGatewayError } from "./gateway.ts";
-import { ASK_USER_TOOL, askUserDefinition, interruptFromAskUser, type BackendTool, type StateAdapter } from "./tools.ts";
+import { ASK_USER_TOOL, activityMessageId, askUserDefinition, interruptFromAskUser, type BackendTool, type StateAdapter, type ToolActivity } from "./tools.ts";
 import { ClaudeToAgui, toTokenUsage } from "./translate.ts";
 
 /** 還沒被回答的反問；呼叫端要跟對話紀錄一起保存，下一輪原樣帶回。 */
 export interface PendingInterrupt {
   toolUseId: string;
   interrupt: Interrupt;
+}
+
+/** 這一輪送出的一塊 activity，以及它屬於哪一次工具呼叫。 */
+export interface EmittedActivity extends ToolActivity {
+  toolUseId: string;
+  messageId: string;
 }
 
 /** 後端保存的 thread。 */
@@ -86,6 +92,11 @@ export interface AgentRunResult<S> {
   state: S;
   /** 這一輪每次 LLM 呼叫的用量紀錄（已交給 recordUsage）。 */
   calls: LlmCallRecord[];
+  /**
+   * 這一輪送出的 activity。它們不在 appendMessages 裡（那是給 Claude 的紀錄），呼叫端要另外保存，重整後才還原得出來。
+   * 只含「所屬的 assistant 訊息已經進了 appendMessages」的那些：中途取消時，沒有對應 tool_use 的 activity 不會出現在這裡。
+   */
+  activities: EmittedActivity[];
 }
 
 export const RUN_ERROR_MESSAGE = "AI 解讀暫時無法使用。";
@@ -105,6 +116,7 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
   const newUserMessageIds: string[] = [];
   const usage: TokenUsage[] = [];
   const calls: LlmCallRecord[] = [];
+  const activities: EmittedActivity[] = [];
   let pendingInterrupts: PendingInterrupt[] = [...thread.pendingInterrupts];
   let heldResults: Anthropic.ToolResultBlockParam[] = [...thread.heldResults];
   // 前端送來的狀態是起點（使用者可能在兩輪之間自己點了別的宮位）；驗證後有出入，第 3 步送快照校正
@@ -121,6 +133,7 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
     heldResults,
     state,
     calls,
+    activities,
   });
   const fail = (code: string): AgentRunResult<S> => {
     send({ type: EventType.RUN_ERROR, message: RUN_ERROR_MESSAGE, code, ...usageField() });
@@ -248,6 +261,7 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
     // 4. 執行工具。ask_user → 中斷；後端工具 → 執行、改狀態、送 STATE_DELTA 與結果
     const results: Anthropic.ToolResultBlockParam[] = [];
     const interrupts: PendingInterrupt[] = [];
+    const emitted: EmittedActivity[] = []; // 這則 assistant 訊息的工具送出的 activity；訊息附加之後才算數
     for (const block of msg.content) {
       if (block.type !== "tool_use") continue;
       if (block.name === ASK_USER_TOOL) {
@@ -269,6 +283,12 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
             state = r.stateChange.next;
             send({ type: EventType.STATE_DELTA, delta: r.stateChange.patch });
           }
+          if (r.activity && !isError) {
+            // 排在 STATE_DELTA 之後、TOOL_CALL_RESULT 之前：畫面先對齊狀態，再出現這塊內容
+            const act: EmittedActivity = { toolUseId: block.id, messageId: activityMessageId(block.id), activityType: r.activity.activityType, content: r.activity.content };
+            send({ type: EventType.ACTIVITY_SNAPSHOT, messageId: act.messageId, activityType: act.activityType, content: act.content, replace: true });
+            emitted.push(act);
+          }
         } catch (err) {
           if (signal.aborted) return result("aborted");
           logger.error("後端工具執行失敗", err, logFields({ tool: block.name, toolUseId: block.id }));
@@ -281,6 +301,7 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
     }
 
     append.push(assistant);
+    activities.push(...emitted);
     if (interrupts.length > 0) {
       // 這一輪到此為止：反問以中斷結束；同一則訊息裡已答完的結果暫存，等反問答完一起送回
       pendingInterrupts = interrupts;

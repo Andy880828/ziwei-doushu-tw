@@ -37,6 +37,28 @@ describe("官方 JSON Schema（形狀）", () => {
   });
 });
 
+// activity（P6：工具送出的結構化內容，例如 A2UI surface）
+const activity = { type: "ACTIVITY_SNAPSHOT", messageId: "act_1", activityType: "a2ui-surface", content: { a2ui_operations: [] }, replace: true };
+const withActivity = [good[0], activity, ...good.slice(1)];
+
+describe("ACTIVITY_SNAPSHOT", () => {
+  it("合格：形狀與順序都通過，content 內部的鍵不受限", async () => {
+    expect(checkEventShapes(withActivity)).toEqual([]);
+    expect(await checkEventSequence(withActivity)).toBeNull();
+  });
+  it("事件本身多一個欄位、content 不是物件、缺 activityType，都紅在該事件", () => {
+    const bad = [good[0], { ...activity, toolUseId: "x" }, { ...activity, content: "x" }, { type: "ACTIVITY_SNAPSHOT", messageId: "a", content: {} }, good[4]];
+    const v = checkEventShapes(bad);
+    expect(v.map((x) => x.index)).toEqual([1, 2, 3]);
+    expect(v[0]?.errors.join()).toMatch(/toolUseId/u);
+    expect(v[2]?.errors.join()).toMatch(/activityType/u);
+  });
+  it("在 RUN_STARTED 之前、或 RUN_FINISHED 之後送出，順序檢查會紅", async () => {
+    expect(await checkEventSequence([activity, ...good])).toMatch(/RUN_STARTED/u);
+    expect(await checkEventSequence([...good, activity])).not.toBeNull();
+  });
+});
+
 describe("@ag-ui/client 的 verifyEvents（順序）", () => {
   it("合格的事件串通過", async () => {
     expect(await checkEventSequence(good)).toBeNull();

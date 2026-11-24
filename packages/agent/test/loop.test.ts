@@ -1,10 +1,13 @@
 // agent 迴圈：用錄好的 Claude 串流（test/fixtures，由 record-fixtures.ts 真的打閘道錄下）重播，不打真的閘道。
 // 每個情境送出的事件都要過兩道契約檢查：官方 JSON Schema（形狀）與 verifyEvents（順序）。
-import type { Event } from "@ag-ui/core";
+import { AbstractAgent } from "@ag-ui/client";
+import type { BaseEvent, Event } from "@ag-ui/core";
+import { from, type Observable } from "rxjs";
 import { describe, expect, it } from "vitest";
 import { checkEventSequence, checkEventShapes } from "../src/contract.ts";
 import { runAgent, RUN_ERROR_MESSAGE, type ThreadSnapshot } from "../src/loop.ts";
 import type { AgentRunResult } from "../src/loop.ts";
+import { activityMessageId, type BackendTool } from "../src/tools.ts";
 import { EMPTY_THREAD, harness, loadFixture, lookupPalace, replayFetch, runInput, setTimeLayer, type TestState } from "./support.ts";
 
 /** 從錄好的 SSE 取最後一個 message_delta 的 usage（閘道回報的累計值）。 */
@@ -110,6 +113,15 @@ describe("純文字（含 thinking）", () => {
   });
 });
 
+// 帶 activity 的替身工具：沿用 set_time_layer 的定義，所以錄好的 tool-state 夾具照樣能重播
+const CARD = { activityType: "a2ui-surface", content: { a2ui_operations: [{ createSurface: { surfaceId: "s1" } }] } } as const;
+const withCard: BackendTool<TestState> = {
+  definition: setTimeLayer.definition,
+  async run(input, ctx) {
+    return { ...(await setTimeLayer.run(input, ctx)), activity: CARD };
+  },
+};
+
 describe("後端工具與 STATE_DELTA、含 thinking 的多輪往返", () => {
   it("工具結果與 STATE_DELTA 在同一輪送達；上一次回應的 content（含 thinking 簽章）原樣放回", async () => {
     const fx = loadFixture("tool-state");
@@ -140,6 +152,73 @@ describe("後端工具與 STATE_DELTA、含 thinking 的多輪往返", () => {
     expect(new Set(h.records.map((x) => x.litellmCallId)).size).toBe(2);
     const fin = h.events.at(-1) as { usage?: unknown[] };
     expect(fin.usage).toHaveLength(1); // 同一個模型的兩次呼叫合併成一筆
+  });
+
+  it("工具帶 activity：ACTIVITY_SNAPSHOT 排在 STATE_DELTA 之後、該工具的結果之前；不進給 Claude 的紀錄，另外回給呼叫端保存", async () => {
+    const fx = loadFixture("tool-state");
+    const rp = replayFetch(fx.responses);
+    const h = harness(rp.fetch, { tools: [lookupPalace, withCard] });
+    const r = await runAgent(runInput({ userText: "切大限、查財帛宮" }), EMPTY_THREAD, h.deps);
+
+    expect(r.outcome).toBe("success");
+    await expectContract(h.events);
+    expect(count(h.events, "ACTIVITY_SNAPSHOT")).toBe(1);
+    const act = h.events.find((e) => e.type === "ACTIVITY_SNAPSHOT") as { messageId: string; activityType: string; content: unknown; replace?: boolean };
+    const toolUse = (r.appendMessages[1]!.content as { type: string; id?: string; name?: string }[]).find((b) => b.type === "tool_use" && b.name === "set_time_layer");
+    expect(act).toMatchObject({ messageId: activityMessageId(toolUse!.id!), activityType: "a2ui-surface", replace: true });
+    const at = (t: string, pred: (e: Event) => boolean = () => true): number => h.events.findIndex((e) => e.type === t && pred(e));
+    const resultIdx = at("TOOL_CALL_RESULT", (e) => (e as { toolCallId?: string }).toolCallId === toolUse!.id);
+    expect(at("STATE_DELTA")).toBeLessThan(at("ACTIVITY_SNAPSHOT"));
+    expect(at("ACTIVITY_SNAPSHOT")).toBeLessThan(resultIdx);
+    // 給 Claude 的紀錄裡沒有 activity 的內容；呼叫端另外拿到一份
+    expect(JSON.stringify(rp.requests[1]!.messages)).not.toContain("a2ui_operations");
+    expect(r.activities).toEqual([{ toolUseId: toolUse!.id, messageId: act.messageId, activityType: "a2ui-surface", content: act.content }]);
+  });
+
+  it("工具回報失敗時不送 activity", async () => {
+    const fx = loadFixture("tool-state");
+    const failing: BackendTool<TestState> = { definition: setTimeLayer.definition, run: () => ({ content: "不支援的時間層", isError: true, activity: CARD }) };
+    const h = harness(replayFetch(fx.responses).fetch, { tools: [lookupPalace, failing] });
+    const r = await runAgent(runInput({ userText: "切大限、查財帛宮" }), EMPTY_THREAD, h.deps);
+    expect(count(h.events, "ACTIVITY_SNAPSHOT")).toBe(0);
+    expect(r.activities).toEqual([]);
+  });
+
+  it("取消：activity 已經送出，但所屬的 assistant 訊息沒進紀錄 → 不回給呼叫端保存", async () => {
+    const fx = loadFixture("tool-state");
+    const h = harness(replayFetch(fx.responses).fetch);
+    // 同一則訊息有兩個工具呼叫：哪個排後面，就讓它在執行時斷線
+    const order = [...fx.responses[0]!.body.matchAll(/"name":"(set_time_layer|lookup_palace)"/gu)].map((m) => m[1]);
+    expect(order).toHaveLength(2);
+    const abort = (): { content: string } => (h.controller.abort(), { content: "x" });
+    const cardFirst = order[0] === "set_time_layer";
+    const tools: BackendTool<TestState>[] = cardFirst
+      ? [{ definition: setTimeLayer.definition, run: () => ({ content: "好", activity: CARD }) }, { definition: lookupPalace.definition, run: abort }]
+      : [{ definition: lookupPalace.definition, run: () => ({ content: "好", activity: CARD }) }, { definition: setTimeLayer.definition, run: abort }];
+    const r = await runAgent(runInput({ userText: "切大限、查財帛宮" }), EMPTY_THREAD, { ...h.deps, tools });
+    expect(r.outcome).toBe("aborted");
+    expect(count(h.events, "ACTIVITY_SNAPSHOT")).toBe(1); // 斷線前確實送出過
+    expect(r.activities).toEqual([]);
+    expect(r.appendMessages.map((m) => m.role)).toEqual(["user"]);
+  });
+
+  it("官方 client 收到 ACTIVITY_SNAPSHOT：onActivitySnapshotEvent 觸發，訊息清單多一則 role 為 activity 的訊息", async () => {
+    const fx = loadFixture("tool-state");
+    const h = harness(replayFetch(fx.responses).fetch, { tools: [lookupPalace, withCard] });
+    await runAgent(runInput({ userText: "切大限、查財帛宮" }), EMPTY_THREAD, h.deps);
+
+    class Replay extends AbstractAgent {
+      run(): Observable<BaseEvent> {
+        return from(h.events as BaseEvent[]);
+      }
+    }
+    const agent = new Replay({ threadId: "thread-1" });
+    const seen: string[] = [];
+    await agent.runAgent({ runId: "run-1" }, { onActivitySnapshotEvent: ({ event }) => void seen.push(event.activityType) });
+    expect(seen).toEqual(["a2ui-surface"]);
+    const activityMessages = agent.messages.filter((m) => m.role === "activity");
+    expect(activityMessages).toHaveLength(1);
+    expect(activityMessages[0]).toMatchObject({ id: (h.events.find((e) => e.type === "ACTIVITY_SNAPSHOT") as { messageId: string }).messageId, activityType: "a2ui-surface", content: CARD.content });
   });
 
   it("工具丟出例外 → RUN_ERROR tool_failed，log 帶錯誤物件，例外訊息不交給模型", async () => {

@@ -3,8 +3,8 @@ export { CALL_ID_HEADER, classifyGatewayError, createGatewayClient, readAgentCon
 export type { AgentConfig, GatewayConfig, GatewayErrorCategory, GatewayErrorInfo } from "./gateway.ts";
 export { COST_HEADER, formatScaled, parseDecimal, parsePriceTable, resolveCallCost, toLedgerUsage } from "./cost.ts";
 export type { CallCost, LedgerUsage, LlmCallRecord, ModelPrice, PriceTable, ResolveCostInput } from "./cost.ts";
-export { ASK_USER_TOOL, askUserDefinition, interruptFromAskUser } from "./tools.ts";
-export type { BackendTool, StateAdapter, StateChange, ToolContext, ToolResult } from "./tools.ts";
+export { ASK_USER_TOOL, activityMessageId, askUserDefinition, interruptFromAskUser } from "./tools.ts";
+export type { BackendTool, StateAdapter, StateChange, ToolActivity, ToolContext, ToolResult } from "./tools.ts";
 export { RUN_ERROR_MESSAGE, runAgent } from "./loop.ts";
-export type { AgentDeps, AgentLogger, AgentOptions, AgentOutcome, AgentRunResult, PendingInterrupt, ThreadSnapshot } from "./loop.ts";
+export type { AgentDeps, AgentLogger, AgentOptions, AgentOutcome, AgentRunResult, EmittedActivity, PendingInterrupt, ThreadSnapshot } from "./loop.ts";
 export { ClaudeToAgui, toTokenUsage } from "./translate.ts";

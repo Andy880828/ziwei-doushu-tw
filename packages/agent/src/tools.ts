@@ -12,12 +12,27 @@ export interface StateChange<S> {
   patch: JsonPatchOperation[];
 }
 
+/**
+ * 工具要在對話串流裡放一塊結構化內容（例如 A2UI surface）。迴圈以 ACTIVITY_SNAPSHOT 送出。
+ * 這塊內容只給畫面：不進送給 Claude 的對話紀錄（模型看到的是 content），前端也不會把它送回來。
+ */
+export interface ToolActivity {
+  /** 前端依它決定用哪個渲染器；不認得的型別前端要忽略。 */
+  activityType: string;
+  content: Record<string, unknown>;
+}
+
 export interface ToolResult<S> {
   /** 給模型看的結果（同時以 TOOL_CALL_RESULT 送給前端）。查不到就明說查不到，不要回空字串。 */
   content: string;
   isError?: boolean;
   stateChange?: StateChange<S>;
+  /** isError 為 true 時會被忽略：失敗的工具不該在畫面上留下東西。 */
+  activity?: ToolActivity;
 }
+
+/** activity 訊息的 id 由 tool_use id 決定：同一個工具呼叫永遠對到同一塊內容，重整後還原時也用它。不可與文字訊息的 id 重複（client 會略過）。 */
+export const activityMessageId = (toolUseId: string): string => `act_${toolUseId}`;
 
 export interface ToolContext<S> {
   state: Readonly<S>;

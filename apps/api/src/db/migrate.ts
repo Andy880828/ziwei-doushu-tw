@@ -27,6 +27,16 @@ export class MigrationError extends Error {
   override name = "MigrationError";
 }
 
+/**
+ * migration 的 checksum：換行先正規化成 LF 再算。
+ * Windows 上 core.autocrlf=true 時，同一個 commit 在不同 checkout（主工作樹、git worktree、Docker 建置）
+ * 會得到 LF 或 CRLF 兩種位元組，直接雜湊會讓已套用的 migration 被誤判成「被改過」（P6-W7 實測）。
+ * 既有資料庫存的都是 LF 版的雜湊，所以正規化後與舊紀錄相容。另由 .gitattributes 讓 *.sql 一律 LF。
+ */
+export function migrationChecksum(sql: string): string {
+  return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
+}
+
 export function listMigrations(dir: string = DIR): MigrationFile[] {
   const names = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
   if (names.length === 0) throw new MigrationError(`${dir} 底下沒有任何 migration 檔`);
@@ -38,7 +48,7 @@ export function listMigrations(dir: string = DIR): MigrationFile[] {
     if (seen.has(version)) throw new MigrationError(`migration 版本號重複：${version}`);
     seen.add(version);
     const sql = readFileSync(dir + name, "utf8");
-    return { version, name, sql, checksum: createHash("sha256").update(sql).digest("hex") };
+    return { version, name, sql, checksum: migrationChecksum(sql) };
   });
 }
 

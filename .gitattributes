@@ -1,0 +1,3 @@
+# migration 的 checksum 是對檔案內容算的；Windows 的 core.autocrlf 會讓不同 checkout 拿到 CRLF 或 LF。
+# 一律以 LF checkout（apps/api/src/db/migrate.ts 的 migrationChecksum 另外會正規化換行）。
+apps/api/src/db/migrations/*.sql text eol=lf

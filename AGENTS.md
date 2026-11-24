@@ -128,6 +128,7 @@
 
 - 本機部署用 `deploy/compose.yml`（`pnpm deploy:local:up`）。上 homelab 正式服由使用者決定時間，不可以自己推到遠端。
 - **API 放在反向代理後面時，一定要設 `APP_TRUST_PROXY`。** 不設的話，所有人看起來都是代理的位址，速率限制會變成全站共用一個額度（P5-1 實測）。
+- **開發庫（127.0.0.1:54330 的 `ziwei`）是共用的**：在一個 worktree 套了新 migration，其他程式碼較舊的 api（主工作樹或別的 worktree）會以「資料庫比程式新」拒絕啟動（P7-W7a 實測）。平行的子 agent 要試新 migration 就另建臨時資料庫，用完刪掉；整合測試本來就各用自己的 `ziwei_test_*`。
 - **e2e**：`pnpm e2e` 對著本機部署跑（要先 `deploy:local:up`），要設 `E2E_ADMIN_PASSWORD_FILE`（密碼檔路徑，不放密碼本身）。它會真的註冊帳號；註冊每個 IP 每小時限 10 次，一小時內重跑到第 6 次會被擋。它也會呼叫真閘道、會花錢。
 - SSE 經過代理不可以被緩衝，Caddy 要設 `flush_interval -1`。量串流時要看文字事件的到達時間分佈，不能只看第一個事件到了沒有。
 

@@ -21,6 +21,7 @@ import { RateLimiter } from "./http/rate-limit.ts";
 import { AGENT_RUNTIME, CHART_COMPUTE, DB, KNOWLEDGE, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
 import type { KnowledgeRuntime } from "./knowledge/runtime.ts";
 import { SourcesController } from "./knowledge/sources.controller.ts";
+import { OverviewController } from "./overview/overview.controller.ts";
 import { NestLoggerAdapter, requestContext, type Logger } from "./logging/logger.ts";
 
 const MINUTE = 60_000;
@@ -44,7 +45,7 @@ class ApiModule {
   static create(db: Db, log: Logger, limits: RateLimits, agent: AgentRuntimeResult, knowledge: KnowledgeRuntime, compute: ComputeChart): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [AuthController, AdminController, ChartComputeController, CalendarController, ChartsController, ConversationsController, AgentController, SourcesController],
+      controllers: [AuthController, AdminController, ChartComputeController, CalendarController, ChartsController, ConversationsController, AgentController, SourcesController, OverviewController],
       providers: [
         { provide: DB, useValue: db },
         { provide: LOGGER, useValue: log },

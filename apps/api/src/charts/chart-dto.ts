@@ -111,6 +111,16 @@ export function asOfInRange(s: string): Ymd | null {
   return { year, month, day };
 }
 
+const TAIPEI_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** 「今天」的唯一換算：把一個時間點換成台灣日期與其農曆年。讀時鐘的一方（端點）只讀一次，再把結果往下傳。 */
+export function taipeiToday(at: Date): { ymd: string; asOf: Ymd; lunarYear: number } {
+  const ymd = TAIPEI_DATE.format(at);
+  const [year, month, day] = ymd.split("-").map(Number) as [number, number, number];
+  const asOf = { year, month, day };
+  return { ymd, asOf, lunarYear: solarToLunar(asOf).year };
+}
+
 /** 流年可選範圍（農曆年序號，含頭尾）：出生那一年起最多 120 年，止於曆法表最後一年之前。toTimeLayers 與 AI 的 chart-view 共用這一個決定點。 */
 export function yearRangeOf(birthLunarYear: number): { min: number; max: number } {
   return { min: birthLunarYear, max: Math.min(birthLunarYear + 119, CALENDAR_RANGE.last[0] - 1) };

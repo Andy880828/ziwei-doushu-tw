@@ -17,7 +17,7 @@ import { Body, Controller, Inject, Post, Res } from "@nestjs/common";
 import type Anthropic from "@anthropic-ai/sdk";
 import { EventType, type Event } from "@ag-ui/core";
 import { RUN_ERROR_MESSAGE, runAgent, type AgentRunResult, type PendingInterrupt, type ThreadSnapshot } from "@ziwei/agent";
-import { solarToLunar } from "@ziwei/engine";
+import { taipeiToday } from "../charts/chart-dto.ts";
 import type { Response } from "express";
 import type { UserRow } from "../accounts/users.repo.ts";
 import { getChart } from "../charts/charts.repo.ts";
@@ -38,13 +38,10 @@ import { RUN_LIMITS, type AgentRuntimeResult } from "./runtime.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
 import { uiStateAdapter } from "./ui-state.ts";
 
-const TAIPEI_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
-
-/** 「現在」只在這裡讀一次（後端換算成台灣日期），引擎、圖譜查詢與迴圈都不讀時鐘。 */
+/** 「現在」只在這裡讀一次（換算在 chart-dto.ts 的 taipeiToday），引擎、圖譜查詢與迴圈都不讀時鐘。 */
 function todayInTaipei(): { todayTaipei: string; lunarYearToday: number; asOf: { year: number; month: number; day: number } } {
-  const todayTaipei = TAIPEI_DATE.format(new Date());
-  const [year, month, day] = todayTaipei.split("-").map(Number) as [number, number, number];
-  return { todayTaipei, lunarYearToday: solarToLunar({ year, month, day }).year, asOf: { year, month, day } };
+  const t = taipeiToday(new Date());
+  return { todayTaipei: t.ymd, lunarYearToday: t.lunarYear, asOf: t.asOf };
 }
 
 const isTerminal = (e: Event): boolean => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR;

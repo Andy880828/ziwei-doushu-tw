@@ -23,6 +23,13 @@ export interface Script {
    * 不給就照舊（每個文字區塊兩段、同步寫完）。用來守「api 不把串流聚成一團」（見 agent.test.ts 的「串流不聚團」）。
    */
   paced?: { chunks: number; deltaIntervalMs: number };
+  /** 回一個 HTTP 錯誤（JSON 本體，LiteLLM 的外形），不送串流。message 是哨兵：測試斷言它不進 log、不進回應 */
+  error?: { status: number; type: string; code: string; message: string };
+  /**
+   * 這個劇本只回給符合條件的請求（平行呼叫時請求到達的順序不固定，用內容對回劇本）。
+   * 不給＝符合任何請求。取劇本時取佇列裡第一個符合的。
+   */
+  match?: (body: RecordedRequest["body"]) => boolean;
 }
 
 export interface RecordedRequest {
@@ -105,10 +112,12 @@ export async function startFakeGateway(): Promise<FakeGateway> {
         res.writeHead(404).end();
         return;
       }
-      const s = queue.shift();
+      const parsed = JSON.parse(raw) as RecordedRequest["body"];
+      const at = queue.findIndex((q) => !q.match || q.match(parsed));
+      const s = at >= 0 ? queue.splice(at, 1)[0] : undefined;
       const callId = s?.noCallId ? null : randomUUID();
       let resolveClosed!: () => void;
-      const rec: RecordedRequest = { body: JSON.parse(raw) as RecordedRequest["body"], callId, closedEarly: false, closed: new Promise((r) => (resolveClosed = r)) };
+      const rec: RecordedRequest = { body: parsed, callId, closedEarly: false, closed: new Promise((r) => (resolveClosed = r)) };
       requests.push(rec);
       res.on("close", () => {
         if (!res.writableEnded) rec.closedEarly = true;
@@ -117,6 +126,12 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       if (!s) {
         // 劇本用完代表 API 多送了一次 LLM 請求：回 500，讓測試因為事件或請求數不符而紅
         res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: { type: "fake_gateway_no_script", code: "500", message: "替身閘道沒有劇本了" } }));
+        return;
+      }
+      if (s.error) {
+        const headers: Record<string, string> = { "content-type": "application/json" };
+        if (callId) headers["x-litellm-call-id"] = callId;
+        res.writeHead(s.error.status, headers).end(JSON.stringify({ error: { type: s.error.type, code: s.error.code, message: s.error.message } }));
         return;
       }
       void play(res, s, callId);

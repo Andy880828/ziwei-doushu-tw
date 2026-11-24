@@ -8,3 +8,5 @@ export type { BackendTool, StateAdapter, StateChange, ToolActivity, ToolContext,
 export { RUN_ERROR_MESSAGE, runAgent } from "./loop.ts";
 export type { AgentDeps, AgentLogger, AgentOptions, AgentOutcome, AgentRunResult, EmittedActivity, PendingInterrupt, ThreadSnapshot } from "./loop.ts";
 export { ClaudeToAgui, toTokenUsage } from "./translate.ts";
+export { callSingle } from "./single.ts";
+export type { SingleCallDeps, SingleCallOutcome, SingleCallRequest } from "./single.ts";

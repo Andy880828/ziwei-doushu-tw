@@ -60,6 +60,11 @@ function yearFacts(chart: ChartDto, t: Extract<TimeLayersDto, { kind: "resolved"
  * 後端不讀時鐘，也不編一個「今年」。
  */
 export function buildOverviewSkeleton(chart: ChartDto, timeLayers: TimeLayersDto): OverviewOperations {
+  return toOverviewOperations(overviewSkeletonSpecs(chart, timeLayers));
+}
+
+/** 骨架的組版輸入（每段 skeleton、只有事實）。W7a 的總覽端點在這份上換入已存的白話，再交給 toOverviewOperations。 */
+export function overviewSkeletonSpecs(chart: ChartDto, timeLayers: TimeLayersDto): { asOf: string | null; sections: OverviewSectionSpec[] } {
   const resolved = timeLayers.kind === "resolved" ? timeLayers : null;
   const sections: OverviewSectionSpec[] = [];
   for (const s of OVERVIEW_SECTIONS) {
@@ -73,5 +78,5 @@ export function buildOverviewSkeleton(chart: ChartDto, timeLayers: TimeLayersDto
     if (palace === "ming") facts.push({ fact: "ju", wuxingJu: chart.wuxingJu });
     sections.push({ section: s.id, state: "skeleton", facts });
   }
-  return toOverviewOperations({ asOf: resolved === null ? null : ymdString(resolved.asOf), sections });
+  return { asOf: resolved === null ? null : ymdString(resolved.asOf), sections };
 }

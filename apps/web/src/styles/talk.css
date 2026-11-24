@@ -199,8 +199,8 @@
 .card-quote {
   margin: 0;
   padding-inline-start: var(--spacing-3);
-  border-inline-start: 4px solid var(--ziwei-annotation);
-  border-radius: 3px;
+  /* 引文左側一道花青筆觸（方向契約）；不是框，所以沒有圓角與底色 */
+  border-inline-start: 3px solid var(--ziwei-huaqing);
 }
 .card-quote-text {
   margin: 0;

@@ -1,0 +1,146 @@
+/* 命盤頁的頁面層：標題列、版面、安星說明列、盤工具列、註記圖例、時間層說明、宮位詳情。 */
+
+/* ---------- 命盤與解讀 ---------- */
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+
+.chart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 1fr);
+  gap: var(--spacing-5);
+  align-items: start;
+}
+
+.reveal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-8);
+}
+.reveal-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+/* 說明文字長的時候讓文字換行，按鈕（跳過／重播）保持完整寬度，不被擠成「跳⋯」 */
+.reveal-bar > :not(.reveal-text) {
+  flex: none;
+}
+.reveal-bar[data-playing] .reveal-text {
+  color: var(--color-text-primary);
+}
+.reveal-step {
+  margin-right: var(--spacing-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.board-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+.marks-caption p {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+}
+.marks-key {
+  display: inline-block;
+  width: var(--spacing-4);
+  margin-right: var(--spacing-1);
+  vertical-align: middle;
+}
+.marks-key-sanfang {
+  border-top: 2px dashed var(--ziwei-trine-line);
+}
+.marks-key-sihua {
+  border-top: 2px solid var(--color-text-primary);
+}
+
+/* 時間層說明列、圖例、宮位詳情 */
+.chart-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.layer-summary p {
+  margin: 0 0 var(--spacing-1);
+}
+.layer-transforms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  font-size: var(--text-supporting-size);
+}
+.layer-transforms li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+}
+.board-legend {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.palace-detail {
+  padding: var(--spacing-3) var(--spacing-4);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.detail-title {
+  margin: 0 0 var(--spacing-2);
+  font-size: var(--font-size-lg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+}
+.detail-sub {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+.detail-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.detail-group dt {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.detail-group dd {
+  margin: 0;
+}
+.detail-stars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+}
+.detail-star-extra {
+  color: var(--color-text-secondary);
+}

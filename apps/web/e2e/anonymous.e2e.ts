@@ -4,6 +4,7 @@ import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 import {centerValue, fillLunar, fillSolar, skipReveal, submitChart} from './forms';
 import {ProblemLog, expectFooterAttribution, expectNoSeriousA11y, shot} from './support';
+import {TID, tid} from '../src/testids';
 
 const SOLAR = {minguoYear: 79, month: 6, day: 15, clock: '0830', city: '臺北市', gender: '男', nickname: '測試國曆'} as const;
 // 1990 年（民國 79 年）有閏五月；閏五月初十是國曆 1990-07-02
@@ -64,16 +65,16 @@ test.describe('匿名', () => {
     await sanfang.click();
     await expect(sanfang).toBeChecked();
     await expect(board).toHaveAttribute('data-sanfang-on', 'true');
-    await expect(board.locator('.palace[data-sanfang]')).toHaveCount(4);
-    await expect(page.locator('.marks-caption')).toContainText('三方四正：本宮命宮');
-    await expect(board.locator('.sanfang-line')).toHaveCount(4);
+    await expect(board.locator(`${tid(TID.palace)}[data-sanfang]`)).toHaveCount(4);
+    await expect(page.getByTestId(TID.marksCaption)).toContainText('三方四正：本宮命宮');
+    await expect(board.getByTestId(TID.sanfangLine)).toHaveCount(4);
 
     // 四化路徑（滑鼠）
     const sihua = page.getByRole('switch', {name: '四化路徑'});
     await sihua.click();
     await expect(sihua).toBeChecked();
-    await expect(page.locator('.marks-caption')).toContainText('生年四化的落點，從命宮連過去');
-    await expect(board.locator('.sihua-line')).toHaveCount(4);
+    await expect(page.getByTestId(TID.marksCaption)).toContainText('生年四化的落點，從命宮連過去');
+    await expect(board.getByTestId(TID.sihuaLine)).toHaveCount(4);
     await shot(page, 'a1-chart-marks');
     await expectNoSeriousA11y(page, info, 'chart-marks-on');
 
@@ -89,7 +90,7 @@ test.describe('匿名', () => {
     await expect(sihua).toBeFocused();
     await page.keyboard.press('Space');
     await expect(sihua).toBeChecked();
-    await expect(page.locator('.marks-caption')).toContainText('生年四化的落點');
+    await expect(page.getByTestId(TID.marksCaption)).toContainText('生年四化的落點');
     // 十二宮只佔一個 Tab 停駐點（命宮），宮與宮之間用方向鍵
     await page.keyboard.press('Tab');
     await expect(board.getByRole('region', {name: /^命宮/})).toBeFocused();
@@ -101,7 +102,7 @@ test.describe('匿名', () => {
     const movedPalace = moved.split('|')[1]!.split('。')[0]!;
     // 聚焦移動：下方的宮位說明與三方四正都跟著換
     await expect(page.getByRole('heading', {level: 2, name: new RegExp(`^${movedPalace}`)})).toBeVisible();
-    await expect(page.locator('.marks-caption')).toContainText(`三方四正：本宮${movedPalace}`);
+    await expect(page.getByTestId(TID.marksCaption)).toContainText(`三方四正：本宮${movedPalace}`);
     // 下一個 Tab 就離開命盤，到對話區的「登入或註冊」（不會卡在十二宮之間）
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', {name: '登入或註冊'})).toBeFocused();

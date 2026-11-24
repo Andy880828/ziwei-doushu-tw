@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {DATASET_V4_DISPLAY_NAME, NI_CONTENT_NOTICE} from '@ziwei/contracts';
 import type {SourceCardsResponse} from '@ziwei/contracts';
 import {SourceCards} from '../src/agent/ChatPanel';
+import {TID, tid} from '../src/testids';
 
 afterEach(() => {
   cleanup();
@@ -41,21 +42,21 @@ describe('出處卡', () => {
   it('載入成功：用 state 裡的 id 取內容；每則有授權連結；倪師內容有「禁止商用」標示與聲明；來源寫資料集名稱', async () => {
     const urls = stubFetch(200, OK);
     const {container} = render(<SourceCards chartId="c1" card={{...CARD, units: [...CARD.units]}} onClose={() => {}} />);
-    await waitFor(() => expect(container.querySelectorAll('.source-card')).toHaveLength(2));
+    await waitFor(() => expect(container.querySelectorAll(tid(TID.sourceCard))).toHaveLength(2));
     expect(urls).toEqual(['/api/charts/c1/sources?topic=career&asOf=2026-11-24&units=content%3A1%2Ccontent%3A2']);
     expect(screen.getByText('出處・事業職業')).toBeTruthy();
-    const links = [...container.querySelectorAll('.source-card a')].map((a) => [a.textContent?.replace('(opens in new tab)', ''), a.getAttribute('href')]);
+    const links = [...container.querySelectorAll(`${tid(TID.sourceCard)} a`)].map((a) => [a.textContent?.replace('(opens in new tab)', ''), a.getAttribute('href')]);
     expect(links.filter(([, h]) => h?.includes('/by/4.0'))).toHaveLength(1); // 只有第一則（一般單元）有資料集授權連結
     expect(links.filter(([, h]) => h?.includes('by-nc-sa'))).toHaveLength(1);
-    const cards = [...container.querySelectorAll('.source-card')];
+    const cards = [...container.querySelectorAll(tid(TID.sourceCard))];
     expect(cards.map((c) => c.hasAttribute('data-ni'))).toEqual([false, true]);
     expect(cards[1]!.textContent).toContain('倪海廈內容・禁止商用');
     expect(cards[0]!.querySelector('strong')?.textContent).toBe('事業');
-    expect(container.querySelector('.source-cards-foot')!.textContent).toContain(NI_CONTENT_NOTICE);
-    expect(container.querySelector('.source-cards-foot')!.textContent).toContain(`來源：${DATASET_V4_DISPLAY_NAME}`);
-    expect(container.querySelector('.source-cards-foot')!.textContent).not.toMatch(/数|Ziwei/);
+    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).toContain(NI_CONTENT_NOTICE);
+    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).toContain(`來源：${DATASET_V4_DISPLAY_NAME}`);
+    expect(container.querySelector(tid(TID.sourceCardsFoot))!.textContent).not.toMatch(/数|Ziwei/);
     // 授權標示：一般單元「授權 CC BY 4.0」；倪師單元不是單獨的 CC BY 4.0
-    const licenses = [...container.querySelectorAll('[data-testid="card-license"]')].map((e) => e.textContent?.replace(/\(opens in new tab\)/g, ''));
+    const licenses = [...container.querySelectorAll(tid(TID.cardLicense))].map((e) => e.textContent?.replace(/\(opens in new tab\)/g, ''));
     expect(licenses).toEqual(['授權 CC BY 4.0', '倪海廈原話，CC BY-NC-SA 4.0／禁止商用']);
   });
 

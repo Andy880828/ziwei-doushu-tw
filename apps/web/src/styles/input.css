@@ -1,0 +1,114 @@
+/* 排盤頁：輸入表單、用法說明、欄位群組（.input-*、.field-group…）。 */
+
+/* ---------- 排盤輸入 ---------- */
+.input-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  max-width: 40rem;
+}
+
+.input-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 36rem) minmax(0, 26rem);
+  gap: var(--spacing-8);
+  align-items: start;
+}
+
+.input-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  padding: var(--spacing-5);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+.date-row {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+}
+.field-legend {
+  grid-column: 1 / -1;
+  font-weight: var(--font-weight-semibold);
+  margin-block-end: var(--spacing-1);
+  padding: 0;
+}
+.field-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-1-5);
+}
+
+.input-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.input-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding-block-start: var(--spacing-2);
+}
+.usage-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.usage-list dt {
+  font-weight: var(--font-weight-semibold);
+  padding-block-start: var(--spacing-3);
+  border-block-start: 1px solid var(--color-border);
+}
+.usage-list dt:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+.usage-list dd {
+  margin: var(--spacing-1) 0 var(--spacing-3);
+  color: var(--color-text-secondary);
+  line-height: var(--text-body-leading);
+}
+
+/* ---------- 排盤表單的欄位群組 ---------- */
+.field-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.field-group > [role='radiogroup'] {
+  align-self: flex-start;
+}
+.year-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--spacing-3);
+}
+.field-error {
+  color: var(--color-text-error);
+}
+.overlap-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border-warning);
+  border-radius: var(--radius-container);
+}

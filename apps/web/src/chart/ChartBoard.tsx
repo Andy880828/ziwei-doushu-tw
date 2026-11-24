@@ -16,6 +16,7 @@ import type {BoardState} from './board-state';
 import {sanfangOf} from './relations';
 import {starStep} from './reveal';
 import type {RevealStepId} from './reveal';
+import {TID, tid} from '../testids';
 
 /**
  * 十二地支在 4×4 盤面上的固定位置（巳午未申在上排，寅在左下，順時針）。
@@ -73,20 +74,22 @@ function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false, isPe
   return (
     <li
       className={`star star-${tier}`}
+      data-testid={TID.star}
+      data-tier={tier}
       data-star={star.id}
       data-borrowed={isBorrowed || undefined}
       data-reveal={isPending(starStep(tier, star.id)) ? 'pending' : undefined}
       style={{'--reveal-order': order} as React.CSSProperties}
     >
-      <span className="star-name">{starName(star.id)}</span>
+      <span className="star-name" data-testid={TID.starName}>{starName(star.id)}</span>
       {brightness !== null && <span className="star-brightness">{brightness}</span>}
       {star.natalSihua !== null && (
-        <span className={`star-sihua sihua-${star.natalSihua}`} title={`生年${sihuaFullName(star.natalSihua)}`}>
+        <span className={`star-sihua sihua-${star.natalSihua}`} data-testid={TID.starSihua} title={`生年${sihuaFullName(star.natalSihua)}`}>
           {sihuaName(star.natalSihua)}
         </span>
       )}
       {layerSihua !== undefined && (
-        <span key={layerPrefix} className={`star-sihua star-layer-sihua sihua-${layerSihua}`} title={`${layerPrefix}${sihuaFullName(layerSihua)}`}>
+        <span key={layerPrefix} className={`star-sihua star-layer-sihua sihua-${layerSihua}`} data-testid={TID.starLayerSihua} title={`${layerPrefix}${sihuaFullName(layerSihua)}`}>
           {layerPrefix}
           {sihuaName(layerSihua)}
         </span>
@@ -152,6 +155,7 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, san
   return (
     <section
       className="palace"
+      data-testid={TID.palace}
       tabIndex={isTabStop ? 0 : -1}
       aria-label={palaceSpeech(chart, palace, view, layerSihua)}
       aria-current={isSelected ? 'true' : undefined}
@@ -164,9 +168,9 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, san
       onClick={() => onSelect(palace.branch)}
       onKeyDown={onKeyDown}
     >
-      <header className="palace-head" aria-hidden="true" data-reveal={isPending('frame') ? 'pending' : undefined}>
-        <span className="palace-name">{palaceName(chart.palaceNaming, palace.palace)}</span>
-        {palace.isShen && <span className="palace-tag">身宮</span>}
+      <header className="palace-head" data-testid={TID.palaceHead} aria-hidden="true" data-reveal={isPending('frame') ? 'pending' : undefined}>
+        <span className="palace-name" data-testid={TID.palaceName}>{palaceName(chart.palaceNaming, palace.palace)}</span>
+        {palace.isShen && <span className="palace-tag" data-testid={TID.palaceTag}>身宮</span>}
         {isLayerMing && view.kind === 'active' && (
           <span key={view.layer} className="palace-tag palace-tag-layer">
             {view.mingLabel}
@@ -182,7 +186,7 @@ function PalaceCell({chart, palace, view, layerSihua, isSelected, isTabStop, san
           </ul>
         ) : (
           <div className="palace-borrowed">
-            <span className="borrowed-tag" data-reveal={isPending('major') ? 'pending' : undefined}>空宮・借{borrowed ? branchName(borrowed.branch) : ''}</span>
+            <span className="borrowed-tag" data-testid={TID.borrowedTag} data-reveal={isPending('major') ? 'pending' : undefined}>空宮・借{borrowed ? branchName(borrowed.branch) : ''}</span>
             {borrowed && (
               <ul className="star-row star-row-major">
                 {borrowed.majorStars.map((s) => (
@@ -252,10 +256,10 @@ export function ChartBoard({chart, view, center, state: controlled, onFocusPalac
   };
   const move = (from: BranchId, key: string) => {
     const to = neighbor(from, key);
-    if (to) gridRef.current?.querySelector<HTMLElement>(`.palace[data-branch="${to}"]`)?.focus();
+    if (to) gridRef.current?.querySelector<HTMLElement>(`${tid(TID.palace)}[data-branch="${to}"]`)?.focus();
   };
   return (
-    <figure className="board" aria-labelledby="board-caption" data-sanfang-on={sf !== null || undefined}>
+    <figure className="board" data-testid={TID.board} aria-labelledby="board-caption" data-sanfang-on={sf !== null || undefined}>
       <figcaption id="board-caption" className="visually-hidden">
         十二宮命盤。用 Tab 進入命盤，再用方向鍵在宮位間移動；聚焦後下方顯示這一宮的完整星曜。
       </figcaption>

@@ -13,6 +13,7 @@ import {sanfangOf} from './relations';
 import {laneOf, lineBetween, sihuaPathView, stopOutside} from './sihua-path';
 import type {Box, LineGeometry, Point} from './sihua-path';
 import type {LayerView} from './time-layers';
+import {TID, tid} from '../testids';
 
 interface Rect {
   x: number;
@@ -43,14 +44,14 @@ function measure(grid: HTMLElement): Geometry {
   const base = grid.getBoundingClientRect();
   const cells: Geometry['cells'] = {};
   const stars: Geometry['stars'] = {};
-  for (const el of grid.querySelectorAll<HTMLElement>('.palace[data-branch]')) {
+  for (const el of grid.querySelectorAll<HTMLElement>(`${tid(TID.palace)}[data-branch]`)) {
     const r = el.getBoundingClientRect();
     const b = el.dataset.branch as BranchId;
     cells[b] = {x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height};
-    for (const s of el.querySelectorAll<HTMLElement>('.star[data-star]:not([data-borrowed]) .star-name')) {
+    for (const s of el.querySelectorAll<HTMLElement>(`${tid(TID.star)}[data-star]:not([data-borrowed]) ${tid(TID.starName)}`)) {
       const sr = s.getBoundingClientRect();
       if (sr.width === 0) continue;
-      stars[`${b}:${s.closest<HTMLElement>('.star')!.dataset.star}`] = {x: sr.left - base.left + sr.width / 2, y: sr.top - base.top + sr.height / 2, hw: sr.width / 2, hh: sr.height / 2};
+      stars[`${b}:${s.closest<HTMLElement>(tid(TID.star))!.dataset.star}`] = {x: sr.left - base.left + sr.width / 2, y: sr.top - base.top + sr.height / 2, hw: sr.width / 2, hh: sr.height / 2};
     }
   }
   return {cells, stars, gap: lengthPx(grid, '--spacing-2')};
@@ -127,7 +128,7 @@ export function BoardOverlay({chart, view, state, gridRef}: BoardOverlayProps) {
           const rb = geo.cells[b];
           if (!ra || !rb) return null;
           const g = lineBetween(center(ra), center(rb));
-          return <div key={`${sf.self}-${i}`} className="sanfang-line" data-kind={i === 3 ? 'opposite' : 'trine'} style={lineStyle(g, {'--w': px(g.length)})} />;
+          return <div key={`${sf.self}-${i}`} className="sanfang-line" data-testid={TID.sanfangLine} data-kind={i === 3 ? 'opposite' : 'trine'} style={lineStyle(g, {'--w': px(g.length)})} />;
         })}
 
       {path && fromRect && (
@@ -141,7 +142,7 @@ export function BoardOverlay({chart, view, state, gridRef}: BoardOverlayProps) {
         const style = lineStyle(g, {'--lane': laneOf(i, path!.segments.length), '--i': i});
         return (
           <div key={s.sihua} className="sihua-track" data-self={g.length === 0 || undefined}>
-            <div className={`sihua-line sihua-${s.sihua}`} style={style} />
+            <div className={`sihua-line sihua-${s.sihua}`} data-testid={TID.sihuaLine} style={style} />
             <div className={`sihua-node sihua-${s.sihua}`} style={style} />
           </div>
         );

@@ -24,6 +24,7 @@ import {failureText} from './chat-state';
 import type {Answer, ChatFailure, ChatItem, ChatState, Segment} from './chat-state';
 import {describeTool} from './tool-labels';
 import {useAgentChat} from './use-agent-chat';
+import {TID} from '../testids';
 
 /** 這些失敗要使用者去找管理員或改變什麼，用 warning；其餘（這一輪壞了）用 error */
 const FAILURE_TONE: Record<ChatFailure['kind'], 'warning' | 'error'> = {
@@ -49,7 +50,7 @@ export function lightMarkdown(text: string): ReactNode[] {
 
 /** AI 的文字區段：內部單元鍵不顯示（contracts 的 stripUnitKeys 是格式與做法的唯一決定點） */
 export function SegmentText({text}: {text: string}) {
-  return <p className="talk-text">{lightMarkdown(stripUnitKeys(text))}</p>;
+  return <p className="talk-text" data-testid={TID.talkText}>{lightMarkdown(stripUnitKeys(text))}</p>;
 }
 
 function SegmentView({segment, naming}: {segment: Segment; naming: PalaceNamingId}) {
@@ -62,7 +63,7 @@ function SegmentView({segment, naming}: {segment: Segment; naming: PalaceNamingI
     );
   }
   return (
-    <p className="talk-tool" data-done={segment.result !== null || undefined}>
+    <p className="talk-tool" data-testid={TID.talkTool} data-done={segment.result !== null || undefined}>
       <span className="talk-tool-key" aria-hidden="true" />
       {describeTool(segment.name, segment.args, naming)}
     </p>
@@ -130,7 +131,7 @@ function ItemView({item, naming, canAnswer, onAnswer}: {item: ChatItem; naming: 
   return (
     <ChatMessage sender="assistant" name="AI">
       <ChatMessageBubble variant="ghost" width="100%">
-        <div className="talk-answer" data-status={item.status}>
+        <div className="talk-answer" data-testid={TID.talkAnswer} data-status={item.status}>
           {item.segments.map((s, i) => (
             <SegmentView key={i} segment={s} naming={naming} />
           ))}
@@ -249,11 +250,11 @@ export function SourceCards({chartId, card, onClose}: {chartId: string; card: So
       {load.kind === 'ready' && (
         <ol className="source-card-list">
           {load.cards.map((c) => (
-            <li key={c.key} className="source-card" data-ni={c.niContent || undefined}>
+            <li key={c.key} className="source-card" data-testid={TID.sourceCard} data-ni={c.niContent || undefined}>
               <p className="source-card-text">{lightMarkdown(c.text)}</p>
               <p className="source-card-meta">
                 <span>{CATEGORY_LABEL[c.category]}</span>
-                <span data-testid="card-license">
+                <span data-testid={TID.cardLicense}>
                   <LicenseParts parts={licenseLabel(c.license, c.nc)} />
                 </span>
                 {c.niContent && <Badge label="倪海廈內容・禁止商用" variant="warning" />}
@@ -264,7 +265,7 @@ export function SourceCards({chartId, card, onClose}: {chartId: string; card: So
         </ol>
       )}
       {load.kind === 'ready' && (
-        <div className="source-cards-foot">
+        <div className="source-cards-foot" data-testid={TID.sourceCardsFoot}>
           {/* 圖譜檔的 attribution 字串是給管線看的（夾英文與內部說明），畫面只取資料集名稱與授權；作者與連結在頁尾「資料來源」 */}
           {sources.map((s) => (
             <Text key={s.id} type="supporting" color="secondary" display="block">
@@ -309,13 +310,13 @@ export function ChatPanel({chartId, threadId, initial, naming, board, setBoard, 
   }, [items]);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focusComposer) rootRef.current?.querySelector<HTMLElement>('.astryx-chat-composer-input [contenteditable]')?.focus();
+    if (focusComposer) rootRef.current?.querySelector<HTMLElement>('[contenteditable]')?.focus();
     // 只在掛上時做一次：之後 focusComposer 變了也不再搶焦點
   }, []);
   const quotaHint = quota.kind === 'known' && !quota.quota.allowed && quota.quota.status !== 'unknown' ? QUOTA_STATUS_TEXT[quota.quota.status] : null;
 
   return (
-    <div className="talk-chat" ref={rootRef}>
+    <div className="talk-chat" data-testid={TID.talkChat} ref={rootRef}>
       {board.timeLayer.layer === 'childhood' && (
         <Text type="supporting" color="secondary" display="block">
           畫面現在是童限；AI 還不支援童限，問問題時 AI 看到的是本命盤。
@@ -343,8 +344,8 @@ export function ChatPanel({chartId, threadId, initial, naming, board, setBoard, 
           ))}
         </ChatMessageList>
       </div>
-      {failure && <Banner status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `代碼：${failure.code}` : undefined} />}
-      {!failure && quotaHint && <Banner status="warning" title={quotaHint} />}
+      {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `代碼：${failure.code}` : undefined} />}
+      {!failure && quotaHint && <Banner data-testid={TID.chatBanner} status="warning" title={quotaHint} />}
       <SourceCards chartId={chartId} card={chat.sourceCard} onClose={chat.closeSourceCard} />
       <ChatComposer
         value={draft}

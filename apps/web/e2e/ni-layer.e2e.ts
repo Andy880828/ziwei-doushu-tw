@@ -10,6 +10,7 @@ import type {Page} from '@playwright/test';
 import {licenseLabelText} from '@ziwei/contracts';
 import {skipReveal} from './forms';
 import {ProblemLog, adminContext, expectFooterAttribution, simplifiedResidue, sql, withoutNewTabHint, health, restartApi, shot, uniqueName, writeArtifact} from './support';
+import {TID, tid} from '../src/testids';
 
 const BIRTH = {year: {calendar: 'minguo', era: 'minguo', year: 79}, date: {calendar: 'solar', month: 6, day: 15}, time: {kind: 'taiwan-clock', hour: 8, minute: 30, cityId: 'taipei'}, gender: 'male'};
 const QUERY = {topic: 'health', asOf: '2026-01-01'};
@@ -87,17 +88,17 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     await admin.dispose();
     await page.goto(`/chart?id=${reg.chartId}`);
     await skipReveal(page);
-    const input = page.locator('.astryx-chat-composer-input [contenteditable]');
+    const input = page.getByTestId(TID.talkChat).locator('[contenteditable]');
     await input.click();
     await page.keyboard.type('查詢健康主題的斷語，打開出處卡，請優先挑選標示「倪師內容」的單元，一句話回答。');
     await page.keyboard.press('Enter');
-    const answer = page.locator('.talk-answer').last();
+    const answer = page.getByTestId(TID.talkAnswer).last();
     await expect(answer).toHaveAttribute('data-status', 'done', {timeout: 200_000});
     const cards = page.getByRole('region', {name: '出處'});
     await expect(cards).toHaveAttribute('data-state', 'ready', {timeout: 30_000});
-    const niCards = cards.locator('.source-card[data-ni]');
+    const niCards = cards.locator(`${tid(TID.sourceCard)}[data-ni]`);
     expect(await niCards.count(), 'AI 沒有選到倪師單元，無法驗畫面上的授權標示（重跑或調整問法）').toBeGreaterThan(0);
-    const niLicenses = (await niCards.getByTestId('card-license').allTextContents()).map(withoutNewTabHint);
+    const niLicenses = (await niCards.getByTestId(TID.cardLicense).allTextContents()).map(withoutNewTabHint);
     for (const t of niLicenses) {
       expect(t).toContain('禁止商用');
       expect(t).toContain('CC BY-NC-SA 4.0');

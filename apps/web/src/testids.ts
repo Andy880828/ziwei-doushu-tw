@@ -1,0 +1,48 @@
+// 測試契約：元件、vitest、e2e 共用的元素識別字串。
+//
+// 規則：
+// 1. 選擇器優先序：ARIA role＋accessible name ＞ data-testid（本檔）＞ 其他都不行。測試裡不可出現 CSS class 選擇器
+//    （含 .astryx-* 這種第三方內部 class 與 [class*=…]）；test/selector-contract.test.ts 會擋。
+// 2. 元素的「狀態」用語意 data-* 屬性（data-branch、data-ming、data-sanfang、data-reveal、data-status、data-state、data-ni、
+//    data-tier、aria-current…）。它們是語意不是樣式，與本檔同屬契約：視覺翻修可以改 class 與 DOM 結構，不可改這些。
+// 3. 本檔只能是純常數：e2e 以相對路徑 import（../src/testids.ts），不可 import 其他模組。
+// 4. 新增識別字串：值用 kebab-case，且元件端與測試端都要真的用到；沒人用的就不要放。
+
+export const TID = {
+  // 命盤
+  board: 'board',
+  palace: 'palace',
+  palaceHead: 'palace-head',
+  palaceName: 'palace-name',
+  /** 只標「身宮」那一顆標籤（時間層命宮標籤不算） */
+  palaceTag: 'palace-tag',
+  borrowedTag: 'borrowed-tag',
+  /** 星曜項：data-star 是星 id、data-tier 是 major／aux／misc、data-borrowed 是借星 */
+  star: 'star',
+  starName: 'star-name',
+  /** 生年四化標記 */
+  starSihua: 'star-sihua',
+  /** 時間層四化標記 */
+  starLayerSihua: 'star-layer-sihua',
+  sanfangLine: 'sanfang-line',
+  sihuaLine: 'sihua-line',
+  marksCaption: 'marks-caption',
+  // AI 對話
+  talkChat: 'talk-chat',
+  talkAnswer: 'talk-answer',
+  talkText: 'talk-text',
+  talkTool: 'talk-tool',
+  talkHealth: 'talk-health',
+  /** 對話區的錯誤橫幅（Banner） */
+  chatBanner: 'chat-banner',
+  // 出處卡
+  sourceCard: 'source-card',
+  sourceCardsFoot: 'source-cards-foot',
+  cardLicense: 'card-license',
+  // 帳號
+  quotaStatus: 'quota-status',
+  chartRow: 'chart-row',
+} as const;
+
+/** 組 querySelector／locator 用的選擇器字串 */
+export const tid = (id: string): string => `[data-testid="${id}"]`;

@@ -38,6 +38,7 @@ import {HEALTH_DISCLAIMER} from '../legal';
 import {TalkSection} from '../agent/TalkSection';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
+import {TID} from '../testids';
 
 /** 時間層的說明列：這一層的範圍、天干、四化落在哪裡 */
 function LayerSummary({view}: {view: LayerView}) {
@@ -83,7 +84,7 @@ function MarksCaption({chart, view, state}: {chart: ChartDto; view: LayerView; s
   const path = sihuaPathView(chart, view, state.sihuaPath);
   const layerName = view.kind === 'active' ? `${view.mingLabel.replace('命宮', '')}四化（${stemName(view.stem)}干）` : '生年四化';
   return (
-    <div className="marks-caption" aria-live="polite">
+    <div className="marks-caption" data-testid={TID.marksCaption} aria-live="polite">
       {sf && (
         <p>
           <span className="marks-key marks-key-sanfang" aria-hidden="true" />
@@ -224,7 +225,7 @@ function ChartView({session}: {session: ChartSession}) {
               每一句斷語都附出處；講到哪一宮，盤上就標出哪一宮。
             </Text>
           </div>
-          <p className="talk-health" role="note">
+          <p className="talk-health" data-testid={TID.talkHealth} role="note">
             談到疾厄宮與健康時：{HEALTH_DISCLAIMER}。
           </p>
           <div className="talk-body">

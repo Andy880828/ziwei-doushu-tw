@@ -11,6 +11,7 @@ import type {ApiOutcome} from '../api/client';
 import {useAuth} from '../account/auth';
 import type {QuotaState} from '../account/auth';
 import {profileName} from '../chart/labels';
+import {TID} from '../testids';
 
 /** 一般的失敗文案（登入、註冊之外的操作）。分類軸是使用者該做什麼。 */
 function outcomeText(out: ApiOutcome<unknown>): string {
@@ -117,7 +118,7 @@ function QuotaBlock({quota}: {quota: QuotaState}) {
       <Heading level={2} id="acct-quota">
         AI 額度
       </Heading>
-      <Text display="block" data-testid="quota-status">
+      <Text display="block" data-testid={TID.quotaStatus}>
         {text}
       </Text>
       {balance !== null && (
@@ -156,7 +157,7 @@ function ChartRow({chart, onChanged}: {chart: SavedChart; onChanged: () => void}
   };
 
   return (
-    <li className="chart-row">
+    <li className="chart-row" data-testid={TID.chartRow}>
       {editing ? (
         <div className="chart-row-edit">
           <TextInput label="命盤名稱" size="sm" value={name} onChange={(v) => setName(v.slice(0, 60))} onEnter={() => void saveName()} {...errorStatus(error)} />

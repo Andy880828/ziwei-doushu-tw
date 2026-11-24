@@ -1,0 +1,181 @@
+/* 解讀與對話：.chart-talk、.talk-*、出處卡（.source-card*）。 */
+
+.chart-talk {
+  position: sticky;
+  inset-block-start: var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.talk-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+.talk-body {
+  min-block-size: calc(var(--spacing-12) * 4);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.talk-health {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- AI 解讀對話 ---------- */
+.talk-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+/* 對話紀錄自己捲動，輸入框留在面板底部 */
+.talk-log {
+  max-block-size: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.talk-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+/* 解讀內文只用一個字級，行長約 35–40 個中文字（DESIGN.md「字體」） */
+.talk-text {
+  margin: 0;
+  max-inline-size: 38em;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.talk-thinking-text {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+/* 指盤紀錄：註記橘的小方塊，對應盤上的 AI 註記 */
+.talk-tool {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1-5);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.talk-tool-key {
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border: 1px solid var(--ziwei-annotation);
+  background: var(--ziwei-annotation-wash);
+  opacity: 0.5;
+  transition: opacity var(--duration-fast) var(--ease-entrance);
+}
+.talk-tool[data-done] .talk-tool-key {
+  opacity: 1;
+}
+.talk-answer[data-status='cancelled'] .talk-text {
+  color: var(--color-text-secondary);
+}
+.talk-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-inline-start: 2px solid var(--color-accent);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+}
+.talk-question-text {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  align-items: baseline;
+}
+.talk-question-tag {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent);
+}
+.talk-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-2);
+}
+.talk-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+}
+
+/* 出處卡：AI 引用的斷語原文、授權與來源。倪師內容用警示色的左邊線標出 */
+.source-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.source-cards[data-state='empty'] {
+  border-style: dashed;
+  background: transparent;
+}
+.source-cards-head,
+.source-cards-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+.source-card-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  max-block-size: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.source-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-inline-start: var(--spacing-3);
+  border-inline-start: 2px solid var(--color-border-emphasized);
+}
+.source-card[data-ni] {
+  border-inline-start-color: var(--color-border-warning);
+}
+.source-card-text {
+  margin: 0;
+  max-inline-size: 38em;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.source-card-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.source-cards-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-block-start: var(--spacing-2);
+  border-block-start: 1px solid var(--color-border);
+}

@@ -1,0 +1,57 @@
+/* 全站基礎：選取色、焦點框、visually-hidden、頁面版心（.page）。 */
+
+/*
+ * 自己畫的部分（外框、命盤、佔位）。顏色、間距、圓角、動畫時間一律取 Astryx 的變數
+ * 或主題 yubao 的 --ziwei-* 變數（定義在 src/themes/yubao/yubaoTheme.ts），不寫死數值。
+ * 版面寬度（rem、ch、百分比）屬於版面結構，不是設計 token。
+ */
+
+/* ---------- 瀏覽器原生表面 ---------- */
+::selection {
+  background: var(--color-accent-muted);
+  color: var(--color-text-primary);
+}
+
+/*
+ * 全站預設的焦點框放在 Astryx 的 reset 圖層裡（Astryx 優先權最低的圖層）：
+ * 只補到「Astryx 沒有自己畫焦點」的原生元素（跳到主要內容、命盤宮格）；Astryx 元件自己畫焦點
+ * （按鈕、連結是 outline，輸入框是外框變色、取消 outline），在 astryx-base 圖層，會蓋過這裡。
+ * 不可以寫在圖層外：圖層外的規則永遠贏過圖層內，輸入框就會多一層焦點框（P4-4 記下的瑕疵）。
+ * 也不可以另開新圖層：圖層順序由第一份宣告它的樣式表決定，主題的 yubao.css 比本檔先載入，
+ * 新圖層會排在 Astryx 之後、優先權反而最高（P4-5 實測）。
+ */
+@layer reset {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* 對話輸入框（Astryx ChatComposer）：焦點由外層框（focus-within 的外框）表示；裡面可編輯的那一層
+   Astryx 沒有取消外框，會再疊一層（瀏覽器預設或上面的全站預設），形成兩層焦點框。只取消裡面那一層。 */
+.astryx-chat-composer-input [contenteditable]:focus-visible {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+
+/* ---------- 頁面版心 ---------- */
+.page {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+.page-narrow {
+  max-width: 40rem;
+}

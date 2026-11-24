@@ -7,6 +7,7 @@ import type {Page} from '@playwright/test';
 import {fillSolar, skipReveal, submitChart} from './forms';
 import {ProblemLog, adminContext, apiLogs, expectFooterAttribution, expectNoSeriousA11y, shot, simplifiedResidue, sql, withoutNewTabHint, uniqueName, writeArtifact} from './support';
 import {DATASET_V4_DISPLAY_NAME, countUnitKeys} from '@ziwei/contracts';
+import {TID, tid} from '../src/testids';
 
 test.describe.configure({mode: 'serial'});
 
@@ -40,13 +41,13 @@ async function signIn(page: Page): Promise<void> {
   await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
 }
 
-const composer = (page: Page) => page.locator('.astryx-chat-composer-input [contenteditable]');
+const composer = (page: Page) => page.getByTestId(TID.talkChat).locator('[contenteditable]');
 
 async function ask(page: Page, question: string): Promise<void> {
   await composer(page).click();
   await page.keyboard.type(question);
   await page.keyboard.press('Enter');
-  await expect(page.locator('.talk-chat')).toContainText(question);
+  await expect(page.getByTestId(TID.talkChat)).toContainText(question);
 }
 
 test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有送出任何 LLM 請求', async ({page}, info) => {
@@ -60,7 +61,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await page.getByRole('textbox', {name: '密碼'}).fill(user.password);
   await page.getByRole('button', {name: '註冊', exact: true}).click();
   await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
-  await expect(page.getByTestId('quota-status')).toHaveText(/還沒有核可/);
+  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/還沒有核可/);
   await expectNoSeriousA11y(page, info, 'account-signed-in-empty');
   await expectFooterAttribution(page);
   await shot(page, 'b-account-not-approved');
@@ -74,10 +75,10 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await expect(page).toHaveURL(/\/chart\?id=/);
   user.chartId = new URL(page.url()).searchParams.get('id')!;
   // 未核可：先在輸入框上方提示，問了之後是「要等核可」的警告，不是錯誤
-  await expect(page.locator('.talk-chat')).toContainText('還沒有核可');
+  await expect(page.getByTestId(TID.talkChat)).toContainText('還沒有核可');
   await ask(page, '我的命宮怎麼樣？');
-  await expect(page.locator('.talk-chat').getByText('需要管理員核可才能使用 AI 解讀', {exact: false})).toBeVisible();
-  await expect(page.locator('.talk-chat')).not.toContainText('AI 正在讀盤');
+  await expect(page.getByTestId(TID.talkChat).getByText('需要管理員核可才能使用 AI 解讀', {exact: false})).toBeVisible();
+  await expect(page.getByTestId(TID.talkChat)).not.toContainText('AI 正在讀盤');
   await shot(page, 'b-ai-rejected');
   await expectNoSeriousA11y(page, info, 'chart-ai-rejected');
 
@@ -99,12 +100,12 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
   await admin.dispose();
 
   await signIn(page);
-  await expect(page.getByTestId('quota-status')).toHaveText(/已核可/);
+  await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/已核可/);
   await page.goto(`/chart?id=${user.chartId}`);
   await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
   await skipReveal(page);
   // 健康聲明：畫面上（對話區上方與頁尾）。系統提示那一處由 apps/api 的測試守著（見報告）
-  await expect(page.locator('.talk-health')).toHaveText('談到疾厄宮與健康時：僅供參考、非醫療建議。');
+  await expect(page.getByTestId(TID.talkHealth)).toHaveText('談到疾厄宮與健康時：僅供參考、非醫療建議。');
   await expect(page.getByRole('contentinfo').getByRole('note')).toContainText('僅供參考、非醫療建議');
   const board = page.getByRole('figure', {name: /十二宮命盤/});
   await expect(board.getByRole('region', {name: /^命宮/})).toHaveAttribute('aria-current', 'true');
@@ -112,40 +113,40 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
   const before = ledgerUsage(user.id);
   const t0 = Date.now();
   await ask(page, '請看我的疾厄宮：先聚焦疾厄宮並點亮它的三方四正，再查詢健康主題的斷語，打開出處卡，用三句話回答。');
-  const answer = page.locator('.talk-answer').last();
+  const answer = page.getByTestId(TID.talkAnswer).last();
   await expect(answer).toHaveAttribute('data-status', 'done', {timeout: 200_000});
   const seconds = (Date.now() - t0) / 1000;
 
   // 呼叫了 lookup_readings（工具說明是 tool-labels.ts 的「查詢「主題」的斷語」）
-  await expect(answer.locator('.talk-tool').filter({hasText: /^查詢「.+」的斷語$/}).first()).toBeVisible();
-  await expect(answer.locator('.talk-text').first()).not.toBeEmpty();
+  await expect(answer.getByTestId(TID.talkTool).filter({hasText: /^查詢「.+」的斷語$/}).first()).toBeVisible();
+  await expect(answer.getByTestId(TID.talkText).first()).not.toBeEmpty();
   // 命盤被指到：AI 用後端工具改了共享狀態（聚焦、三方四正），盤上看得到
-  await expect(answer.locator('.talk-tool').filter({hasText: /^(聚焦|點亮|畫出)/}).first()).toBeVisible();
-  const pointed = await board.evaluate((el) => ({
+  await expect(answer.getByTestId(TID.talkTool).filter({hasText: /^(聚焦|點亮|畫出)/}).first()).toBeVisible();
+  const pointed = await board.evaluate((el, palaceSel) => ({
     sanfang: el.hasAttribute('data-sanfang-on'),
-    current: el.querySelector('.palace[aria-current="true"]')?.getAttribute('aria-label') ?? null,
-  }));
+    current: el.querySelector(palaceSel)?.getAttribute('aria-label') ?? null,
+  }), `${tid(TID.palace)}[aria-current="true"]`);
   expect(pointed.sanfang || !(pointed.current ?? '').startsWith('命宮'), JSON.stringify(pointed)).toBe(true);
   // 出處卡：載入完成、至少一則、授權 CC BY 4.0 與來源；倪師層 off，沒有倪師單元
   const cards = page.getByRole('region', {name: '出處'});
   await expect(cards).toHaveAttribute('data-state', 'ready', {timeout: 30_000});
-  const cardCount = await cards.locator('.source-card').count();
+  const cardCount = await cards.getByTestId(TID.sourceCard).count();
   expect(cardCount).toBeGreaterThan(0);
   await expect(cards.getByRole('link', {name: /CC BY 4\.0/}).first()).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
   // 來源行：繁體顯示名稱（登記表），不是圖譜檔的簡體加英文原字串
-  await expect(cards.locator('.source-cards-foot')).toContainText(`來源：${DATASET_V4_DISPLAY_NAME}`);
+  await expect(cards.getByTestId(TID.sourceCardsFoot)).toContainText(`來源：${DATASET_V4_DISPLAY_NAME}`);
   const cardsText = (await cards.textContent()) ?? '';
   expect(simplifiedResidue(cardsText), '出處卡不可有簡體字').toEqual([]);
   expect(cardsText).not.toMatch(/Ziwei|來源未登記/);
   // 每則卡的授權標示：倪師層 off，全是一般單元，「授權 CC BY 4.0」
-  const licenseTexts = (await cards.getByTestId('card-license').allTextContents()).map(withoutNewTabHint);
+  const licenseTexts = (await cards.getByTestId(TID.cardLicense).allTextContents()).map(withoutNewTabHint);
   expect(licenseTexts).toEqual(Array(cardCount).fill('授權 CC BY 4.0'));
   // AI 回答顯示的文字沒有單元鍵（提示詞擋不住的部分由前端的 stripUnitKeys 擋；api 的計數另記）
-  const shown = (await page.locator('.talk-text').allTextContents()).join(' ');
+  const shown = (await page.getByTestId(TID.talkText).allTextContents()).join(' ');
   expect(countUnitKeys(shown), '畫面上的 AI 文字不可有單元鍵').toBe(0);
-  await expect(cards.locator('.source-card[data-ni]')).toHaveCount(0);
+  await expect(cards.locator(`${tid(TID.sourceCard)}[data-ni]`)).toHaveCount(0);
   await expect(cards).not.toContainText('倪海廈內容');
-  await expect(page.locator('.talk-chat [class*="banner"]')).toHaveCount(0);
+  await expect(page.getByTestId(TID.talkChat).getByTestId(TID.chatBanner)).toHaveCount(0);
   await shot(page, 'c-ai-answer');
   await expectNoSeriousA11y(page, info, 'chart-ai-answer');
 
@@ -169,20 +170,20 @@ test('d 回答到一半按停止：畫面顯示「已取消」，不顯示成錯
   await signIn(page);
   await page.goto(`/chart?id=${user.chartId}`);
   await skipReveal(page);
-  const answers = page.locator('.talk-answer');
+  const answers = page.getByTestId(TID.talkAnswer);
   const n = await answers.count();
   await ask(page, '請詳細說明我的事業宮，越完整越好。');
   const answer = answers.nth(n);
   await expect(answer).toHaveAttribute('data-status', 'streaming');
   await shot(page, 'd-streaming');
   // 停止按鈕只在回答進行中出現
-  await page.locator('.talk-chat').getByRole('button', {name: /停止|Stop/i}).click();
+  await page.getByTestId(TID.talkChat).getByRole('button', {name: /停止|Stop/i}).click();
   await expect(answer).toHaveAttribute('data-status', 'cancelled');
   await expect(answer).toContainText('已取消');
   // 不是錯誤：沒有錯誤橫幅、沒有「這一輪沒有完成」
-  await expect(page.locator('.talk-chat [class*="banner"]')).toHaveCount(0);
-  await expect(page.locator('.talk-chat')).not.toContainText('這一輪沒有完成');
-  await expect(page.locator('.talk-chat [role="alert"]')).toHaveCount(0);
+  await expect(page.getByTestId(TID.talkChat).getByTestId(TID.chatBanner)).toHaveCount(0);
+  await expect(page.getByTestId(TID.talkChat)).not.toContainText('這一輪沒有完成');
+  await expect(page.getByTestId(TID.talkChat).getByRole('alert')).toHaveCount(0);
   await shot(page, 'd-cancelled');
   // 輸入框可以再用
   await expect(composer(page)).toBeEditable();
@@ -210,7 +211,7 @@ test('e 個資：刪除單筆命盤、清空命盤與對話、刪除帳號；刪
   expect(second.status).toBe(201);
   const secondId = second.body.chart.id;
   await page.reload();
-  const rows = page.locator('.chart-row');
+  const rows = page.getByTestId(TID.chartRow);
   await expect(rows).toHaveCount(2);
   const c0 = counts(user.id);
   expect(c0.conversations, '前面的流程留下了對話').toBeGreaterThan(0);

@@ -77,6 +77,8 @@
 - **AG-UI 現在做的事**（回答 ⑦）：`STATE_DELTA` 讓盤面跟著 AI 聚焦、畫三方四正與四化線、切時間層；`ACTIVITY_SNAPSHOT` 送小結卡；interrupt 是反問；另有取消。P6 拿掉步驟清單後可見訊號只剩呼吸墨點，指盤在系統提示裡只是建議——由 W8 補。
 - 同類軟體的做法只當參考（帳號收進選單、主題切換用圖示、流年三分頁加 ◀ ▶、首份報告由命宮總評到流年）；每段字數與結構化元素沒有外部依據，用 P1 調。
 
+- **P1 結論（2026-11-25，主線代定，使用者最後審；數字與樣本在 `data/derived/probes/overview/REPORT.md`）**：5 盤 × 6 段，每段 in 7.3–9.1K／out 350–440 token，每盤 US$0.112–0.123；一次產六段只省 35%、要等 15–24 秒且白話變短，不採用。**平行 6**（整盤 5.4–8.4 秒，池 3 要 9–14 秒，429 為 0）；遇 429 退回池 3、不重試同一呼叫。用 `output_config.format`（json_schema）出結構，經閘道實測可用；不開 thinking；`max_tokens` 1500。`OVERVIEW_LIMITS`：prose ≤ 240 字（實測 144–225）、keywords ≤ 3（每個 2–6 字）、points ≤ 3（每點 ≤ 30 字）、quotes 1–2（模型每次都交滿 2）。引文一次通過 60/60、白話夾帶單元鍵 0。**倪師層**：約三成引文是倪師單元，開 → 關後全失效，照 W7a 已寫的「標 stale、按了才重生」處理。**提示詞要收緊的三點**（W7a 寫進提示並加測試）：健康段不點名臟腑或器官、不勸檢查或就醫；稱伴侶一律「對方／另一半」，不用他、她；白話只能說讀本裡有的事。
+
 ### 派工共同規則
 
 1. **開工前只讀**：自己那張單、上面「已定案」、根 `AGENTS.md` 相關節；動 UI 加讀 `apps/web/DESIGN.md` 與 `C:/Users/Andy/.claude/plugins/cache/impeccable/impeccable/4.10.0/skills/impeccable/reference/craft-floor.md`。Astryx props 用 `pnpm exec astryx component <名> --dense`。
@@ -89,7 +91,7 @@
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
-| P7-P1 | ⬜ 未開始 | 總覽探針：每段一次呼叫的花費、延遲、引文通過率 | — |
+| P7-P1 | ✅ 完成並驗證 | 每盤 US$0.12、平行 6 整盤 5.4–8.4 秒、引文通過 60/60；結論見「已定案」的 P1 條 | — |
 | P7-P2 | ⬜ 未開始 | 今年運勢探針：20 段逐句核對出處 | P1 |
 | P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
 | P7-A0 | ⬜ 未開始 | Impeccable 審計：用詞與操作兩份清單 | — |
@@ -111,13 +113,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-P1　總覽探針
-
-- **做**：丟棄式腳本放 `data/derived/probes/overview/`（不進版控、不進產品路徑）。5 張盤 × 6 段（命格總覽、性格、事業、財運、感情、健康）：先用 `readingFor`（`apps/api/src/knowledge/readings.ts`）取該主題讀本放進提示，每段一次 LLM 呼叫，輸出 `{prose ≤240 字, keywords ≤3, points ≤3, quotes 1–2 個單元鍵}`。對照組：一次呼叫產六段。要量：每段輸入／輸出 token（含 thinking）、每張盤花費（usage 算）、平行 6 與池 3 的首段／末段延遲、429 數、`output_config.format` 經閘道可否用（不行改 strict 工具加 `tool_choice: auto`）、引文一次通過率（`unknownKeys`）、白話字數分佈、白話夾帶單元鍵次數、倪師層開時存的引文在關閉後的可用率。
-- **可改**：只有 `data/derived/probes/overview/`。**不可改**：repo 內任何檔。
-- **驗收**：數字表，加上建議的平行度、`OVERVIEW_LIMITS`、各欄位上限。預算 US$3。**每張盤 > US$0.3 或引文通過率 < 95% → 主線先問使用者再往下。**
-- **探針**：塞一個不在讀本的單元鍵，驗證要擋下。**回報**：數字表、3 段樣本、花費合計。
 
 #### P7-P2　今年運勢探針
 

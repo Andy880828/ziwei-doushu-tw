@@ -1,20 +1,28 @@
 // AI 的小結卡工具 show_summary（P6）。
 //
-// 狀態：**P6-P3 探針階段，還沒有註冊進 AI 端點**（agent.controller.ts 仍用 show_source）。
-// P6-W6 接上時要一起做：回傳 activity（A2UI v1.0 操作）、落庫、移除 show_source 與共享狀態的 sourceCard、改系統提示。
-// 在那之前只有 test/card-tool.test.ts 與 card-tool.smoke.test.ts 用到它。
+// 小結卡：畫面上一張卡（A2UI v1.0 的 surface，以 ACTIVITY_SNAPSHOT 送出並落庫），取代 P5 的出處卡面板。
 //
 // 規則：
 //   - 參數的形狀與上限只有一個決定點：@ziwei/contracts 的 summaryCardInputSchema。這裡的 input_schema 是給模型的提示，不是信任邊界。
-//   - 引文的單元鍵必須是這張盤、這個主題、這一輪的 asOf 查得到的（與 show_source 同一個算法 unknownKeys）。
+//   - 引文的單元鍵必須是這張盤、這個主題、這一輪的 asOf 查得到的（unknownKeys，與出處端點同一個算法）。
 //     倪師層關閉時，倪師單元本來就不在讀本裡，會被同一條檢查擋下。
 //   - 順序是「先出卡、再寫解讀」：P6-P3 實測，要求「先寫完解讀、最後才出卡」時模型 4 次裡 4 次都只出卡、幾乎不寫解讀（23–47 字）。
 //   - 不合法一律回 is_error，畫面不變；不丟例外（丟例外會讓整輪以 tool_failed 結束）。
+//   - 送出前把自己產生的操作再驗一次（summaryCardOperationsSchema）：元件名或屬性不在 catalog 是程式錯誤，丟例外而不是送出去（前端渲染前還會再驗一次）。
 import type { BackendTool } from "@ziwei/agent";
-import { SUMMARY_CARD_FOLLOW_UP_MAX_CHARS, SUMMARY_CARD_MAX_FOLLOW_UPS, SUMMARY_CARD_MAX_PALACES, SUMMARY_CARD_MAX_QUOTES, summaryCardInputSchema } from "@ziwei/contracts";
+import {
+  A2UI_SURFACE_ACTIVITY_TYPE,
+  SUMMARY_CARD_FOLLOW_UP_MAX_CHARS,
+  SUMMARY_CARD_MAX_FOLLOW_UPS,
+  SUMMARY_CARD_MAX_PALACES,
+  SUMMARY_CARD_MAX_QUOTES,
+  summaryCardInputSchema,
+  summaryCardOperationsSchema,
+  toA2uiOperations,
+} from "@ziwei/contracts";
 import { TOPICS, type TopicId } from "@ziwei/domain";
 import type { Ymd } from "@ziwei/engine";
-import { readingFor, unknownKeys } from "../knowledge/readings.ts";
+import { readingFor, unknownKeys, ymdString } from "../knowledge/readings.ts";
 import type { ReadyKnowledge } from "../knowledge/runtime.ts";
 import { PALACE_IDS, type ChartContext } from "./chart-view.ts";
 import { bad, parse } from "./chart-tools.ts";
@@ -48,7 +56,7 @@ export function summaryCardTool(ctx: ChartContext, k: ReadyKnowledge, asOf: Ymd)
         additionalProperties: false,
       },
     },
-    run(input) {
+    run(input, { toolUseId }) {
       const p = parse(summaryCardInputSchema, input);
       if (!p.ok) return p.result;
       const { topic, palaces, quotes, followUps } = p.value;
@@ -56,7 +64,10 @@ export function summaryCardTool(ctx: ChartContext, k: ReadyKnowledge, asOf: Ymd)
       if (missing.length > 0) {
         return bad(`這些單元不在這張盤「${TOPIC_NAME[topic]}」主題的讀本裡：${missing.join("、")}。只能用 lookup_readings 查到的 id；小結卡沒有顯示。`);
       }
+      const ops = summaryCardOperationsSchema.safeParse(toA2uiOperations(p.value, { toolUseId, asOf: ymdString(asOf) }));
+      if (!ops.success) throw new Error(`小結卡的 A2UI 操作不合 catalog：${ops.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("；")}`);
       return {
+        activity: { activityType: A2UI_SURFACE_ACTIVITY_TYPE, content: { a2ui_operations: ops.data } },
         content: `畫面已顯示小結卡：${TOPIC_NAME[topic]}，標出 ${palaces.map((id) => ctx.palaceNames[id]).join("、")}，引文 ${quotes.length} 則，追問 ${followUps.length} 個。`,
       };
     },

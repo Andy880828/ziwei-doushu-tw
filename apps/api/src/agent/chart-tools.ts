@@ -6,7 +6,7 @@
 // 工具只操作「這一輪綁定的那張盤」（ChartContext 由端點在檢查所有權後建好），參數裡沒有 chartId，
 // 模型無從要求讀別人的盤。參數用 domain 的 id，由 zod 再驗一次（strict 工具定義只是給模型的提示，不是信任邊界）。
 //
-// 斷語查詢與出處卡（lookup_readings、show_source）在 knowledge-tools.ts。
+// 斷語查詢與小結卡（lookup_readings、show_summary）在 knowledge-tools.ts。
 import type Anthropic from "@anthropic-ai/sdk";
 import type { BackendTool, StateChange, ToolResult } from "@ziwei/agent";
 import type { JsonPatchOperation } from "@ag-ui/core";

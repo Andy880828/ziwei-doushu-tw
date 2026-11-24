@@ -276,7 +276,7 @@ export async function runAgent<S>(input: RunAgentInput, thread: ThreadSnapshot, 
         isError = true;
       } else {
         try {
-          const r = await tool.run(block.input, { state, signal });
+          const r = await tool.run(block.input, { state, signal, toolUseId: block.id });
           content = r.content;
           isError = r.isError ?? false;
           if (r.stateChange) {

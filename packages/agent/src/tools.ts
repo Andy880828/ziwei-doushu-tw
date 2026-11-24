@@ -37,6 +37,8 @@ export const activityMessageId = (toolUseId: string): string => `act_${toolUseId
 export interface ToolContext<S> {
   state: Readonly<S>;
   signal: AbortSignal;
+  /** 這一次工具呼叫的 tool_use id（activity 的 surface id 這類要對回同一次呼叫的識別用它） */
+  toolUseId: string;
 }
 
 export interface BackendTool<S> {

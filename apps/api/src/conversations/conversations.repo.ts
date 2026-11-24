@@ -114,7 +114,14 @@ export async function saveThreadRun(
   tx: Queryable,
   userId: string,
   conversationId: string,
-  run: { append: readonly StoredMessage[]; newUserMessageIds: readonly string[]; pendingInterrupts: readonly unknown[]; heldResults: readonly unknown[] },
+  run: {
+    append: readonly StoredMessage[];
+    newUserMessageIds: readonly string[];
+    pendingInterrupts: readonly unknown[];
+    heldResults: readonly unknown[];
+    /** 這一輪送出的 activity；與訊息同一個交易寫入，重整後才還原得出來 */
+    activities: readonly StoredActivity[];
+  },
 ): Promise<boolean> {
   const locked = await tx.query<{ seen: string[] }>(`SELECT seen_user_message_ids AS seen FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE`, [conversationId, userId]);
   const row = locked.rows[0];
@@ -126,7 +133,32 @@ export async function saveThreadRun(
       WHERE id = $1 AND user_id = $2`,
     [conversationId, userId, JSON.stringify(seen), JSON.stringify(run.pendingInterrupts), JSON.stringify(run.heldResults)],
   );
+  if (run.activities.length > 0) {
+    await tx.query(
+      `INSERT INTO conversation_activities (conversation_id, user_id, tool_use_id, activity_type, content)
+       SELECT $2, $1, a.tool_use_id, a.activity_type, a.content
+         FROM jsonb_to_recordset($3::jsonb) AS a(tool_use_id text, activity_type text, content jsonb)`,
+      [userId, conversationId, JSON.stringify(run.activities.map((a) => ({ tool_use_id: a.toolUseId, activity_type: a.activityType, content: a.content })))],
+    );
+  }
   return true;
+}
+
+/** 對話裡的一塊 activity（AG-UI ACTIVITY_SNAPSHOT 的內容） */
+export interface StoredActivity {
+  toolUseId: string;
+  activityType: string;
+  content: Record<string, unknown>;
+}
+
+/** 依送出順序讀回一個對話的 activity */
+export async function listActivities(db: Queryable, userId: string, conversationId: string): Promise<StoredActivity[]> {
+  const { rows } = await db.query<StoredActivity>(
+    `SELECT tool_use_id AS "toolUseId", activity_type AS "activityType", content FROM conversation_activities
+      WHERE conversation_id = $1 AND user_id = $2 ORDER BY id`,
+    [conversationId, userId],
+  );
+  return rows;
 }
 
 const SUMMARY = `c.id,c.chart_id AS "chartId", c.agui_thread_id AS "threadId", c.title, c.created_at AS "createdAt", c.updated_at AS "updatedAt",
@@ -147,7 +179,7 @@ export async function getConversation(
   db: Queryable,
   userId: string,
   id: string,
-): Promise<(ConversationSummary & { messages: StoredMessage[]; pendingInterrupts: unknown[] }) | null> {
+): Promise<(ConversationSummary & { messages: StoredMessage[]; pendingInterrupts: unknown[]; activities: StoredActivity[] }) | null> {
   const { rows } = await db.query<ConversationSummary & { pendingInterrupts: unknown[] }>(
     `SELECT ${SUMMARY}, c.pending_interrupts AS "pendingInterrupts" FROM conversations c WHERE c.user_id = $1 AND c.id = $2`,
     [userId, id],
@@ -155,7 +187,7 @@ export async function getConversation(
   const conv = rows[0];
   if (!conv) return null;
   const msgs = await db.query<{ message: StoredMessage }>(`SELECT message FROM conversation_messages WHERE conversation_id = $1 AND user_id = $2 ORDER BY seq`, [id, userId]);
-  return { ...conv, messages: msgs.rows.map((r) => r.message) };
+  return { ...conv, messages: msgs.rows.map((r) => r.message), activities: await listActivities(db, userId, id) };
 }
 
 export async function deleteConversation(db: Queryable, userId: string, id: string): Promise<boolean> {

@@ -19,7 +19,7 @@ const knowledge = (niLayer: boolean): ReadyKnowledge => ({ kind: "ready", graph,
 const AS_OF = { year: 2026, month: 11, day: 24 };
 
 const run = async (input: unknown, niLayer = true): Promise<{ content: string; isError: boolean }> => {
-  const r = await summaryCardTool(ctx, knowledge(niLayer), AS_OF).run(input, { state: defaultUiState("c1"), signal: new AbortController().signal });
+  const r = await summaryCardTool(ctx, knowledge(niLayer), AS_OF).run(input, { state: defaultUiState("c1"), signal: new AbortController().signal, toolUseId: "toolu_t1" });
   return { content: r.content, isError: r.isError ?? false };
 };
 // 夾具：career 主題有 content:1（一般）、content:2（純倪師）、content:3／4（混合）；health 主題有 content:5
@@ -27,7 +27,7 @@ const good = { topic: "career", palaces: ["guanlu", "caibo"], quotes: ["content:
 
 describe("show_summary：合法的卡", () => {
   it("回報標了哪幾宮、幾則引文、幾個追問；不改共享狀態", async () => {
-    const r = await summaryCardTool(ctx, knowledge(true), AS_OF).run(good, { state: defaultUiState("c1"), signal: new AbortController().signal });
+    const r = await summaryCardTool(ctx, knowledge(true), AS_OF).run(good, { state: defaultUiState("c1"), signal: new AbortController().signal, toolUseId: "toolu_t1" });
     expect(r.isError ?? false).toBe(false);
     expect(r.content).toContain(ctx.palaceNames.guanlu);
     expect(r.content).toContain(ctx.palaceNames.caibo);

@@ -168,7 +168,7 @@ describe("倪師層（APP_NI_LAYER）：全站一個值，改變工具與出處�
     ]);
     const off = await userWithChart(envs.off, "cardoff", false);
     const rejected = await off.c.call("GET", sourcesPath(off.chartId, { topic: "career", asOf: AS_OF, units: "content:2" }));
-    expect([rejected.status, rejected.body.error.fields]).toEqual([400, [{ path: "units.0", code: "not_in_reading", message: "這個單元不在這張盤這個主題的讀本裡" }]]);
+    expect([rejected.status, rejected.body.cards]).toEqual([200, [{ key: "content:2", status: "unavailable" }]]);
     const v = await off.c.call("GET", sourcesPath(off.chartId, { topic: "career", asOf: AS_OF, units: "content:4" }));
     expect(v.body.cards.map((c: any) => [c.nc, c.niContent, c.ncFree, c.text])).toEqual([["none", false, true, FIXTURE_TEXT.c4]]);
   });
@@ -186,12 +186,12 @@ describe("出處卡端點 GET /charts/:id/sources", () => {
     const r = await owner.c.call("GET", sourcesPath(owner.chartId, { topic: "career", asOf: AS_OF, units: "render:1,content:1,structure:10" }));
     expect(r.status).toBe(200);
     const body = sourceCardsResponseSchema.parse(r.body);
-    expect(body.cards.map((c) => [c.key, c.category, c.text])).toEqual([
+    expect(body.cards.flatMap((c) => (c.status === "ok" ? [[c.key, c.category, c.text]] : []))).toEqual([
       ["render:1", "render", FIXTURE_TEXT.r1],
       ["content:1", "content", FIXTURE_TEXT.c1],
       ["structure:10", "structure", FIXTURE_TEXT.s10],
     ]);
-    for (const c of body.cards) expect([c.license, c.source]).toEqual(["CC-BY-4.0", { id: 1, name: "測試資料集", attribution: FIXTURE_ATTRIBUTION, license: "CC-BY-4.0" }]);
+    for (const c of body.cards) expect(c.status === "ok" ? [c.license, c.source] : c).toEqual(["CC-BY-4.0", { id: 1, name: "測試資料集", attribution: FIXTURE_ATTRIBUTION, license: "CC-BY-4.0" }]);
   });
 
   it("別人的盤 404（與不存在相同）；未登入 401", async () => {
@@ -203,18 +203,23 @@ describe("出處卡端點 GET /charts/:id/sources", () => {
     expect((await new Client(envs.off.baseUrl).call("GET", sourcesPath(owner.chartId, q))).status).toBe(401);
   });
 
-  it("不存在、屬於別的主題的單元 id 被拒（400，指到那一個）；格式、主題、asOf、數量、重複都要驗", async () => {
+  it("逐單元回報：不存在、屬於別的主題的單元只有那一個是 unavailable，其餘照常（200）；格式、主題、asOf、數量、重複仍是 400", async () => {
     const bad = async (q: Record<string, string>): Promise<any> => {
       const r = await owner.c.call("GET", sourcesPath(owner.chartId, q));
       expect(r.status).toBe(400);
       return r.body.error.fields.map((f: { path: string; code: string }) => [f.path, f.code]);
     };
-    expect(await bad({ topic: "career", asOf: AS_OF, units: "content:1,content:999,content:5" })).toEqual([
-      ["units.1", "not_in_reading"],
-      ["units.2", "not_in_reading"],
+    const mixed = await owner.c.call("GET", sourcesPath(owner.chartId, { topic: "career", asOf: AS_OF, units: "content:1,content:999,content:5" }));
+    expect(mixed.status).toBe(200);
+    expect(mixed.body.cards.map((c: { key: string; status: string }) => [c.key, c.status])).toEqual([
+      ["content:1", "ok"],
+      ["content:999", "unavailable"],
+      ["content:5", "unavailable"],
     ]);
+    // unavailable 的那一筆不帶內容
+    expect(mixed.body.cards[1]).toEqual({ key: "content:999", status: "unavailable" });
     // content:5 在 health 主題查得到
-    expect((await owner.c.call("GET", sourcesPath(owner.chartId, { topic: "health", asOf: AS_OF, units: "content:5" }))).status).toBe(200);
+    expect((await owner.c.call("GET", sourcesPath(owner.chartId, { topic: "health", asOf: AS_OF, units: "content:5" }))).body.cards[0].status).toBe("ok");
     expect(await bad({ topic: "career", asOf: AS_OF, units: "1" })).toEqual([["units.0", "invalid_format"]]);
     expect((await bad({ topic: "nope", asOf: AS_OF, units: "content:1" }))[0][0]).toBe("topic");
     expect((await bad({ topic: "career", asOf: "2026-02-30", units: "content:1" }))[0][0]).toBe("asOf");

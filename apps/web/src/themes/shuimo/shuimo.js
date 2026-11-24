@@ -240,7 +240,7 @@ export const shuimoTheme = {
     "--ziwei-sihua-ke": "light-dark(#A67A1F, #D4A93F)",
     "--ziwei-sihua-ji": "light-dark(#B23A48, #E27A86)",
     "--ziwei-on-fill": "light-dark(#FFFFFF, #131412)",
-    "--ziwei-font-kai": "light-dark(\"LXGW WenKai TC\", \"Noto Serif TC\", serif, \"LXGW WenKai TC\", \"Noto Serif TC\", serif)",
+    "--ziwei-font-kai": "\"LXGW WenKai TC\", \"Noto Serif TC\", serif",
     "--ziwei-shell": "light-dark(#F1F1EC, #131412)",
     "--ziwei-on-shell": "light-dark(#0C0C0C, #F0F0EA)",
     "--ziwei-on-shell-muted": "light-dark(#6C6C65, #9A9A93)",

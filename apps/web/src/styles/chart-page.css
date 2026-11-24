@@ -144,3 +144,10 @@
 .detail-star-extra {
   color: var(--color-text-secondary);
 }
+
+/* ---------- 窄螢幕 ---------- */
+@media (max-width: 60rem) {
+  .chart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2 ✅，W3a（主工作樹）與 W6（worktree）🔄；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
+- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2、W3a ✅，W6（worktree）🔄；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
 - **審查時機**（使用者 2026-11-23）：P2 到 P5 全部做完、在本機部署起來之後才審查一次，PHASE 之間不停。上 homelab 正式服要等穩定，由使用者決定時間。需要使用者決定的事先採保守預設，累積在下面的「待審」清單。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
@@ -26,7 +26,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：① 照「P6 工作包」的派工單往下派：W1c ✅、W2 ✅ → W3a → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② e2e 的管理員是 `e2eadmin2`，密碼檔在 `data/derived/e2e/admin-password.txt`（使用者 2026-11-24 授權自建，上線前會全部清掉）。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
+- **下一步**：① 照「P6 工作包」的派工單往下派：W1c、W2、W3a ✅ → W3b／W4／W5 → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② e2e 的管理員是 `e2eadmin2`，密碼檔在 `data/derived/e2e/admin-password.txt`（使用者 2026-11-24 授權自建，上線前會全部清掉）。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
 - **待審（2026-11-24 使用者已審）**：① 亮度改顯示 v4 表（畫面與 AI 讀盤共用 contracts 的 `DISPLAYED_BRIGHTNESS_TABLE`；代價是只有十四主星標亮度）；②–⑭ 照預設：168 矩陣整段算 NC、507 份草稿維持 pending（關閉倪師層時 mixed 單元整句移除）、不匯入維基文庫、歸納門檻不動、「預報圖」設計方向保留、選句上限在過濾前算、倪師層預設 off、頁尾倪師聲明照常顯示、出處卡最多 8 則、圖譜不可用時停用 AI、出處字串已收斂、重整不恢復出處卡、`/auth/session` 與 `/me` 並存。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -130,7 +130,7 @@
 7. **主線收包**：重跑驗收指令、親自看一兩張截圖、commit（格式照舊、不加署名），把該列改成 ✅ 並刪掉那張派工單（判斷理由寫進 commit message）。
 8. **順序**：W1c 與 W2 可同時 → W3a → W3b／W4／W5 三包檔案不重疊可平行 → W8。後端 W6 隨時可做，W6 → W7 要連著做（中間畫面沒有出處，不部署）；W7 還要等 W4、W5。最後 W9。
 
-**目前基準（W2 之後）**：`pnpm --filter @ziwei/web test` 142/142；`pnpm typecheck` 0 錯；web 建置 gzip：入口 115.89 KB、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41、CSS 216.03（W2 之前 107.44）。CSS 實際傳輸（主線 2026-11-24 實測，Caddy 是 `encode zstd gzip`）：zstd 136.2 KB，沒有楷體時 109.3，**楷體在 zstd 下只多約 27 KB**；gzip 多約 103 KB。拿掉 woff 只省 3 KB（大頭是 unicode-range 清單），兩個字重同分片交錯排列可讓 gzip 再省約 36 KB。使用者決定先接受；**重評觸發**：W9 對部署帶 `Accept-Encoding` 量到的首屏 CSS 傳輸超過 150 KB。
+**目前基準（W3a 之後）**：`pnpm --filter @ziwei/web test` 153/153；`pnpm typecheck` 0 錯；web 建置 gzip：入口 115.17 KB、命盤頁 41.89、排盤頁 81.69、帳號頁 9.44、About 1.55、CSS 215.92（W2 之前 107.44）。CSS 實際傳輸（主線 2026-11-24 實測，Caddy 是 `encode zstd gzip`）：zstd 136.2 KB，沒有楷體時 109.3，**楷體在 zstd 下只多約 27 KB**；gzip 多約 103 KB。拿掉 woff 只省 3 KB（大頭是 unicode-range 清單），兩個字重同分片交錯排列可讓 gzip 再省約 36 KB。使用者決定先接受；**重評觸發**：W9 對部署帶 `Accept-Encoding` 量到的首屏 CSS 傳輸超過 150 KB。
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
@@ -143,7 +143,7 @@
 | P6-W1 | ✅ 完成並驗證 | 選擇器契約 `apps/web/src/testids.ts`（元件、vitest、e2e 共用；role＋名稱優先，其次 `data-testid`，狀態沿用語意 `data-*`）與守門測試；`index.css` 拆成 `src/styles/` 九個檔（`responsive.css` 是原檔尾的斷點規則，暫時要最後載入） | `apps/web/src/{testids.ts,styles/**}`、`apps/web/{test,e2e}/**` | 主線：web 98/98（92 加 6 項守門）、typecheck 0；建置後 CSS 位元組數相同（634,681）、3,909 條規則的集合相同、只有區塊先後不同。探針：元件端改一個 testid → 7 項紅；測試加回 class 選擇器 → 守門紅在那一行。**未驗**：沒有逐頁截圖比對；e2e 的新選擇器沒在瀏覽器跑過（→ W1c） |
 | P6-W1c | ✅ 完成並驗證 | e2e 基準（舊 UI）與手機專案 `mobile`（390×844、觸控，只跑 `anonymous.e2e.ts`）。管理員 `e2eadmin2`（`e2eadmin` 已存在、密碼不明），密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）；跑 e2e 要設 `E2E_ADMIN_USER=e2eadmin2` 與 `E2E_ADMIN_PASSWORD_FILE` | `apps/web/playwright.config.ts` | agent：桌機 8/8（1.7 分），W1 的選擇器全部對上、e2e 檔沒改；註冊 2 次；`/health` knowledge ready。主線重跑手機專案 2/3：**a1 在舊 UI 本來就紅**——`forms.ts` 對「出生時間」click 後 `keyboard.type`，390 觸控下輸入不進去，排盤送不出；畫面與斷言都沒改，留給 W3b（重做表單）與 W9。**未驗**：花費沒查帳本；a1 之後的步驟沒在 390 驗到；手機只跑匿名 |
 | P6-W2 | ✅ 完成並驗證 | 主題 `shuimo` 取代 `yubao`（圓角 2px、motion standard＋tempo 1.4）；楷體 `@fontsource/lxgw-wenkai-tc` 5.3.1（400／700）。色值的決定點是 `shuimoTheme.ts` 的 `ziweiColors`（亮／暗成對），變數 `--ziwei-paper`、`-ink-1…5`、`-huaqing`／`-wash`、`-sihua-*`、`-on-fill`、`-font-kai`；舊四個變數暫時對應到新值。為了過對比，亮色淡墨、清墨、次要字、科（藤黃）比草圖深（代價：亮色淡、清兩階靠近）。暗色是墨底 `#131412`、灰白五階、花青提亮 `#6FA3D6` | `apps/web/src/themes/**`、`main.tsx`、`package.json`、`test/theme-contrast.test.ts` | 主線：web 142/142（98＋對比 44）、typecheck 0、`yubao` 0 筆；gzip 入口 115.89、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41，**CSS 107.44 → 216.03**（楷體兩個字重各 115 個 unicode-range 宣告；字型檔按需載入）。探針：焦墨改成紙色 → 紅 4 項（對紙、對 surface、對 popover、五階單調）。看了排盤頁亮色截圖。**未驗**：沒起 API，盤面四化與墨五階的實際觀感沒看；Astryx 衍生 token 沒逐一驗對比；390 寬沒截 |
-| P6-W3a | 🔄 進行中 | 外殼、`/about`、聲明搬遷、解散 `responsive.css`（見派工單） | `apps/web/src/{App.tsx,router.tsx,shell/**}` 等 | `/about` 守門測試綠；操作畫面查無聲明 |
+| P6-W3a | ✅ 完成並驗證 | 細導覽（品牌楷體、命盤、排盤、我的命盤；右端關於與亮暗切換；`nav` 主要導覽＋站務），沒有頁尾；`/about`（`AboutScreen.tsx`，文字全取 `legal.ts`）；刪 `SiteFooter` 與命盤頁健康聲明；`responsive.css` 只剩 reduced-motion。守門：`about.test.tsx`、`disclaimer-placement.test.ts`（豁免 1 筆：`agent/ChatPanel.tsx` 的 `NI_CONTENT_NOTICE`，W7 重做出處時重評）。e2e 已改：`expectFooterAttribution` → `expectAboutAttribution`、新增 `expectNoDisclaimerOnScreen`。給 W9 的舊 → 新：導覽「命盤與解讀」→「命盤」、「帳號與命盤」→「我的命盤」、新增「關於」；`contentinfo` 消失；h1 與 `document.title` 未改 | `apps/web/src/{App,router,testids}`、`shell/**`、`screens/AboutScreen.tsx`、`styles/**`、`e2e/**` | 主線：web 153/153（142＋about 6＋placement 4＋主題 1）、typecheck 0；gzip 入口 115.17、命盤頁 41.89、排盤頁 81.69、帳號頁 9.44、CSS 215.92、About 1.55。responsive 搬移前後規則集合只差兩條分組選擇器被拆開。探針（刪倪師聲明、命盤頁加回聲明）各紅在對的測試。看了 `/about` 亮色截圖。主線另修 W2 缺陷：`--ziwei-font-kai` 寫成亮暗陣列，產生了 6 引數的 `light-dark()` 而失效；改單一字串，`theme-contrast` 加「每個 light-dark() 恰好兩引數」守門（修前紅在該值）。**未驗**：`account-ai`、`ni-layer` 的 e2e 改動沒跑（要管理員與真閘道，留 W9）；只跑了匿名 g（桌機與手機過） |
 | P6-W3b | ⬜ 未開始 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
 | P6-W4 | ⬜ 未開始 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
 | P6-W5 | ⬜ 未開始 | 盤面重繪、SVG 註記層、墨分五色、AI 註記（見派工單） | `apps/web/src/chart/**`、`styles/board.css` | 命盤測試綠；AI 註記與使用者聚焦分得出來 |
@@ -155,16 +155,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P6-W3a　外殼、關於頁、聲明搬遷
-
-- **外殼**：最上方一條細導覽——品牌字（楷體）、命盤、排盤、我的命盤，右端是關於與亮暗切換；沒有色帶、沒有頁尾。先查 `astryx component AppShell TopNav --dense`；用了會帶出側欄或卡片感就只取 `TopNav` 或手刻這一條。skip-link 保留。404 與載入失敗的文案改短。
-- **`/about`**（新 `src/screens/AboutScreen.tsx`，`router.tsx` 加路由）：健康聲明、資料集標註（作者、上游連結、CC BY 連結）、倪師聲明、引擎的三筆 MIT 與版權聲明、一般免責，再加上排盤頁原本「這些資料怎麼用」的五條（精簡後）。文字一律取 `src/legal.ts` 與 `@ziwei/contracts`，不寫第二份。閱讀版面：單欄、楷體標題、黑體內文、行長 35–40 字。
-- **搬遷**：刪 `src/shell/SiteFooter.tsx` 與 App 裡的掛載；刪 `ChartViewScreen.tsx` 的健康聲明那一段（只刪那一段，其餘是 W4 的）。
-- **解散 `responsive.css`**：把裡面的斷點規則純搬移到各自所屬樣式檔的檔尾，只留全域的 reduced-motion。搬完用 W1 的方法驗：建置後 CSS 的規則集合不變（之後三包平行時才不會搶同一個檔）。
-- **守門**：`test/about.test.tsx`——關於頁含 `HEALTH_DISCLAIMER`、資料集與 CC BY 兩個連結的 href、`NI_CONTENT_NOTICE`、三筆 MIT；外殼每頁都有通往 `/about` 的連結。`test/disclaimer-placement.test.ts`——靜態稽核 `src/screens/` 與 `src/agent/` 除了 `AboutScreen` 以外不 import 聲明常數。探針：刪關於頁任一項 → 紅；在命盤頁加回聲明 → 紅。
-- **可改**：`src/{App.tsx,router.tsx,legal.ts,testids.ts}`、`src/shell/**`、`src/screens/AboutScreen.tsx`、`src/screens/ChartViewScreen.tsx`（限上述一段）、`src/styles/**`（外殼樣式與 responsive 的純搬移）、上述兩支測試、`apps/web/e2e/**`（聲明相關的斷言改到 `/about`：`support.ts` 的 `expectFooterAttribution`、`account-ai` 的 `talk-health` 與頁尾、`ni-layer` 的頁尾）。
-- **驗收**：四個頁面都有導覽；`/about` 在 1440 與 390 可讀；操作畫面查無聲明文字。
 
 #### P6-W3b　排盤頁與帳號頁
 

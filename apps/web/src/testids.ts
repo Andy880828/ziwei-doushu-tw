@@ -32,7 +32,6 @@ export const TID = {
   talkAnswer: 'talk-answer',
   talkText: 'talk-text',
   talkTool: 'talk-tool',
-  talkHealth: 'talk-health',
   /** 對話區的錯誤橫幅（Banner） */
   chatBanner: 'chat-banner',
   // 出處卡

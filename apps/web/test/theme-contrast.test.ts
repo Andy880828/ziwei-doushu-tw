@@ -109,4 +109,40 @@ describe('水墨主題對比守門', () => {
       expect(css, `${name} 暗色 ${dark}`).toContain(dark.toLowerCase());
     }
   });
+
+  // 主題變數寫成 [亮, 暗] 陣列時，產生器會輸出 light-dark(亮, 暗)。值本身含逗號（字型清單）
+  // 就會變成多引數的 light-dark()，整個宣告失效、var() 靜默退回繼承值（P6-W3a 實測 --ziwei-font-kai）。
+  // 亮暗相同的值要寫成單一字串。
+  it('產生的 shuimo.css 裡每個 light-dark() 都恰好兩個引數', () => {
+    const css = readFileSync(fileURLToPath(new URL('../src/themes/shuimo/shuimo.css', import.meta.url)), 'utf8');
+    const calls: string[] = [];
+    for (let i = css.indexOf('light-dark('); i !== -1; i = css.indexOf('light-dark(', i + 1)) {
+      let depth = 0;
+      let j = i + 'light-dark('.length;
+      const start = j;
+      for (; j < css.length; j++) {
+        if (css[j] === '(') depth++;
+        else if (css[j] === ')') {
+          if (depth === 0) break;
+          depth--;
+        }
+      }
+      calls.push(css.slice(start, j));
+    }
+    expect(calls.length, '空跑防護：產生檔裡應該有 light-dark()').toBeGreaterThan(10);
+    const topLevelArgs = (s: string) => {
+      let depth = 0;
+      let n = 1;
+      for (const ch of s) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (ch === ',' && depth === 0) n++;
+      }
+      return n;
+    };
+    expect(topLevelArgs('#fff, rgb(0, 0, 0)'), '正例：函式內的逗號不算').toBe(2);
+    expect(topLevelArgs('"A", serif, "A", serif'), '反例：字型清單').toBe(4);
+    const bad = calls.filter((c) => topLevelArgs(c) !== 2);
+    expect(bad, '多引數的 light-dark()').toEqual([]);
+  });
 });

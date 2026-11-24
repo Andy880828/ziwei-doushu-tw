@@ -9,7 +9,7 @@ import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {licenseLabelText} from '@ziwei/contracts';
 import {skipReveal} from './forms';
-import {ProblemLog, adminContext, expectFooterAttribution, simplifiedResidue, sql, withoutNewTabHint, health, restartApi, shot, uniqueName, writeArtifact} from './support';
+import {ProblemLog, adminContext, expectAboutAttribution, simplifiedResidue, sql, withoutNewTabHint, health, restartApi, shot, uniqueName, writeArtifact} from './support';
 import {TID, tid} from '../src/testids';
 
 const BIRTH = {year: {calendar: 'minguo', era: 'minguo', year: 79}, date: {calendar: 'solar', month: 6, day: 15}, time: {kind: 'taiwan-clock', hour: 8, minute: 30, cityId: 'taipei'}, gender: 'male'};
@@ -107,10 +107,9 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     expect(simplifiedResidue((await cards.textContent()) ?? '')).toEqual([]);
     result.onCards = {niLicenses};
     await shot(page, 'f-ni-on-source-cards');
-    // 頁尾在 on 時照樣有來源標註（倪師聲明在 off 時也顯示，見 PROGRESS 待審 ⑨）
+    // /about 在 on 時照樣有來源標註與倪師聲明（倪師聲明在 off 時也顯示，見 PROGRESS 待審 ⑨）
     await page.goto('/');
-    await expectFooterAttribution(page);
-    await expect(page.getByRole('contentinfo')).toContainText('禁止商用');
+    await expectAboutAttribution(page);
     await shot(page, 'f-ni-on-footer');
   } finally {
     restartApi('off');

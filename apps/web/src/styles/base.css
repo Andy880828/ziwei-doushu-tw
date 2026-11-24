@@ -55,3 +55,10 @@
 .page-narrow {
   max-width: 40rem;
 }
+
+@media (max-width: 40rem) {
+  .page {
+    padding-block-start: var(--spacing-4);
+    gap: var(--spacing-4);
+  }
+}

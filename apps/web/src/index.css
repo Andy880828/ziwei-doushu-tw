@@ -11,7 +11,7 @@
  *   talk        解讀與對話
  *   board       命盤本體與註記層
  *   account     帳號頁
- *   responsive  窄螢幕與 reduced-motion，必須最後載入（要蓋過上面各檔的同特異度規則）
+ *   responsive  全域 reduced-motion（各畫面的窄螢幕規則在各自檔尾），最後載入
  */
 @import './styles/base.css';
 @import './styles/shell.css';

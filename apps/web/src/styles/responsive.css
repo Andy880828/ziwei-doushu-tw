@@ -1,48 +1,4 @@
-/* 窄螢幕與 reduced-motion：必須最後載入，因為這些規則要蓋過上面各檔同特異度的基礎規則。 */
-
-/* ---------- 窄螢幕 ---------- */
-@media (max-width: 60rem) {
-  .input-layout,
-  .chart-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .chart-talk {
-    position: static;
-  }
-  .talk-body {
-    min-block-size: auto;
-  }
-}
-
-@media (max-width: 40rem) {
-  .page {
-    padding-block-start: var(--spacing-4);
-    gap: var(--spacing-4);
-  }
-  .shell-bar-inner {
-    gap: var(--spacing-2);
-  }
-  .shell-nav {
-    order: 3;
-    flex-basis: 100%;
-    overflow-x: auto;
-  }
-  .shell-mode {
-    margin-inline-start: auto;
-  }
-  .input-form {
-    padding: var(--spacing-4);
-  }
-  .account-layout,
-  .footer-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .danger-list li {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-2);
-  }
-}
+/* 全域的 reduced-motion。各畫面的窄螢幕規則放在各自的樣式檔檔尾。 */
 
 /* reduced-motion：過渡與動畫全部歸零（含延遲），狀態直接切換、不移動。
    安星順序仍一步一步換（那是說明，不是裝飾），只是每一步直接出現。 */

@@ -34,7 +34,6 @@ import {TIME_LAYER_TABS} from '../chart/time-layers';
 import type {LayerView, TimeLayerTabId} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {Pending} from '../components/Pending';
-import {HEALTH_DISCLAIMER} from '../legal';
 import {TalkSection} from '../agent/TalkSection';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
@@ -225,9 +224,6 @@ function ChartView({session}: {session: ChartSession}) {
               每一句斷語都附出處；講到哪一宮，盤上就標出哪一宮。
             </Text>
           </div>
-          <p className="talk-health" data-testid={TID.talkHealth} role="note">
-            談到疾厄宮與健康時：{HEALTH_DISCLAIMER}。
-          </p>
           <div className="talk-body">
             <TalkSection session={session} board={board} setBoard={setBoard} />
           </div>

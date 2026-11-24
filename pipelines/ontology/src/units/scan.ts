@@ -7,13 +7,13 @@
 //   - 以 h1／h2／--- 切段；段內有 NC 區塊開頭行（同坐樣板）時，段內每個非空行記一次「區塊內」，否則記「區塊外」。
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import readline from "node:readline";
+import { META, scopeOf } from "@ziwei/knowledge";
 import { to as copyTo } from "pg-copy-streams";
 import { connect } from "../db.ts";
 import { describeError, log } from "../log.ts";
 
-/** 每行的版面角色代碼（Uint8Array，以行 id 為索引）。 */
-export const META = { absent: 0, blank: 1, dep: 2, h1: 3, h2: 4, h3: 5, hr: 6, glossary: 7, intro: 8, quote: 9 } as const;
-export type MetaCode = (typeof META)[keyof typeof META];
+// 版面角色代碼與 scopeOf 的決定點在 @ziwei/knowledge（graph/layout.ts），讀本查詢與這裡共用同一份；這裡只轉出。
+export { META, scopeOf, type MetaCode } from "@ziwei/knowledge";
 
 /** id 上限：依附關係以 s * ID_SPACE + d 當鍵。 */
 export const ID_SPACE = 1 << 22;
@@ -40,68 +40,6 @@ export interface ScanPartial {
   fallback: Int32Array;
   /** 區塊開頭行所在的段不是以 ## 開頭的次數 */
   openerOutsideH2: number;
-}
-
-const isBoundary = (m: number, level: number): boolean => {
-  // level：h1=3 只被 h1/h2/hr 截斷；h3=5 另外被 h3 截斷；段落型被 h1/h2/h3/hr 截斷
-  if (m === META.h1 || m === META.h2 || m === META.hr) return true;
-  if (m === META.h3) return level === META.h3 || level === META.intro || level === META.glossary || level === META.quote;
-  return false;
-};
-
-/**
- * 結構單元在讀本中的作用範圍，回傳可被依附的行的位置；第二個值表示是否用了 fallback。
- * - h1、h2：到下一個 h1、h2、--- 為止；h3：另外到下一個 h3 為止；---：到下一個 --- 或 h1 為止。
- * - 引言、小標：往後到段落結束（空行）；段落內沒有可依附的行時，改成到下一個標題為止。
- * - 〔词义〕：往前到段落開頭；段落內沒有可依附的行時，改成往前到上一個標題為止。
- * - > 引言／附註：所在標題段的前後全部（它可能在段首當引言，也可能在段尾當附註，例：健康段尾的「不是医学诊断」）。
- */
-export function scopeOf(ids: ArrayLike<number>, meta: Uint8Array, p: number): [number[], boolean] {
-  const m = meta[ids[p]!]!;
-  const out: number[] = [];
-  const n = ids.length;
-  if (m === META.h1 || m === META.h2 || m === META.h3) {
-    for (let q = p + 1; q < n; q++) {
-      const x = meta[ids[q]!]!;
-      if (isBoundary(x, m)) break;
-      if (x === META.dep) out.push(q);
-    }
-    return [out, false];
-  }
-  if (m === META.hr) {
-    for (let q = p + 1; q < n; q++) {
-      const x = meta[ids[q]!]!;
-      if (x === META.hr || x === META.h1) break;
-      if (x === META.dep) out.push(q);
-    }
-    return [out, false];
-  }
-  if (m === META.quote) {
-    for (let q = p - 1; q >= 0; q--) {
-      const x = meta[ids[q]!]!;
-      if (isBoundary(x, m)) break;
-      if (x === META.dep) out.push(q);
-    }
-    for (let q = p + 1; q < n; q++) {
-      const x = meta[ids[q]!]!;
-      if (isBoundary(x, m)) break;
-      if (x === META.dep) out.push(q);
-    }
-    return [out, false];
-  }
-  const step = m === META.glossary ? -1 : 1;
-  for (let q = p + step; q >= 0 && q < n; q += step) {
-    const x = meta[ids[q]!]!;
-    if (x === META.blank || isBoundary(x, m)) break;
-    if (x === META.dep) out.push(q);
-  }
-  if (out.length > 0) return [out, false];
-  for (let q = p + step; q >= 0 && q < n; q += step) {
-    const x = meta[ids[q]!]!;
-    if (isBoundary(x, m)) break;
-    if (x === META.dep) out.push(q);
-  }
-  return [out, true];
 }
 
 /** 解析 COPY 輸出的 integer[] 字面值 `{1,2,3}`。 */

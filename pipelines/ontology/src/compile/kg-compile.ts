@@ -5,15 +5,15 @@
 //   kg.sources、kg.units（內容、結構單元的文字、license、source、nc）、kg.rules（內容規則 DNF）、kg.render_generators＋
 //   kg.select_groups／select_rules（渲染書與清單選句，經 render-common 的 loadRenderBook／select-run 的 loadSelect，
 //   與 render-verify、select-verify 讀到的是同一份）、kg.structure_anchors、kg.gloss_triggers、kg.gloss_lines、
-//   kg.nc_free_variants（只收 approved）；另外掃一次 v4_norm.readings 求版面次序與空行模型（compile/layout.ts）。
+//   kg.nc_free_variants（只收 approved）；另外掃三次 v4_norm.readings 求版面節點、佔位條件與空行模型（compile/layout.ts）。
 // 決定性：所有清單排序後輸出、只做整數累加；檔案不含時間戳記與主機路徑。同樣的輸入兩次編譯 sha256 相同（報告實測）。
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { TOPICS, type TopicId } from "@ziwei/domain";
+import { SIHUA, TOPICS, type TopicId } from "@ziwei/domain";
 import {
-  encodeGraph, factDictionaryDigest, factId, GRAPH_FORMAT,
-  type DnfIds, type GeneratorTriggers, type GeneratorVariant, type GraphBody, type GraphGenerator, type GraphSelectGroup, type GraphSlot, type GraphTopic, type GraphUnit, type LineMeta, type NcClass, type RenderValues, type SlotExpr, type UnitVariant,
+  encodeGraph, FACT_COUNT, factDictionaryDigest, factId, GLOSS_MAX_TERMS, glossTerms, GRAPH_FORMAT, SINGLE_ROLES,
+  type DnfIds, type GeneratorTriggers, type GeneratorVariant, type GraphBody, type GraphGenerator, type GraphPlacement, type GraphSelectGroup, type GraphSlot, type GraphTopic, type GraphUnit, type LineMeta, type NcClass, type RenderValues, type SlotExpr, type UnitVariant,
 } from "@ziwei/knowledge";
 import { toTraditional } from "@ziwei/zh";
 import { connect } from "../db.ts";
@@ -26,8 +26,7 @@ import { META_OF_KIND } from "../units/build.ts";
 import type { LineKind } from "../units/classify.ts";
 import { META } from "../units/scan.ts";
 import { KG } from "../units/schema.ts";
-import { GLOSS_MAX_TERMS, glossTerms } from "../units/struct-rules.ts";
-import { LINE, buildBlanks, buildOrder, scanLayout, type LayoutInit } from "./layout.ts";
+import { LINE, MAX_SECTIONS, memberLit, scanLayout, type LayoutInit, type LayoutResult } from "./layout.ts";
 import { mergeVariants, templateVariant } from "./variants.ts";
 
 const MOD = "kg-compile";
@@ -68,7 +67,8 @@ export async function compileGraph(opt: { norm: string; workers: number }): Prom
   let layoutInit: LayoutInit;
   let years: number[];
   const tIdx = new Map(TOPICS.map((t, i) => [t.id as string, i]));
-  let finishTopics: (layout: Awaited<ReturnType<typeof scanLayout>>) => Record<TopicId, GraphTopic>;
+  let need: Set<number>[];
+  let finishTopics: (layout: LayoutResult) => Record<TopicId, GraphTopic>;
   try {
     // ── 來源與單元 ──
     const src = await db.query<{ id: number; dataset: string; release_tag: string; license_spdx: string; attribution: string }>(`SELECT id, dataset, release_tag, license_spdx, attribution FROM ${KG}.sources ORDER BY id`);
@@ -289,21 +289,49 @@ export async function compileGraph(opt: { norm: string; workers: number }): Prom
     // ── 版面掃描的輸入 ──
     const mx = await db.query<{ m: number }>(`SELECT max(id)::int AS m FROM ${KG}.units`);
     const size = mx.rows[0]!.m + 1;
-    const kinds = await db.query<{ id: number; klass: string; kind: string }>(`SELECT id, klass, kind FROM ${KG}.units`);
+    const kinds = await db.query<{ id: number; klass: string; kind: string }>(`SELECT id, klass, kind FROM ${KG}.units ORDER BY id`);
     const lineKind = new Uint8Array(new SharedArrayBuffer(size));
+    const lineMeta = new Uint8Array(new SharedArrayBuffer(size));
+    const secIdx = new Int32Array(new SharedArrayBuffer(size * 4));
     const renderIdx = new Int32Array(new SharedArrayBuffer(size * 4)).fill(-1);
-    let nRender = 0;
+    let nRender = 0, nSec = 0;
     for (const r of kinds.rows) {
       if (r.klass === "blank") lineKind[r.id] = LINE.blank;
       else if (r.kind === "glossary") lineKind[r.id] = LINE.gloss;
       else if (r.klass === "render") {
         lineKind[r.id] = LINE.render;
         renderIdx[r.id] = nRender++;
-      } else lineKind[r.id] = LINE.member;
+      } else {
+        lineKind[r.id] = LINE.member;
+        lineMeta[r.id] = META_OF_KIND[r.kind as LineKind];
+        if (lineMeta[r.id] === META.h1 || lineMeta[r.id] === META.h2) secIdx[r.id] = ++nSec;
+      }
     }
+    if (nSec > MAX_SECTIONS) throw new Error(`h1／h2 共 ${nSec} 個，超過版面節點編碼的上限 ${MAX_SECTIONS}`);
     const genOf = new Int32Array(new SharedArrayBuffer(TOPICS.length * nRender * 4));
     for (const [k, g] of genOfTopicUnit) genOf[Math.floor(k / TU) * nRender + renderIdx[k % TU]!] = g;
-    layoutInit = { kind: "kg-layout", norm: opt.norm, lineKind, renderIdx, nRender, genOf };
+    // 頭行（版面的角色區塊）：星曜槽位只取一個角色宮的渲染行（區塊標題），或第一個星曜槽位取「某一化的星」的渲染行（四化行）
+    const maxGen = Math.max(...gens.keys());
+    const headRoles = new Int32Array(new SharedArrayBuffer((maxGen + 1) * 4));
+    const headHua = new Int8Array(new SharedArrayBuffer(maxGen + 1)).fill(-1);
+    const roleBit = new Map(SINGLE_ROLES.map((r, i) => [r.id as string, 1 << i]));
+    let heads = 0, huaHeads = 0;
+    for (const g of gens.values()) {
+      const runs = g.slots.filter((x): x is Extract<GraphSlot, { kind: "run" }> => x.kind === "run");
+      if (runs.length === 0 || !runs.every((x) => x.run.refs.every((r) => "role" in r))) continue;
+      let mask = 0;
+      for (const x of runs) for (const r of x.run.refs) mask |= roleBit.get((r as { role: string }).role)!;
+      const pick = runs[0]!.run.pick;
+      const hua = typeof pick === "object" && "huaOf" in pick ? SIHUA.findIndex((h) => h.id === pick.huaOf) : -1;
+      if ((mask & (mask - 1)) !== 0 && hua < 0) continue;
+      headRoles[g.id] = mask;
+      headHua[g.id] = hua;
+      heads++;
+      if (hua >= 0) huaHeads++;
+    }
+    counts.layout_heads = heads;
+    counts.layout_heads_hua = huaHeads;
+    layoutInit = { kind: "kg-layout", norm: opt.norm, lineKind, lineMeta, secIdx, renderIdx, nRender, genOf, headRoles, headHua };
     const yr = await db.query<{ y: number }>(`SELECT DISTINCT y FROM ${opt.norm}.charts ORDER BY y`);
     years = yr.rows.map((r) => r.y);
 
@@ -330,42 +358,34 @@ export async function compileGraph(opt: { norm: string; workers: number }): Prom
     const traditional = [...strings].sort().map((s): [string, string] => [s, toTraditional(s)]);
     counts.traditional_strings = traditional.length;
 
+    need = TOPICS.map((t) => new Set<number>([
+      ...rulesByTopic.get(t.id)!.map(([u]) => u),
+      ...[...gens.values()].filter((g) => g.topic === t.id).map((g) => -g.id),
+      ...anchorSets.get(t.id)!.keys(),
+      ...groupsByTopic.get(t.id)!.flatMap((g) => g.members),
+    ]));
     finishTopics = (layout): Record<TopicId, GraphTopic> => {
       const out = {} as Record<TopicId, GraphTopic>;
       TOPICS.forEach((t, i) => {
-        const o = buildOrder(layout.adj[i]!, layout.posSum[i]!, layout.posCnt[i]!);
-        const b = buildBlanks(layout.blanks[i]!);
-        const order = o.order;
-        // 規則用到的成員都要有次序；資料裡從沒出現過的（理論上不會有）排在最後並記下來
-        const has = new Set(order);
-        const need = new Set<number>([
-          ...rulesByTopic.get(t.id)!.map(([u]) => u),
-          ...[...gens.values()].filter((g) => g.topic === t.id).map((g) => -g.id),
-          ...anchorSets.get(t.id)!.keys(),
-          ...groupsByTopic.get(t.id)!.flatMap((g) => g.members),
-        ]);
-        const missing = [...need].filter((m) => !has.has(m)).sort((a, b) => a - b);
-        if (missing.length > 0) notes.push(`主題 ${t.id}：${missing.length} 個成員在讀本裡沒出現過，排在最後`);
-        counts[`order_${t.id}`] = order.length;
-        counts[`order_conflicts_${t.id}`] = o.conflicts;
-        counts[`order_cycle_breaks_${t.id}`] = o.cycleBreaks;
-        counts[`blank_pairs_${t.id}`] = b.pairs.length;
-        counts[`blank_pair_conflicts_${t.id}`] = b.pairConflicts;
-        const huaOf = (m: number): boolean => {
-          const s0 = m < 0 ? gens.get(-m)?.slots[0] : undefined;
-          return !!s0 && s0.kind === "run" && typeof s0.run.pick === "object" && "huaOf" in s0.run.pick;
-        };
-        const starSorted = [...new Set(o.conflictPairs.filter(([a, b]) => huaOf(a) && huaOf(b)).flat())].sort((a, b) => a - b);
-        counts[`star_sorted_${t.id}`] = starSorted.length;
+        const l = layout.topics[i]!;
+        counts[`order_${t.id}`] = l.order.length;
+        counts[`placements_${t.id}`] = l.placements.length;
+        counts[`blank_pairs_${t.id}`] = l.blankPairs.length;
+        const placements = l.placements.map(([m, ps]): [number, GraphPlacement[]] => [m, ps.map(([node, c]): GraphPlacement => {
+          if (c === null) return { node };
+          if (c === "fallback") return { node, fallback: true };
+          return c < FACT_COUNT ? { node, fact: c } : { node, member: c - memberLit(0) };
+        })]);
         out[t.id] = {
-          starSorted,
           rules: rulesByTopic.get(t.id)!,
           select: groupsByTopic.get(t.id)!,
           anchors: [...anchorSets.get(t.id)!].sort((a, b) => a[0] - b[0]).map(([s, m]): [number, number[]] => [s, [...m.keys()].sort((a, b) => a - b)]),
           glossLines: glossByTopic.get(t.id)!,
-          order: [...order, ...missing],
-          blankAfter: b.after,
-          blankPairs: b.pairs,
+          order: l.order,
+          placements,
+          blankAfter: l.blankAfter,
+          blankPairs: l.blankPairs,
+          paraBreaks: l.paraBreaks,
         };
       });
       return out;
@@ -383,10 +403,9 @@ export async function compileGraph(opt: { norm: string; workers: number }): Prom
     await db.end();
   }
   log("INFO", MOD, `kg 讀取完成（${((Date.now() - t0) / 1000).toFixed(0)} 秒）；開始掃描 ${years.length} 個年份的讀本求版面`);
-  const layout = await scanLayout(layoutInit, years, opt.workers, (d) => {
-    if (d % 10 === 0) log("INFO", MOD, `版面掃描 ${d}/${years.length} 年`);
-  });
-  counts.layout_readings = layout.readings;
+  const layout = await scanLayout(layoutInit, years, opt.workers, need, (msg) => log("INFO", MOD, msg));
+  Object.assign(counts, layout.counts);
+  notes.push(...layout.notes);
   body = { ...body, topics: finishTopics(layout) };
   const fact = factDictionaryDigest();
   const bytes = encodeGraph(fact, body);

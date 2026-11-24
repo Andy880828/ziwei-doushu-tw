@@ -1,7 +1,9 @@
-// kg-compile 的純函式（P2-3e）：版面次序、空行模型、樣板層去倪師版本的槽位對應。
+// kg-compile 的純函式（P2-3e、P2-3e2）：候選節點的標記與合併、佔位條件的挑法、版面次序、空行模型、樣板層去倪師版本的槽位對應。
 import { describe, expect, it } from "vitest";
-import { SEQ_END, SEQ_START } from "@ziwei/knowledge";
-import { buildBlanks, buildOrder, layoutKeys } from "../src/compile/layout.ts";
+import { STAR_IDS, TOPICS } from "@ziwei/domain";
+import { FACT_COUNT, SEQ_END, SEQ_START, factId } from "@ziwei/knowledge";
+import { LINE, buildBlanks, buildOrder, labelReading, layoutKeys, memberLit, mergeNodes, nodeParts, pickLiteral } from "../src/compile/layout.ts";
+import { META } from "../src/units/scan.ts";
 import { mergeVariants, templateVariant } from "../src/compile/variants.ts";
 
 const { pairKey, L_START, L_END } = layoutKeys;
@@ -89,5 +91,100 @@ describe("樣板層的去倪師版本 → 產生器的家族槽位", () => {
     expect(mergeVariants([a, b])).toEqual(a);
     expect(typeof mergeVariants([a, { dropped: true }])).toBe("string");
     expect(typeof mergeVariants([])).toBe("string");
+  });
+});
+
+describe("候選節點的標記（labelReading）", () => {
+  // 行：h1 100、h2 101、--- 400、空行 1、〈词义〉 2、內容 300–302、渲染行 200（產生器 5：只取 triA 的區塊標題）、201（產生器 6：取化祿的星，triA／opp）
+  const size = 500;
+  const lineKind = new Uint8Array(size), lineMeta = new Uint8Array(size), secIdx = new Int32Array(size), renderIdx = new Int32Array(size).fill(-1);
+  for (const id of [100, 101, 400, 300, 301, 302]) lineKind[id] = LINE.member;
+  lineMeta[100] = META.h1;
+  lineMeta[101] = META.h2;
+  lineMeta[400] = META.hr;
+  for (const id of [300, 301, 302]) lineMeta[id] = META.dep;
+  secIdx[100] = 1;
+  secIdx[101] = 2;
+  lineKind[1] = LINE.blank;
+  lineKind[2] = LINE.gloss;
+  lineKind[200] = LINE.render;
+  lineKind[201] = LINE.render;
+  renderIdx[200] = 0;
+  renderIdx[201] = 1;
+  const ti = TOPICS.findIndex((t) => t.id === "career");
+  const genOf = new Int32Array(TOPICS.length * 2);
+  genOf[ti * 2] = 5;
+  genOf[ti * 2 + 1] = 6;
+  const headRoles = new Int32Array(10), headHua = new Int8Array(10).fill(-1);
+  headRoles[5] = 1 << 2; // triA
+  headRoles[6] = (1 << 2) | (1 << 1); // triA、opp
+  headHua[6] = 0; // 祿
+  const init = { lineKind, lineMeta, secIdx, renderIdx, nRender: 2, genOf, headRoles, headHua };
+  const facts = new Set([factId("c.hua.wuqu.lu"), factId("t.career.opp.star.wuqu")]);
+  const lab = labelReading(init, ti, [100, 1, 200, 300, 2, 201, 301, 1, 1, 400, 101, 302, 302], { has: (id) => facts.has(id) });
+  const parts = lab.nodes.map(nodeParts);
+  it("段＝最近的 h1／h2；區塊＝段內最近的頭行；四化頭行的角色宮＝化星所在的那一個，另外記化星", () => {
+    expect(parts.map((p) => [p.m, p.sec, p.role, p.star])).toEqual([
+      [100, 2, 0, 0],
+      [-5, 2, 3, 0],
+      [300, 2, 3, 0],
+      [-6, 2, 2, STAR_IDS.indexOf("wuqu") + 1],
+      [301, 2, 2, 0],
+      [400, 5, 0, 0], // ---：後面那一段（h2 序號 2）×2＋1，不帶區塊
+      [101, 4, 0, 0],
+      [302, 4, 0, 0],
+      [302, 4, 0, 0],
+    ]);
+    expect(parts.map((p) => p.k)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(lab.unresolved).toBe(0);
+  });
+  it("空行記在後一個節點前；〔词义〕透明", () => {
+    expect(lab.blanks).toEqual([0, 1, 0, 0, 0, 2, 0, 0, 0, 0]);
+  });
+  it("四化頭行找不到化星所在的角色宮時記成未知並計數", () => {
+    const l2 = labelReading(init, ti, [100, 201], { has: (id) => id === factId("c.hua.wuqu.lu") });
+    expect([nodeParts(l2.nodes[1]!).role, l2.unresolved]).toEqual([7, 1]);
+  });
+});
+
+describe("候選節點的合併（mergeNodes）", () => {
+  // 成員 7 的兩個候選 x1、x2（不同角色區塊）；成員 a、b 是一般成員
+  const enc = (m: number, role: number, k = 0): number => ((((m + 2 ** 22) * 2048 + 2) * 8 + role) * 256) * 8 + k;
+  const x1 = enc(7, 1), x2 = enc(7, 3), a = enc(1, 0), b = enc(2, 0);
+  const adjOf = (seqs: number[][]): Map<number, Map<number, number>> => {
+    const m = new Map<number, Map<number, number>>();
+    for (const s of seqs) for (let i = 1; i < s.length; i++) {
+      if (!m.has(s[i - 1]!)) m.set(s[i - 1]!, new Map());
+      m.get(s[i - 1]!)!.set(s[i]!, 1);
+    }
+    return m;
+  };
+  it("從不同時出現、合併後仍無環就併成一個（例：段尾的行不管前面是哪個區塊）", () => {
+    const raw = [a, b, x1, x2].sort((p, q) => p - q);
+    const r = mergeNodes(raw, adjOf([[a, x1], [b, x2]]), new Set(), new Set());
+    expect(r.mergedMember).toBe(1);
+    expect(r.final.get(x1)).toBe(r.final.get(x2));
+    expect(nodeParts(r.final.get(x1)!).m).toBe(7);
+  });
+  it("合併會造成環（區塊位置真的不同）就不併", () => {
+    const raw = [a, x1, x2].sort((p, q) => p - q);
+    const r = mergeNodes(raw, adjOf([[x1, a], [a, x2]]), new Set(), new Set());
+    expect(r.mergedMember + r.mergedSec).toBe(0);
+    expect(r.final.get(x1)).not.toBe(r.final.get(x2));
+  });
+  it("同時出現過的群組不併（同一份讀本裡兩次）", () => {
+    const raw = [a, b, x1, x2].sort((p, q) => p - q);
+    const r = mergeNodes(raw, adjOf([[a, x1], [b, x2]]), new Set([7]), new Set([(7 + 2 ** 22) * 2048 + 2]));
+    expect(r.mergedMember + r.mergedSec).toBe(0);
+  });
+});
+
+describe("佔位條件的挑法", () => {
+  it("有角色區塊時優先 t.<主題>.<角色>.*，其次成員出現，再其次其他事實；同類取編號小的", () => {
+    const own = factId("t.career.triA.star.tianyue"), other = factId("c.gender.male");
+    expect(pickLiteral([other, memberLit(5), own], "career", 3)).toBe(own);
+    expect(pickLiteral([other, memberLit(5)], "career", 3)).toBe(memberLit(5));
+    expect(pickLiteral([other, own], "career", 0)).toBe(Math.min(other, own));
+    expect(memberLit(-3)).toBeGreaterThan(FACT_COUNT);
   });
 });

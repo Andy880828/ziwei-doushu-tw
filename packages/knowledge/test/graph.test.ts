@@ -15,7 +15,7 @@ const T: TopicId = "career";
 const unit = (id: number, klass: GraphUnit["klass"], meta: GraphUnit["meta"], nc: GraphUnit["nc"], text: string, extra: Partial<GraphUnit> = {}): GraphUnit =>
   ({ id, klass, meta, nc, license: "CC-BY-4.0", source: 1, textS: text, textT: `繁${text}`, ...extra });
 
-const emptyTopic: GraphTopic = { rules: [], select: [], anchors: [], glossLines: [], order: [], blankAfter: [], blankPairs: [], starSorted: [] };
+const emptyTopic: GraphTopic = { rules: [], select: [], anchors: [], glossLines: [], order: [], blankAfter: [], blankPairs: [] };
 const female = factId("c.gender.female");
 
 /**
@@ -46,9 +46,8 @@ function body(): GraphBody {
     anchors: [[10, [1, 3]], [11, [2]], [12, [5, 6, 7]]],
     glossLines: [[[0], 20]],
     order: [10, 1, 3, 4, 8, -1, 12, 5, 6, 7, 11, 2],
-    blankAfter: [[1, 1], [8, 1]],
+    blankAfter: [[1, 1], [4, 1]], // 鍵是節點序號：節點 1＝內容 1、節點 4＝內容 8
     blankPairs: [],
-    starSorted: [],
   };
   return {
     sources: [{ id: 1, dataset: "test", releaseTag: "t", license: "CC-BY-4.0", attribution: "測試" }],
@@ -140,5 +139,52 @@ describe("查詢：倪師層關閉", () => {
     const g2 = loadGraph(encodeGraph(factDictionaryDigest(), b));
     const off = queryChart(g2, charts[0]!, AS_OF, T, { niLayer: false });
     expect(off.items.filter((x) => [5, 6, 7].includes(x.id) && x.category === "content").map((x) => x.id)).toEqual([6]);
+  });
+});
+
+describe("版面節點（P2-3e2）：同一成員多個節點、佔位條件", () => {
+  // health：--- 13 依性別掛在開頭或結尾（結尾那個是 fallback）；內容 5 在女命（內容 8 出現時）再出現一次
+  function nodesBody(): GraphBody {
+    const b = body();
+    return {
+      ...b,
+      units: [...b.units, unit(13, "structure", "hr", "none", "---")],
+      topics: {
+        ...b.topics,
+        health: {
+          ...emptyTopic,
+          rules: [[5, [[]]], [8, [[female]]]],
+          anchors: [[13, [5]]],
+          order: [13, 5, 8, 5, 13],
+          placements: [
+            [5, [{ node: 1 }, { node: 3, member: 8 }]],
+            [13, [{ node: 0, fact: female }, { node: 4, fallback: true }]],
+          ],
+          blankAfter: [[2, 1]],
+          blankPairs: [],
+        },
+      },
+    };
+  }
+  const g = loadGraph(encodeGraph(factDictionaryDigest(), nodesBody()));
+  const keys = (gender: "male" | "female"): string[] => queryChart(g, chart(gender), AS_OF, "health", { niLayer: true }).items.map((x) => `${x.category[0]}${x.id}`);
+  it("條件成立的節點才佔；成員條件看同一份讀本裡出現的成員；都不成立時用 fallback", () => {
+    expect(keys("male")).toEqual(["c5", "s13"]);
+    expect(keys("female")).toEqual(["s13", "c5", "c8", "c5"]);
+  });
+  it("重複的項內容相同；空行模型以節點序號為鍵", () => {
+    const r = queryChart(g, chart("female"), AS_OF, "health", { niLayer: true });
+    expect(r.items[1]!.text).toBe(r.items[3]!.text);
+    expect(r.items.map((x) => x.blankBefore)).toEqual([0, 0, 0, 1]);
+    expect(r.issues).toEqual([]);
+  });
+  it("節點歸屬不對、多節點卻沒有佔位、帶了格式 1 的星序重排、〔词义〕上限不同都拒絕載入", () => {
+    const enc = (f: (b: GraphBody) => GraphBody): Uint8Array => encodeGraph(factDictionaryDigest(), f(nodesBody()));
+    const withHealth = (b: GraphBody, t: Partial<GraphTopic>): GraphBody => ({ ...b, topics: { ...b.topics, health: { ...b.topics.health, ...t } } });
+    expect(() => loadGraph(enc((b) => withHealth(b, { placements: [[5, [{ node: 1 }, { node: 2 }]], [13, [{ node: 0 }, { node: 4 }]]] })))).toThrow(/不屬於它的節點/u);
+    expect(() => loadGraph(enc((b) => withHealth(b, { placements: [[13, [{ node: 0 }, { node: 4 }]]] })))).toThrow(/多個節點卻沒有佔位/u);
+    expect(() => loadGraph(enc((b) => withHealth(b, { placements: [[5, [{ node: 1 }]], [13, [{ node: 0 }, { node: 4 }]]] })))).toThrow(/沒有列在它的佔位/u);
+    expect(() => loadGraph(enc((b) => withHealth(b, { blankAfter: [[99, 1]] })))).toThrow(/不存在的版面節點/u);
+    expect(() => loadGraph(enc((b) => ({ ...b, glossMaxTerms: 4 })))).toThrow(/術語上限/u);
   });
 });

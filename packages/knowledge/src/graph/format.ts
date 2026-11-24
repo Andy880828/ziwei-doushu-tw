@@ -10,10 +10,14 @@ import { createHash } from "node:crypto";
 import type { TopicId } from "@ziwei/domain";
 import type { RenderValues, RunExpr, SelectSpec } from "../render/book.ts";
 
-export const GRAPH_FORMAT = "ziwei-kg/1" as const;
+/**
+ * 格式版本。2：版面改成「節點」（P2-3e2）——order 的同一個成員可以出現多次、空行模型以節點序號為鍵、
+ * 多節點的成員帶佔位條件（placements）；1 的星序重排（starSorted）由節點取代。1 的檔案語意不同，不讀。
+ */
+export const GRAPH_FORMAT = "ziwei-kg/2" as const;
 const MAGIC = [0x5a, 0x57, 0x4b, 0x47] as const; // "ZWKG"
 
-/** 讀本序列的開頭、結尾（空行模型用的哨兵；不會和單元 id、-產生器 id 撞到） */
+/** 讀本序列的開頭、結尾（空行模型用的哨兵；不會和節點序號撞到） */
 export const SEQ_START = 0x7ffffff0;
 export const SEQ_END = 0x7ffffff1;
 
@@ -109,6 +113,20 @@ export interface GraphSelectGroup {
   rules: readonly GraphSelectRule[];
 }
 
+/**
+ * 版面節點的佔位條件（P2-3e2，由全量讀本求出）：
+ *   fact＝這個事實成立（整數事實 id）；member＝這個成員（內容／結構單元 id、-產生器 id）在讀本裡出現；
+ *   兩者都沒有＝成員出現就佔這個節點；fallback＝編譯時找不到條件（manifest 的 notes 有記），只在這個成員的其他節點都不成立時才用。
+ * 例：三方四正的「✦ **天钺**：…」依「天钺在哪一個角色宮」掛在本宮、三合或對宮的區塊下，條件是 t.<主題>.<角色>.star.tianyue；
+ *     雙星同宮段重複列出的核心論斷，第二個節點的條件是那個段的 h2 出現。
+ */
+export interface GraphPlacement {
+  node: number;
+  fact?: number;
+  member?: number;
+  fallback?: true;
+}
+
 export interface GraphTopic {
   /** 內容單元的出現條件（不含交給選句的單元）：[單元 id, DNF] */
   rules: readonly (readonly [number, DnfIds])[];
@@ -117,24 +135,30 @@ export interface GraphTopic {
   anchors: readonly (readonly [number, readonly number[]])[];
   /** 〔词义〕：[術語序列（terms 的索引）, 〔词义〕單元 id] */
   glossLines: readonly (readonly [readonly number[], number])[];
-  /** 版面次序：成員鍵（內容／結構單元 id、-產生器 id）由前到後 */
+  /**
+   * 版面節點由前到後，值是該節點的成員鍵（內容／結構單元 id、-產生器 id）；節點序號＝陣列索引。
+   * 同一個成員可以有多個節點：資料集裡同一行會依命盤落在不同位置（三方四正的星曜行依落宮掛在不同區塊、
+   * 四化行依化星所在的角色宮與宮內星序排），也會在同一份讀本出現兩次（--- 分隔線、雙星同宮段重複的核心論斷）。
+   */
   order: readonly number[];
-  /** 空行模型：前一行 → 最常見的空行數（只列非 0 的）；（前, 後）→ 空行數（只列和前一行預設不同的） */
+  /** 有多個節點、或節點有條件的成員：[成員鍵, 佔位]。沒列的成員在 order 裡只有一個節點，出現就佔它 */
+  placements?: readonly (readonly [number, readonly GraphPlacement[]])[];
+  /** 空行模型（以節點序號為鍵；開頭是 SEQ_START）：前一個節點 → 最常見的空行數（只列非 0 的）；（前, 後）→ 空行數（只列和前一個節點預設不同的） */
   blankAfter: readonly (readonly [number, number])[];
   blankPairs: readonly (readonly [number, number, number])[];
   /**
-   * 依星序排列的產生器（-產生器 id）：資料集裡兩種先後都出現過、而且第一個槽位是「帶某一化的星」（pick huaOf）的產生器。
-   * 例：「关键推导」的〔倪师断法·四化〕各行，同一宮兩顆星各帶一化時依宮內星序排（丁年同陰同宮是「天同化權」在前）。
-   * 版面排好後，連續的這類行依那顆星在宮內星序（STAR_ORDER_BY_STEM）的位置重排。
+   * 段落切點（節點序號對）：這兩個節點之間沒有空行也是兩段，資料集在這裡接過〔词义〕
+   * （例：「关键推导」的〔倪师断法·应期〕行後面接〔词义〕，下一行「（古籍格局属文学化表述…）」緊接著，不空行）。
+   * 省略＝沒有（段落只由空行切開）。
    */
-  starSorted: readonly number[];
+  paraBreaks?: readonly (readonly [number, number])[];
 }
 
 export interface GraphBody {
   sources: readonly GraphSource[];
   /** 〔词义〕的術語表 */
   terms: readonly string[];
-  /** 一個〔词义〕最多解釋幾個術語（管線 units/struct-rules.ts 的 GLOSS_MAX_TERMS） */
+  /** 一個〔词义〕最多解釋幾個術語（編譯時的 GLOSS_MAX_TERMS；載入時與程式碼不同就拒絕） */
   glossMaxTerms: number;
   units: readonly GraphUnit[];
   render: { values: RenderValues; generators: readonly GraphGenerator[] };

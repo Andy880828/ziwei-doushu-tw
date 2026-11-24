@@ -1,29 +1,11 @@
 // 結構單元規則（units/struct-rules.ts）與下游表契約（units/downstream.ts）的純函式正反例。
+// 〔词义〕的術語切法與預測（glossTerms、predictGloss）的決定點在 @ziwei/knowledge，正反例在 packages/knowledge/test/layout.test.ts。
 import { describe, expect, it } from "vitest";
 import { DOWNSTREAM, identitySql, planDownstream, unregistered, type DownstreamFk } from "../src/units/downstream.ts";
 import { OWN_TABLES } from "../src/units/schema.ts";
-import { GLOSS_MAX_TERMS, glossTerms, mergeOrder, predictGloss } from "../src/units/struct-rules.ts";
+import { mergeOrder } from "../src/units/struct-rules.ts";
 
-describe("〔词义〕的術語", () => {
-  it("術語取「術語：」的部分，解釋裡的「；」接在上一個術語後面", () => {
-    expect(glossTerms("〔词义〕化忌：四化里的减分项——容易卡住；不等于一定出事；对冲：从正对面那个宫顶过来的作用")).toEqual(["化忌", "对冲"]);
-    expect(glossTerms("〔词义〕入庙/落陷：星的力道：入庙、庙旺是力道足")).toEqual(["入庙/落陷"]);
-  });
-  it("不是〔词义〕行、或抽不到術語就丟錯（不回空陣列）", () => {
-    expect(() => glossTerms("## 標題")).toThrow();
-    expect(() => glossTerms("〔词义〕沒有冒號的說明")).toThrow();
-  });
-  it("預測：依行序串起、扣掉已解釋的、取前 GLOSS_MAX_TERMS 個", () => {
-    const order = new Map<number, number[]>([[1, [0, 1, 2]], [2, [3, 1, 4, 5, 6]]]);
-    const of = (d: number): number[] => order.get(d) ?? [];
-    expect(predictGloss([1, 2], 0, of)).toEqual([0, 1, 2, 3, 4].slice(0, GLOSS_MAX_TERMS));
-    // 術語 0 先前已解釋：後面的補上
-    expect(predictGloss([1, 2], 1 << 0, of)).toEqual([1, 2, 3, 4, 5]);
-    // 全部已解釋：不接〔词义〕
-    expect(predictGloss([1], 0b111, of)).toEqual([]);
-    // 不觸發的行
-    expect(predictGloss([9], 0, of)).toEqual([]);
-  });
+describe("〔词义〕的術語順序", () => {
   it("合併各行觀察到的術語子序列；矛盾就丟錯", () => {
     expect(mergeOrder([0, 1, 2], [[2, 0], [0, 1]])).toEqual([2, 0, 1]);
     expect(mergeOrder([0, 1], [])).toEqual([0, 1]);

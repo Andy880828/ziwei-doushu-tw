@@ -16,6 +16,7 @@
 import readline from "node:readline";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { TOPICS } from "@ziwei/domain";
+import { GLOSS_MAX_TERMS, glossTerms, predictGloss } from "@ziwei/knowledge";
 import { to as copyTo } from "pg-copy-streams";
 import { connect } from "../db.ts";
 import { describeError, log } from "../log.ts";
@@ -24,25 +25,9 @@ import { META, parseIntArray, scopeOf } from "./scan.ts";
 const NT = TOPICS.length;
 const TOPIC_IDX: ReadonlyMap<string, number> = new Map(TOPICS.map((t, i) => [t.id as string, i]));
 
-/**
- * 一行〔词义〕最多解釋幾個術語。2026-11-24 全量實測：〔词义〕的術語數最多 5；
- * 段落觸發 6 個以上的新術語時只列前 5 個（例：1951-01-11-8-female 感情婚姻，「对冲」排第 6 被截掉）。
- * build 會斷言觀察到的最大值正好是這個數。
- */
-export const GLOSS_MAX_TERMS = 5;
-
-/** 〔词义〕行的術語：去掉「〔词义〕」後以「；」切開，「術語：解釋」的術語部分（解釋裡的「；」接在上一個術語後面）。 */
-export function glossTerms(text: string): string[] {
-  const s = text.trim();
-  if (!s.startsWith("〔词义〕")) throw new Error(`不是〔词义〕行：${s.slice(0, 30)}`);
-  const out: string[] = [];
-  for (const piece of s.slice("〔词义〕".length).split("；")) {
-    const m = /^([^：，。（）「」]{1,8})：/u.exec(piece);
-    if (m) out.push(m[1]!);
-  }
-  if (out.length === 0) throw new Error(`〔词义〕行抽不到術語：${s.slice(0, 40)}`);
-  return out;
-}
+// 〔词义〕的術語切法、上限與預測（GLOSS_MAX_TERMS、glossTerms、predictGloss）的決定點在 @ziwei/knowledge（graph/layout.ts），
+// 讀本查詢與這裡共用同一份；這裡只轉出，讓既有的呼叫端不必改路徑。
+export { GLOSS_MAX_TERMS, glossTerms, predictGloss };
 
 // ── worker 共用的輸入 ──
 
@@ -141,22 +126,6 @@ export interface VerifyPartial {
 
 const SP = 2 ** 22;
 const ALL_TERMS = (n: number): number => (n >= 31 ? -1 : (1 << n) - 1);
-
-/** 段落的預測：依行序把各行的觸發術語（行內順序）串起來，扣掉已解釋的，取前 GLOSS_MAX_TERMS 個。 */
-export function predictGloss(lines: readonly number[], before: number, order: (line: number) => ArrayLike<number>): number[] {
-  const seq: number[] = [];
-  let seen = before;
-  for (const d of lines) {
-    const o = order(d);
-    for (let i = 0; i < o.length; i++) {
-      const t = o[i]!;
-      if ((seen >> t) & 1) continue;
-      seen |= 1 << t;
-      seq.push(t);
-    }
-  }
-  return seq.slice(0, GLOSS_MAX_TERMS);
-}
 
 async function scanYear(init: StructInit, pass: Pass, y: number): Promise<PassAPartial | PassBPartial | VerifyPartial> {
   const ids: number[] = [];

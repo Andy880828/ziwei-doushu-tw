@@ -3,14 +3,16 @@
 // 載入時做的檢查（任何一項不過就丟錯，不降級）：
 //   - 檔頭、格式版本、本體長度與 sha256（format.ts 的 decodeGraph）；
 //   - 編譯時的事實字典摘要＝目前程式碼的字典摘要（條件都是整數 id，字典一變 id 就變）；
-//   - 本體裡引用的單元、產生器、術語都存在；繁體對照表涵蓋渲染用到的每個字串。
+//   - 本體裡引用的單元、產生器、術語、版面節點都存在；每個版面節點恰好屬於一個成員；繁體對照表涵蓋渲染用到的每個字串；
+//     〔词义〕術語上限與程式碼相同。
 import { createHash } from "node:crypto";
-import { TOPICS, type SihuaId, type TopicId } from "@ziwei/domain";
+import { TOPICS, type TopicId } from "@ziwei/domain";
 import { FACT_COUNT, FACT_NAMES, factName } from "../facts/vocabulary.ts";
 import { FactBits } from "../render/bits.ts";
 import type { DnfNames, RenderBook, RenderGenerator, RenderValues, SlotExpr } from "../render/book.ts";
 import { prepareBook, type Dnf, type PreparedBook, type PreparedGenerator } from "../render/render.ts";
-import { decodeGraph, type DnfIds, type GraphGenerator, type GraphHeader, type GraphSlot, type GraphSource, type GraphUnit } from "./format.ts";
+import { SEQ_END, SEQ_START, decodeGraph, type DnfIds, type GraphPlacement, type GraphGenerator, type GraphHeader, type GraphSlot, type GraphSource, type GraphUnit } from "./format.ts";
+import { GLOSS_MAX_TERMS } from "./layout.ts";
 
 let digestMemo: string | null = null;
 /** 目前程式碼的事實字典摘要：sha256(FACT_NAMES 以換行串接)。與 test/facts.test.ts 釘住的值同一個算法。 */
@@ -26,18 +28,29 @@ export interface PreparedSelectRule {
   natural: Dnf | null;
   depends: readonly number[] | null;
 }
+/** 一個版面節點的佔位條件（fact：-1＝不看事實；member：null＝不看成員） */
+export interface PreparedPlacement {
+  node: number;
+  fact: number;
+  member: number | null;
+  fallback: boolean;
+}
 export interface PreparedTopic {
   rules: readonly { unit: number; dnf: Dnf }[];
   groups: readonly { key: string; members: readonly number[]; rules: ReadonlyMap<number, PreparedSelectRule> }[];
   anchors: readonly { id: number; anchors: readonly number[] }[];
   /** 「術語序列（逗號串接）」→〔词义〕單元 id */
   gloss: ReadonlyMap<string, number>;
-  rank: ReadonlyMap<number, number>;
+  /** 只有一個無條件節點的成員 → 節點序號 */
+  single: ReadonlyMap<number, number>;
+  /** 有多個節點或有條件的成員 → 佔位（依節點序號排） */
+  multi: ReadonlyMap<number, readonly PreparedPlacement[]>;
+  /** 節點 → 空行數（開頭以 SEQ_START 當前一個節點） */
   blankAfter: ReadonlyMap<number, number>;
-  /** 「前,後」→ 空行數 */
+  /** 「前節點,後節點」→ 空行數 */
   blankPairs: ReadonlyMap<string, number>;
-  /** 依星序重排的產生器（成員鍵 → 第一個槽位取的化） */
-  starSorted: ReadonlyMap<number, SihuaId>;
+  /** 段落切點「前節點,後節點」 */
+  paraBreaks: ReadonlySet<string>;
 }
 
 export interface PreparedGen {
@@ -99,6 +112,46 @@ function bookOf(gens: readonly GraphGenerator[], values: RenderValues, tr: (x: s
   };
 }
 
+/**
+ * 版面節點 → 查詢用的兩張表。每個節點恰好屬於一個成員：沒列在 placements 的成員在 order 裡只能出現一次（無條件節點）；
+ * 列了的成員，order 裡它的每個節點都要恰好出現在它的佔位裡一次。
+ */
+function prepareNodes(
+  topic: TopicId,
+  order: readonly number[],
+  placements: readonly (readonly [number, readonly GraphPlacement[]])[],
+  member: (m: number, where: string) => number,
+): { single: Map<number, number>; multi: Map<number, PreparedPlacement[]> } {
+  const multi = new Map<number, PreparedPlacement[]>();
+  const owner = new Map<number, number>();
+  for (const [m, ps] of placements) {
+    member(m, `主題 ${topic} 的佔位`);
+    if (multi.has(m)) throw new Error(`主題 ${topic} 的成員 ${m} 佔位重複列出`);
+    if (ps.length === 0) throw new Error(`主題 ${topic} 的成員 ${m} 佔位是空的`);
+    const out: PreparedPlacement[] = [];
+    for (const p of ps) {
+      if (!(Number.isInteger(p.node) && p.node >= 0 && p.node < order.length) || order[p.node] !== m) throw new Error(`主題 ${topic} 的成員 ${m} 佔位指到不屬於它的節點 ${p.node}`);
+      if (owner.has(p.node)) throw new Error(`主題 ${topic} 的節點 ${p.node} 被佔位兩次`);
+      owner.set(p.node, m);
+      if (p.fact !== undefined) factName(p.fact); // id 超出字典範圍就丟錯
+      if (p.member !== undefined) member(p.member, `主題 ${topic} 成員 ${m} 的佔位條件`);
+      out.push({ node: p.node, fact: p.fact ?? -1, member: p.member ?? null, fallback: p.fallback === true });
+    }
+    multi.set(m, out.sort((a, b) => a.node - b.node));
+  }
+  const single = new Map<number, number>();
+  order.forEach((m, i) => {
+    member(m, `主題 ${topic} 的版面次序`);
+    if (multi.has(m)) {
+      if (owner.get(i) !== m) throw new Error(`主題 ${topic} 的節點 ${i}（成員 ${m}）沒有列在它的佔位裡`);
+      return;
+    }
+    if (single.has(m)) throw new Error(`主題 ${topic} 的成員 ${m} 有多個節點卻沒有佔位條件`);
+    single.set(m, i);
+  });
+  return { single, multi };
+}
+
 export function loadGraph(bytes: Uint8Array): KnowledgeGraph {
   const { header, body } = decodeGraph(bytes);
   const dict = factDictionaryDigest();
@@ -106,6 +159,7 @@ export function loadGraph(bytes: Uint8Array): KnowledgeGraph {
     throw new Error(`圖譜檔的事實字典與程式碼不一致：檔案 ${header.factCount} 筆 ${header.factDigest.slice(0, 12)}…，程式碼 ${dict.count} 筆 ${dict.digest.slice(0, 12)}…；請重新編譯圖譜（kg:compile）`);
   }
   if (header.renderBookVersion !== 2) throw new Error(`渲染書版本不支援：${String(header.renderBookVersion)}`);
+  if (body.glossMaxTerms !== GLOSS_MAX_TERMS) throw new Error(`圖譜檔的〔词义〕術語上限 ${body.glossMaxTerms} 與程式碼的 ${GLOSS_MAX_TERMS} 不同；請重新編譯圖譜（kg:compile）`);
   const trMap = new Map(body.traditional);
   const tr = (s: string): string => {
     const t = trMap.get(s);
@@ -161,8 +215,12 @@ export function loadGraph(bytes: Uint8Array): KnowledgeGraph {
   for (const { id: topic } of TOPICS) {
     const t = body.topics[topic];
     if (!t) throw new Error(`圖譜檔缺主題 ${topic}`);
-    const inOrder = new Set(t.order);
-    for (const g of bookS.byTopic[topic]) if (!inOrder.has(-g.id)) throw new Error(`主題 ${topic} 的產生器 ${g.id} 沒有版面次序`);
+    const { single, multi } = prepareNodes(topic, t.order, t.placements ?? [], member);
+    for (const g of bookS.byTopic[topic]) if (!single.has(-g.id) && !multi.has(-g.id)) throw new Error(`主題 ${topic} 的產生器 ${g.id} 沒有版面節點`);
+    const nodeIdx = (n: number, where: string): number => {
+      if (n !== SEQ_START && n !== SEQ_END && !(Number.isInteger(n) && n >= 0 && n < t.order.length)) throw new Error(`主題 ${topic} 的${where}引用了不存在的版面節點 ${n}`);
+      return n;
+    };
     topics[topic] = {
       rules: t.rules.map(([unit, d]) => ({ unit: member(unit, `主題 ${topic} 的規則`), dnf: toDnf(d) })),
       groups: t.select.map((g) => ({
@@ -176,14 +234,11 @@ export function loadGraph(bytes: Uint8Array): KnowledgeGraph {
         if (!glossMask.has(u)) throw new Error(`主題 ${topic} 的〔词义〕對到不是〔词义〕的單元 ${u}`);
         return [ts.join(","), u];
       })),
-      rank: new Map(t.order.map((m, i) => [member(m, `主題 ${topic} 的版面次序`), i])),
-      blankAfter: new Map(t.blankAfter),
-      blankPairs: new Map(t.blankPairs.map(([a, b, n]) => [`${a},${b}`, n])),
-      starSorted: new Map(t.starSorted.map((m) => {
-        const s0 = m < 0 ? gens.get(-m)?.meta.slots[0] : undefined;
-        if (!s0 || s0.kind !== "run" || typeof s0.run.pick !== "object" || !("huaOf" in s0.run.pick)) throw new Error(`主題 ${topic} 的星序重排成員 ${m} 不是「第一個槽位取某一化的星」的產生器`);
-        return [m, s0.run.pick.huaOf];
-      })),
+      single,
+      multi,
+      blankAfter: new Map(t.blankAfter.map(([a, n]) => [nodeIdx(a, "空行模型"), n])),
+      blankPairs: new Map(t.blankPairs.map(([a, b, n]) => [`${nodeIdx(a, "空行模型")},${nodeIdx(b, "空行模型")}`, n])),
+      paraBreaks: new Set((t.paraBreaks ?? []).map(([a, b]) => `${nodeIdx(a, "段落切點")},${nodeIdx(b, "段落切點")}`)),
     };
   }
   return { header, sources: body.sources, terms: body.terms, glossMaxTerms: body.glossMaxTerms, units, glossMask, bookS, valuesT: bookT.values, gens, topics, bits: new FactBits() };

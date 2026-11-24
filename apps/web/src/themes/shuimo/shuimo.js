@@ -241,13 +241,8 @@ export const shuimoTheme = {
     "--ziwei-sihua-ji": "light-dark(#B23A48, #E27A86)",
     "--ziwei-on-fill": "light-dark(#FFFFFF, #131412)",
     "--ziwei-font-kai": "\"LXGW WenKai TC\", \"Noto Serif TC\", serif",
-    "--ziwei-shell": "light-dark(#F1F1EC, #131412)",
     "--ziwei-on-shell": "light-dark(#0C0C0C, #F0F0EA)",
-    "--ziwei-on-shell-muted": "light-dark(#6C6C65, #9A9A93)",
-    "--ziwei-annotation": "light-dark(#2F5D8A, #6FA3D6)",
-    "--ziwei-annotation-wash": "light-dark(#2F5D8A47, #6FA3D640)",
-    "--ziwei-trine-line": "light-dark(#2B2B2B, #D6D6CF)",
-    "--ziwei-grid-line": "light-dark(#8A8A82, #76766F)"
+    "--ziwei-on-shell-muted": "light-dark(#6C6C65, #9A9A93)"
   },
   __localTokenOwners: {
     "--astryx-theme-neutral-color-status-fill-accent": "neutral",
@@ -265,13 +260,8 @@ export const shuimoTheme = {
     "--ziwei-sihua-ji": "shuimo",
     "--ziwei-on-fill": "shuimo",
     "--ziwei-font-kai": "shuimo",
-    "--ziwei-shell": "shuimo",
     "--ziwei-on-shell": "shuimo",
-    "--ziwei-on-shell-muted": "shuimo",
-    "--ziwei-annotation": "shuimo",
-    "--ziwei-annotation-wash": "shuimo",
-    "--ziwei-trine-line": "shuimo",
-    "--ziwei-grid-line": "shuimo"
+    "--ziwei-on-shell-muted": "shuimo"
   },
   __localTokenLineage: ["neutral","shuimo"],
   components: {

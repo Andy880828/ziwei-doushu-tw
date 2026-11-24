@@ -114,13 +114,8 @@ export const shuimoTheme = defineTheme({
     '--ziwei-sihua-ji': c.sihuaJi,
     '--ziwei-on-fill': c.onFill,
     '--ziwei-font-kai': '"LXGW WenKai TC", "Noto Serif TC", serif',
-    // 舊變數先對應到新值，讓舊樣式不壞；各包重寫自己的樣式檔時再拿掉
-    '--ziwei-shell': c.paper,
+    // 舊變數：只剩 on-shell 兩個還有消費端（shell 與帳號頁樣式），改用 ink 階後再拿掉
     '--ziwei-on-shell': c.ink1,
     '--ziwei-on-shell-muted': c.secondary,
-    '--ziwei-annotation': c.huaqing,
-    '--ziwei-annotation-wash': ['#2F5D8A47', '#6FA3D640'],
-    '--ziwei-trine-line': c.ink2,
-    '--ziwei-grid-line': c.ink5,
   },
 });

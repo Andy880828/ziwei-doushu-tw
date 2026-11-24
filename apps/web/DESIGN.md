@@ -1,126 +1,272 @@
-# 設計方向：預報圖
+---
+name: 紫微斗數台灣版
+description: 水墨宣紙——命盤是一張用墨畫在紙上的界格圖，花青只屬於 AI 的指盤。
+colors:
+  paper: "#F1F1EC"
+  paper-dark: "#131412"
+  ink-1-jiao: "#0C0C0C"
+  ink-1-jiao-dark: "#F0F0EA"
+  ink-2-nong: "#2B2B2B"
+  ink-2-nong-dark: "#D6D6CF"
+  ink-3-zhong: "#3E3E3C"
+  ink-3-zhong-dark: "#BDBDB5"
+  ink-4-dan: "#7C7C75"
+  ink-4-dan-dark: "#8F8F88"
+  ink-5-qing: "#8A8A82"
+  ink-5-qing-dark: "#76766F"
+  secondary-text: "#6C6C65"
+  secondary-text-dark: "#9A9A93"
+  surface: "#F6F6F2"
+  surface-dark: "#1A1B19"
+  popover: "#FAFAF7"
+  popover-dark: "#222320"
+  huaqing: "#2F5D8A"
+  huaqing-dark: "#6FA3D6"
+  huaqing-wash: "#2F5D8A47"
+  huaqing-wash-dark: "#6FA3D640"
+  sihua-lu-shilv: "#4F8F6B"
+  sihua-lu-shilv-dark: "#6DBE93"
+  sihua-quan-zheshi: "#A5562B"
+  sihua-quan-zheshi-dark: "#D98B5E"
+  sihua-ke-tenghuang: "#A67A1F"
+  sihua-ke-tenghuang-dark: "#D4A93F"
+  sihua-ji-yanzhi: "#B23A48"
+  sihua-ji-yanzhi-dark: "#E27A86"
+  on-fill: "#FFFFFF"
+  on-fill-dark: "#131412"
+typography:
+  display:
+    fontFamily: "LXGW WenKai TC, Noto Serif TC, serif"
+    fontSize: "2.0625rem"
+    fontWeight: 700
+    lineHeight: 1.2
+  headline:
+    fontFamily: "LXGW WenKai TC, Noto Serif TC, serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    letterSpacing: "0.1em"
+  title:
+    fontFamily: "LXGW WenKai TC, Noto Serif TC, serif"
+    fontSize: "1.4375rem"
+    fontWeight: 700
+    lineHeight: 1.2
+  quote:
+    fontFamily: "LXGW WenKai TC, Noto Serif TC, serif"
+    fontSize: "1.1875rem"
+    fontWeight: 400
+    lineHeight: 1.7
+  body:
+    fontFamily: "Noto Sans TC Variable, Noto Sans TC, PingFang TC, Microsoft JhengHei, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.75
+  label:
+    fontFamily: "Noto Sans TC Variable, Noto Sans TC, PingFang TC, Microsoft JhengHei, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+  caption:
+    fontFamily: "Noto Sans TC Variable, Noto Sans TC, PingFang TC, Microsoft JhengHei, system-ui, sans-serif"
+    fontSize: "0.5625rem"
+    fontWeight: 400
+rounded:
+  inner: "1px"
+  element: "2px"
+  container: "3px"
+  ink-blob: "40% 60% 55% 45% / 60% 50% 50% 40%"
+  ink-dot: "46% 54% 50% 50% / 52% 46% 54% 48%"
+spacing:
+  "1": "0.25rem"
+  "1-5": "0.375rem"
+  "2": "0.5rem"
+  "3": "0.75rem"
+  "4": "1rem"
+  "5": "1.25rem"
+  "6": "1.5rem"
+  "10": "2.5rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.ink-2-nong}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.ink-blob}"
+    padding: "0 1.25rem"
+  button-text:
+    textColor: "{colors.ink-1-jiao}"
+    padding: "0"
+  input-underline:
+    textColor: "{colors.ink-1-jiao}"
+    rounded: "{rounded.inner}"
+    padding: "0"
+  ink-switch:
+    textColor: "{colors.secondary-text}"
+    typography: "{typography.label}"
+    padding: "0.25rem 0 0.125rem"
+  ink-switch-on:
+    textColor: "{colors.ink-1-jiao}"
+  time-tab-selected:
+    backgroundColor: "{colors.ink-1-jiao}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.ink-blob}"
+  anno-number:
+    backgroundColor: "{colors.huaqing}"
+    textColor: "{colors.on-fill}"
+    rounded: "{rounded.ink-dot}"
+    size: "1.4em"
+  sihua-chip-lu:
+    backgroundColor: "{colors.sihua-lu-shilv}"
+    textColor: "{colors.on-fill}"
+    typography: "{typography.caption}"
+  palace-cell:
+    textColor: "{colors.ink-2-nong}"
+    padding: "0.5rem 0.5rem 0.375rem"
+---
 
-> 前端的視覺決定。產品需求看 `docs/PRD.md`；元件 API 一律用 `pnpm exec astryx component <名稱> --dense` 查，不寫在這裡。
+# Design System: 紫微斗數台灣版
 
-## §0 接手速覽
+> 從已上線的成品反推（2026-11-24，W9 收尾修正之後）。色值的唯一決定點是 `src/themes/shuimo/shuimoTheme.ts` 的 `ziweiColors`；本檔的 frontmatter 是它的抄本，兩者不一致時以主題檔為準，並回頭更新本檔。
+> 改主題後要 `pnpm --filter @ziwei/web theme:build` 再 `pnpm exec astryx theme add shuimo`；產生的 `shuimo.css`／`astryx-themes.ts` 不手改。
 
-- 狀態：P4-2 完成命盤元件與排盤表單（`src/chart/`、`src/input/`）；P4-3 加上命盤動畫（安星順序、四化路徑、三方四正、時間層切換）；P4-4 接上 AI 對話（`src/agent/`：AG-UI 串流、指盤改 BoardState、反問、取消）與帳號畫面（`src/account/`、`src/screens/AccountScreen.tsx`）；P4-5 修整焦點框、停用元件對比、四化線落點、時間層外框、鍵盤動線，並把三個畫面切成各自的 chunk。出處卡仍是 `<Pending>`。
-- 改顏色、字型、圓角、動畫時間：只改 `src/themes/yubao/yubaoTheme.ts`，然後 `pnpm theme:build` → `pnpm exec astryx theme add yubao`。產生的 `src/astryx-themes.ts`、`yubao.js`、`yubao.css` 不手改。升級 Astryx 後要重建。
-- 自己畫的 CSS（`src/index.css`）只用 Astryx 變數與 `--ziwei-*` 變數，不寫色碼、px 間距、毫秒。
-- 動手前只要讀：「方向」「色彩」「命盤的視覺語言」三節。
+## Overview
 
-## 方向
+**Creative North Star: "墨畫在紙上的界格圖"**
 
-**命盤像氣象預報圖一樣被讀。** 盤是固定的地形；AI 的解讀是畫在地形上的預報註記——圈出區域、標上編號、沿著時間軸推進。台灣人每天看中央氣象署的預報圖與颱風路徑圖，這套圖像語言天生帶著「公共資訊、可以信任、看得懂」的氣質，正好是命理網站最缺的。
+命盤是主角：一張冷白宣紙上的 4×4 界格，外框濃墨、界格清墨細線、格子不填色。星曜的亮度用墨分五色表達，看一眼墨的深淺就知道哪些星有力。AI 講到哪一宮，一滴花青就在那一宮暈開，並標上與解讀欄相同的編號；這是整個系統唯一的彩色強調。四化是資料系列，用設色四色（石綠、赭石、藤黃、胭脂）。
 
-拒絕的預設：紫金星空的神祕風、以聊天視窗為主角的 AI 產品版型。
+版面上沒有任何卡片框：解讀欄直接寫在紙上，與盤之間只有一條清墨分隔；分組靠字體、留白與淡墨細線。控制件也去掉底色塊——輸入框是一條底線，開關是一行字加墨線，主要按鈕是一顆不規則的墨點。暗色模式是墨底（自己定的色票），不是把紙反相。
 
-借用的只有四樣：**字體、色彩、密度、一個招牌動作**。版面、導覽、表單控制項都是一般網頁慣例，不做氣象儀表板的造型。
+動效只有三種文法：**落下、暈開、乾掉**。沒有彈跳、沒有滑入。裝飾層（紙紋、花青擴散、乾筆筆毛）是延遲載入的 WebGL2；沒有它時靜態的 SVG／CSS 畫面完整。
 
-- **招牌動作：預報註記。** AI 講到哪一宮，那一宮就蓋上一層註記橘（外框加淡色罩），並標上與對話中相同的編號；三方四正畫成等壓線式的虛線；四化畫成帶節點的路徑線；時間層切換像預報時間軸往前推。註記畫在宮格上方一層，**永遠不改宮格本身的顏色**。
-- **使用場景**：晚上在家，客廳或床上，手機或筆電，室內燈光。亮色與暗色都要能長時間閱讀，預設跟隨系統。
+**Key Characteristics:**
+- 冷白宣紙地＋五階墨；花青只給 AI；四化四色只給四化。
+- 有出處的字用楷體（霞鶩文楷：星名、宮名、標題、引文），沒出處的字用黑體（Noto Sans TC：介面、AI 自己的話）。
+- 整頁沒有卡片框；分隔只用一條清墨線。
+- 圓角 0–3px 的筆畫收邊；凡是「點」與「鈕」都是不規則墨形。
+- 語義在 DOM 與 SVG，裝飾在 shader。
 
-### 方向契約（開發用，不可寫進任何會送到瀏覽器的檔案）
+## Colors
 
-- THESIS：命盤是地形、AI 是預報註記；拒絕神祕星空與聊天機器人版型。
-- OWN-WORLD：海軍藍頁首色帶、冷灰藍底（夜間是雷達圖的深海軍藍）、白色圖框、細格線直角；註記橘只給 AI 指盤；四化用資料系列色。
-- STORY：使用者看懂盤上每一格在講什麼，相信每句斷語都有出處，願意追問。
-- FIRST VIEWPORT：命盤與解讀頁，左邊 4×4 命盤占寬度約 57%，右邊解讀面板吸附在視窗內；時間層切換在標題列右側；主要動作是對話輸入框。
-- FORM：自己的候選清單第 3 名（氣象署預報圖），seed:57916156f8ed6753。
-- FINISH：unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+冷灰白的紙、無彩的墨，加上兩組嚴格分工的設色：花青（AI）與四化四色（資料）。
 
-## 色彩
+### Primary
+- **焦墨／濃墨**（`ink-1-jiao`、`ink-2-nong`）：主要動作、目前選取、使用者自己的聚焦、盤的外框。Astryx 的 accent 就是濃墨（`palette.accent`），不是彩色。
 
-策略：Restrained 加一條承諾色帶——中性色從預報圖的海面取色，頁首整條海軍藍。每個顏色都有工作，不做裝飾。
+### Secondary
+- **花青**（`huaqing`，暈染用 `huaqing-wash`）：AI 指盤的暈染、AI 註記的編號墨點、小結卡宮位籤的編號與選中暈、引文左側的筆觸。對紙 ≥ 4.5（當文字用）。
 
-| 角色 | 變數 | 亮色 | 暗色 | 只用在 |
-|---|---|---|---|---|
-| 頁首色帶 | `--ziwei-shell` | #0E3A5B | #163D5A | 全站頁首 |
-| 頁首文字 | `--ziwei-on-shell`／`-muted` | #FFFFFF／#B9CFE0 | #E3EDF4／#8FA9BD | 頁首內的文字 |
-| 底 | `--color-background-body` | #EDF2F5 | #0B1823 | 頁面底色 |
-| 面 | `--color-background-surface`／`-card` | #FFFFFF | #11222F／#132736 | 表單、面板、命盤格 |
-| 預報藍（accent） | `--color-accent` | 由 #1D5FA3 產生 | 同左 | 主要按鈕、目前選取、連結 |
-| 註記橘 | `--ziwei-annotation`／`-wash` | #B85A00 | #F2A65A | **只給 AI 指盤**與目前所在頁的底線 |
-| 三方四正線 | `--ziwei-trine-line` | #5A6B78 | #8FA3B3 | 命盤上的連線 |
-| 命盤格線 | `--ziwei-grid-line` | #C9D5DE | #294257 | 命盤格線、骨架佔位框 |
-| 化祿／化權／化科／化忌 | `--ziwei-sihua-lu`／`-quan`／`-ke`／`-ji` | #1F7A45／#6B3FA0／#1D5FA3／#B3261E | #5FC88A／#B595E8／#7DB3EC／#F2837B | 四化標記與飛線 |
+### Tertiary
+- **四化設色**（`sihua-lu-shilv` 石綠／`sihua-quan-zheshi` 赭石／`sihua-ke-tenghuang` 藤黃／`sihua-ji-yanzhi` 胭脂）：生年四化是實心小墨點加字（字色 `on-fill`），時間層四化是同色外框；四化路徑線與落點圓讀同一個 `--sihua` 變數。只過「大字／圖形 ≥ 3」，不給內文。
 
-- 狀態色（error、warning…）沿用 Astryx 由 `themePalette` 產生的值；健康聲明用 `--color-warning-muted` 底。info 的種子改成預報藍 #1D5FA3（Astryx 預設的 #0074E2 太飽和，info 提示框的藍底和冷灰藍的世界不協調）。
-- 停用：文字用 `--color-text-disabled`（亮色 #6F7F8C、暗色 #7A8B98，在面色上約 4:1，比次要文字淡）；停用的按鈕不再整顆降到 opacity 0.5，實心按鈕改成淡底加細框（主題 `components.button`）。
-- 四化顏色是資料系列，不是狀態：化忌是紅色但不代表「錯誤」，畫面上不可與錯誤訊息共用樣式。
-- 註記橘不可拿來當一般強調色；一旦別處也用，AI 指盤就失去辨識度。
+### Neutral
+- **宣紙**（`paper`）：全站地色，也是盤底。**面**（`surface`）、**彈出層**（`popover`）比紙浮一階，只給 Astryx 的 dialog、sheet、選單，不加框。
+- **墨五階**（焦、濃、重、淡、清）：焦＝內文與亮星；濃＝宮名、盤框、輔煞星；重＝平星、查不到亮度的主星；淡＝暗星、借星、雜曜（只過大字 3:1，小字時改用次要字色）、停用文字；清＝只給格線與分隔線，不給字。
+- **次要文字**（`secondary-text`）：內文等級（≥ 4.5）的次要字，亮度字、說明、時間軸理由。
 
-## 字體
+### Named Rules
+**The 花青只屬於 AI Rule.** 花青只出現在 AI 產生、指向盤面或出處的東西上。使用者自己的聚焦、選取、hover 一律是墨（宮格被使用者聚焦是 1px 濃墨內框）。花青與四化之間不可撞色：「科」改用藤黃，就是因為花青系的藍會與 AI 指盤混淆。
 
-- **Noto Sans TC**（可變字重，`@fontsource-variable/noto-sans-tc` 自架）。授權：**SIL Open Font License 1.1**，允許網站嵌入與商業使用，不得單獨販售字型檔。全站只用這一個家族：介面是操作型畫面，一個好的黑體就能撐起標題、按鈕、標籤與內文。
-- Astryx 主題原本指定的 Figtree 沒有中文，已在主題裡換掉；後備字型依序是 Noto Sans TC、PingFang TC、微軟正黑體、系統字。
-- 字級：本文 16px，級距 1.2，固定 rem，不用流體字級。年歲、年份等數字用 `font-variant-numeric: tabular-nums`。
-- AI 解讀的內文（P4 對話介面）只用一個字級，行長控制在每行約 35–40 個中文字；層級靠字重，不靠多種字級。
+**The 墨分五色 Rule.** 星曜亮度 → 墨階的對應只有一個決定點（`src/chart/brightness.ts`）：廟旺焦、得利濃、平重、不陷閒淡；查不到亮度是重墨，不是淡墨（查不到不等於落陷）。暗色下輔煞星降一階（濃 → 重）。亮度字永遠留在星名旁，顏色不是唯一訊號。
 
-## 間距與圓角
+**The 配對才算數 Rule.** 每一組前景／背景用法都要登記在 `test/theme-contrast.test.ts` 的 PAIRS（內文 ≥ 4.5、大字與線條 ≥ 3，亮暗各驗一次）；沒登記的用法不受保護。主題變數寫成 `[亮, 暗]` 陣列時值內不可有逗號（會產生多引數的 `light-dark()`，整個宣告靜默失效）；亮暗相同的值寫成單一字串。
 
-- 間距只用 Astryx 的 `--spacing-*`。群組內緊、群組間鬆；標題上方的空白大於下方。
-- 圓角收小（`radius: {base: 4, multiplier: 0.75}`）：預報圖的圖框接近直角。命盤外框用 `--radius-inner`，面板用 `--radius-container`。
-- 破壞性操作（清空、刪除帳號）集中在帳號頁最下方的獨立區塊，與日常操作之間留 `--spacing-10` 的空白，按鈕預設是外框樣式。
+## Typography
 
-## 動畫原則
+**Display Font:** LXGW WenKai TC 霞鶩文楷（400、700；fallback Noto Serif TC, serif）
+**Body Font:** Noto Sans TC Variable（fallback PingFang TC, Microsoft JhengHei, system-ui）
 
-- 主題 `motion: {tempo: 1, character: 'crisp'}`；時間與曲線一律取 `--duration-*`、`--ease-*`。
-- 動畫只表達狀態變化：聚焦宮位、四化飛線畫出、三方四正亮起、時間層切換。不做進場表演、不做 hover 特效堆疊。
-- 一般過渡 150–250ms。四化飛線是唯一較長的動畫，用來讓人看出「從哪裡飛到哪裡」。
-- `prefers-reduced-motion: reduce` 時全部取消過渡與動畫（含延遲），狀態直接切換；安星順序仍一步一步換，只是每步直接出現。
-- 只動 `transform` 與 `opacity`。四化線是 1px 寬的線以 `scaleX` 拉成長度；時間層命宮的外框以 `translate` 滑到新的格子；三方四正只淡入。
-- 會被連續觸發的（方向鍵換宮、連點分頁）一律用 transition，從目前位置接著走；keyframes 只用在第一次出現（四化線畫出、時間層標籤淡入）。
-- 命盤的四個視覺狀態（聚焦宮位、四化路徑、三方四正、時間層）由 `src/chart/board-state.ts` 的一組狀態驅動，形狀同 AG-UI 共享狀態（`apps/api/src/agent/ui-state.ts`），AI 指盤（P4-4）改的是同一組欄位。
-- 安星順序只在這次瀏覽第一次看到某張盤時自動播；每步停留 `--duration-slow` × `REVEAL_DWELL_FACTOR`（`src/chart/reveal.ts`）。全程約 14 秒（5 步 × 2.8 秒）：P4-5 判斷維持不變——這是每張盤只播一次的說明型動畫，主星那一步要讀 14 個星名，隨時可跳過；縮短與否要等使用者實際看過再決定。
+**Character:** 楷體是「有出處的字」——命盤上的星名宮名、標題、引文；黑體是「沒出處的字」——介面標籤與 AI 自己的話。兩種字一眼分得出誰在說話。
 
-## 命盤的視覺語言
+### Hierarchy
+- **Display**（楷 700，3xl，行高 1.2）：小結卡的主題名。
+- **Headline**（楷 700，2xl，字距 0.1em）：中宮的「陽男・土五局」；頁面 h1 也用楷體。
+- **Title**（楷 700，xl，行高 1.2）：盤上的主星；宮名是楷 700 base；宮位詳情標題楷 xl。
+- **Quote**（楷 400，lg，行高 1.7，行長 ≤ 38em）：引文、反問的問題。
+- **Body**（黑 400，base 16px，行高 1.75，行長 ≤ 38em）：AI 解讀內文，只用一個字級。
+- **Label**（黑 400，sm）：supporting 文字、圖例、時間軸、出處行。
+- **Caption**（黑，2xs）：亮度字、四化字、宮的歲數與干支、雜曜。
 
-- **固定地支位置**：4×4 格，巳午未申在上排，寅在左下，順時針；中央 2×2 是命盤資訊。地支標在每格右下角。
-- **固定家具**：每格同一個位置放同一種資訊，使用者掃視十二格時不用重新找：
-  - 左上：宮名（命宮用預報藍字），後面接「身宮」與時間層的「大限命宮／流年命宮」文字標籤；
-  - 中間：星曜分三層——主星（粗、本文字級）、輔煞星（中）、雜曜（小、次要色）；星名後的小字是亮度，再後面是四化；
-  - 左下：大限歲數；右下：宮干支（例如「甲寅」）。
-- **四化**：生年四化是實心色塊加字（祿權科忌），時間層四化是同色外框加前綴字（限祿、年忌、童科）。顏色不是唯一訊號。
-- **空宮**：標「空宮・借○」，借來的主星用次要色，aria-label 寫明借自哪一宮。
-- **亮度**：顯示上游表；來源由 `src/chart/brightness.ts` 的 `BRIGHTNESS_SOURCE` 單一常數決定，沒有 UI 開關（使用者審查前不做假旋鈕）。
-- **時間層**：本命／大限／流年用標題列右側的 SegmentedControl 切換。時間層的命宮是註記層裡的預報藍粗外框（`.layer-ming-frame`，四條邊各自以 translate＋scale 定位），換層時從上一層的命宮滑過去，位置與尺寸一起過渡、邊的粗細不變，不改格子底色；註記橘仍只給 AI。
-- **地形與註記分層**：宮格本身只用面色與格線；AI 的註記、三方四正、四化路徑都畫在上面一層（`.palace[data-annotated]::after`、`.palace[data-sanfang]::before` 與 `src/chart/BoardOverlay.tsx` 的註記層），移除註記後盤面完全還原。三方四正的等壓線從中宮底下穿過（不壓中宮的字），四化路徑蓋在中宮上方。
-- **三方四正**：宮位關係讀 DTO 每一宮的 `sanfang`（後端以引擎的 `sanFang` 填入；`src/chart/relations.ts` 只讀不算）。前端不 import engine、knowledge、agent、pipelines，由 `test/layering.test.ts` 守住。本宮與三合宮蓋虛線框、對宮連點線，其餘八宮的內容淡下去。
-- **四化路徑**：只畫資料已有的「這一層四化的落點」，從聚焦的宮連到四化星；線停在星名外框外 `--spacing-2` 處（`stopOutside`），節點落在星名旁邊不壓字；起點是空心環；起點宮的宮干等於這一層天干時，說明列註明它同時是該宮的宮干飛化。任一宮的宮干飛化要等 DTO 帶上資料，畫面以 `<Pending>` 標出。
-- **編號對應**（P4-4 還沒做）：AI 對話裡提到的宮位帶編號，盤上同一宮標同一個編號，兩邊用同一個註記橘。目前對話裡的指盤紀錄只用註記橘的小方塊標示（`.talk-tool`），沒有編號。
-- **AI 解讀的對話**：對話紀錄在面板內自己捲動，輸入框固定在面板底部；思考摘要預設收合；取消的回答留在原處標「已取消」；反問以預報藍左邊線的框呈現，選項是按鈕，另有「不回答」。錯誤與額度提示用 Banner：要找管理員的是 warning，這一輪壞掉的是 error。
-- **窄螢幕**：390px 寬時盤仍是 4×4（地支位置是使用者的記憶點，不改排法）。盤寬小於 36rem 時（container query）縮小留白與字級、格內不顯示雜曜；盤下方的「宮位詳情」列出聚焦（或點選）那一宮的完整星曜，寬螢幕也有，兼作鍵盤與報讀器的完整清單。對話面板排在盤的下方。
-- **鍵盤**：整張盤只佔一個 Tab 停駐點（roving tabindex：聚焦的宮，沒有聚焦時是命宮），進盤後方向鍵依格位在宮位間移動（跳過中宮）；aria-label 說出宮名、干支、標記、主星（含亮度與四化）與大限歲數。站內換頁後焦點放到 `main`；排盤送出有錯時焦點移到第一個錯誤欄位；保存命盤後焦點移到對話輸入框。
-- **焦點框**：全站預設的焦點框寫在 Astryx 的 `reset` 圖層裡，只補到 Astryx 沒畫焦點的原生元素；寫在圖層外會蓋過 Astryx 輸入框自己的焦點樣式，變成兩層框。
+字級由 Astryx 依 base 16、級距 1.2 產生；觸控且寬度 < 1024px 時小字級各放大一級距（sm 13→14px、2xs 9→10px），大字級略收。
 
-## 骨架階段的佔位
+### Named Rules
+**The 有出處用楷 Rule.** 星名、宮名、引文、標題用楷體；AI 自己的話、介面標籤、數字說明用黑體。不可把 AI 生成的句子設成楷體。
 
-- 所有尚未接上的區塊一律用 `src/components/Pending.tsx`：虛線框、「尚未接上」標籤、預定完成的工作包。要找全部佔位就 `rg "<Pending"`。
-- 不可以畫出看起來像真的資料或像載入中的骨架；停用的按鈕要附停用原因（tooltip 或旁邊的說明文字）。
+**The 字級下限 Rule.** 中文本文 16px；淡墨（`ink-4-dan`）只能用在大字，小字的「淡」一律換成次要字色。
 
-## 頁尾的聲明與標註
+## Layout
 
-文字的唯一決定點是 `src/legal.ts`（健康聲明從 `@ziwei/contracts` 轉出）。頁尾第一行是健康聲明，字級與本文相同；接著是 v4 資料集的 CC BY 4.0 來源、倪海廈原話的非商用聲明、引擎的三個 MIT 上游與版權聲明。
+- **版心：** 一般頁 88rem、命盤頁 96rem 置中；排盤 34rem、帳號 40rem、關於 40rem 單欄（行長約 35–40 字，行高 1.8）。
+- **頁首：** 一條細導覽，沒有色帶：左楷體站名、命盤／排盤／我的命盤，右端「關於」與明暗切換。窄螢幕導覽換到第二行並可橫捲。沒有頁尾。
+- **命盤頁（桌機）：** 盤的邊長 `min(100%, 100dvh − 12.5rem)`，置中偏左；盤上是工具列（三方四正、四化路徑、四化圖例、重播安星順序），盤下是大限時間軸（本命／大限／流年 ＋ 十二段）；右側解讀欄直接寫在紙上，左側一條清墨線分隔，可收合，收合後盤置中。
+- **命盤頁（≤ 60rem）：** 盤滿寬在上，時間軸在盤下，解讀是從底部拉起的 BottomSheet（收起時只露標題列，頁底留出同高的空間）。
+- **命盤（硬約束）：** 4×4 十二宮的地支位置與宮內資訊種類不可改。宮內固定家具：左上宮名與標記、中間星曜、左下大限歲數、右下宮干支。盤寬 < 48rem 主星降一級；< 36rem（390px 手機）格內縮小留白、線寬變細，**雜曜不在格內顯示**，完整清單在宮位詳情。
+- **節奏：** 全用 Astryx 的 `--spacing-*`；版面寬度（rem、ch、%）屬於結構，可直接寫。
 
-## 這次怎麼定的
+## Elevation & Depth
 
-子 agent 執行、沒有使用者可以回答，因此 Impeccable 的訪談與方向選擇頁都沒有跑：產品脈絡由 `docs/PRD.md` 推斷寫成 `PRODUCT.md`，方向採用骰子指定的候選（第 3 名），沒有給使用者挑。要換方向就重跑 `/impeccable` 的 new-work 流程並傳 `--replace-world`。
+沒有陰影的層級系統。深度來自三件事：墨的濃淡（五階）、紙與面的一階明度差（`surface`／`popover`），以及疊層順序——註記 SVG 與 fx 畫布在宮格文字**底下**，線與暈染永遠不壓字。中宮的字帶一圈紙色 halo（同色 text-shadow 疊四層、不偏移），讓穿過中宮的三方四正線不打斷閱讀。
 
-自己的候選清單（依共鳴排序）：農民曆、中藥行百子櫃、**中央氣象署預報圖（指定）**、捷運路線圖、朱砂印章、廟宇籤詩、活版鉛字。
+`box-shadow` 只當「線」用：1px 內框（使用者聚焦的宮）、輸入框聚焦時加粗的底線、停用主要按鈕的細框。
 
-被派來比較的外部方向與結論（每一個被否決的方向都留下一條紀律）：
+### Named Rules
+**The 線在字下 Rule.** 任何連線、暈染、shader 紋理都在宮格文字之下；文字層的 z-index 永遠高於註記層。
 
-| 外部方向 | 結論 | 留下的紀律 |
-|---|---|---|
-| 越野定向地圖 | 有競爭力（產品清晰度相當，但台灣使用者不熟） | 註記層用保留色、永不改地形 |
-| 角色商品型錄 | 否決 | 每格的固定家具 |
-| 暗色開發者主控台 | 否決 | 破壞性操作以空白隔離、預設外框 |
-| 壓克力分頁手冊 | 否決 | 解讀內文只用一個字級與固定行長 |
-| 噴射機時代機票夾 | 否決 | 取消的回覆不消失，標上「已取消」留在原處 |
-| 可變字型樣本 | 否決 | 無 |
+**The 語義在 SVG Rule.** 四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西在 DOM／SVG；shader 只畫紙紋、花青擴散、乾筆筆毛。fx 能力閘門（WebGL2 可用、沒有減少動態、沒有省流量）不成立時不下載 fx chunk，靜態畫面要完整。不用 `shaders` 套件。
 
-## 已知未決
+## Shapes
 
-- 小限、流月以下的時間層、大限／流年的十二宮宮名輪轉：引擎與 DTO 都還沒有，畫面以 `<Pending>` 標「尚未接上」。
-- 打包大小（P4-5 量，gzip）：三個畫面已切成各自的 chunk，入口 chunk 403 KB → 115 KB；第一次載入要下載的 JS：排盤頁 411 KB、命盤頁 363 KB、帳號頁 288 KB（切分前三頁都是 450 KB）。排盤頁仍超過 300 KB 預算：Astryx 的共用基礎（主題、motion、gestures、Layer、BottomSheet 等，約 200 KB）加 react-dom 64 KB 就有約 265 KB，表單元件與 zod（契約 schema，27 KB）再加上去。再壓要換掉或拆 Astryx 的基礎層，不是本專案能改的；首頁 LCP 超過 2.5 秒時再評估。
+筆畫收邊：容器 3px、元素 2px、盤框 1px（`--radius-*`）；沒有大圓角。凡是「點」與「鈕」都是不規則墨形——主要按鈕、時間層選中、反問選項、送出鈕用 `ink-blob`；AI 編號、四化點、分段控制的選中點、圖例點用 `ink-dot` 一族的不規則橢圓。底線類（命宮宮名、開關、輸入框、問這張盤）收尾用不對稱的 `0 0 3px 1px`，像筆鋒提起。
+
+線寬屬於圖框：盤外框 2.5px 濃墨、界格 1.5px 清墨（窄盤 2px／1px）；目前頁、開關「開」、命宮宮名是 3px 墨線。
+
+## Components
+
+### Buttons
+- **主要（Astryx primary）：** 濃墨底、紙色字的不規則墨點（`ink-blob`，左右留 spacing-5）。停用時不透明，改淡底加 1px 細框、字用停用色（Astryx 預設的 opacity 0.5 只剩約 2.8:1）。
+- **次要（ghost）：** 底線文字鈕，沒有底色塊；底線 1px 淡墨，hover 轉焦墨 2px。
+- **墨點鈕：** 反問選項與「問這張盤」的送出鈕，焦墨底紙色字；hover opacity 0.85；停止鈕是空心濃墨圈。
+- **焦點：** 全站 `:focus-visible` 是 2px accent 外框、offset 2px（寫在 Astryx 的 reset 圖層，不另開圖層）。
+
+### Chips
+- **四化點：** 生年四化實心設色小墨點加白字（暗色時字改墨底色）；時間層四化同色 1.5px 外框並帶「限」「年」「童」。
+- **宮標籤：** 身宮、時間層命宮是墨線圈起的小字，圈是不規則墨形；時間層的是焦墨實心。
+
+### Inputs / Fields
+- **Style:** 只有一條淡墨底線、不填底色、不加圓角。
+- **Focus:** 底線轉焦墨並加粗一倍（不只靠顏色）。
+- **Error:** 底線換錯誤色。
+- **分段控制：** 沒有底槽；選項是字，選中轉焦墨 600 並在字下落一顆墨點（著重號的位置）。
+- **開關（ink-switch）：** 一行楷體字；關是次要字色，開轉焦墨並多一條 3px 底線（與導覽的目前頁同一手勢）。
+
+### Navigation
+頁首導覽是黑體字，目前頁焦墨加 3px 底線，其餘次要字色、hover 轉焦墨。時間軸：本命／大限／流年上下排成一欄小字，選中是焦墨墨點底；十二段頂端一條 3px 濃墨線，目前大限角落多一顆墨點，被選取的段整段落墨（紙色字）。
+
+### 命盤（Signature）
+- 宮格無填色；使用者聚焦＝1px 濃墨內框；命宮＝宮名下 3px 墨線（本命命宮不另加框）；時間層命宮＝SVG 焦墨框，換層時位置與尺寸一起滑過去。
+- 三方四正：乾筆連線（SVG feTurbulence ＋ feDisplacementMap 打毛邊），濃墨 opacity 0.38，對宮是點線；其餘八宮內容淡到 0.55。
+- 四化路徑：設色筆觸 2.5px，第一次從 0 畫出（祿權科忌依序錯開），起落點改變時以 transform 過渡、可中斷；落點是設色實心圓加紙色描邊，起點是空心焦墨環。
+- 安星順序：還沒輪到的星是「還沒落下的墨」（透明、2px 模糊），輪到時收成清楚的字，同一步內依宮序錯開；不位移。
+
+### 落墨（AI 指盤，Signature）
+花青從宮的中心暈開（SVG 徑向漸層，從 0.35 倍放大），宮名右側落一顆花青編號墨點（從 1.35 倍收成一點）；新落的墨保持飽滿（`data-fresh`），被聚焦看過之後乾下來（opacity 降到 0.6／0.78）。fx 可用時另有真的擴散與游標漣漪。
+
+### 解讀欄與小結卡
+無框。標題「AI 解讀」楷體字距 0.08em；宮位詳情在頂部、下一條清墨線。小結卡：主題名 Display 楷體、宮位籤一列一個（花青編號墨點＋楷體宮名＋主星；hover 只讓宮名轉濃，選中才在編號後暈一團花青）、引文是楷體 Quote 加左側 3px 花青筆觸與出處行。「問這張盤」只有一條 3px 焦墨底線，送出鈕是墨點；回答進行中是一顆呼吸的墨點，不列工具步驟。
+
+### 動效
+時間只取 Astryx：fast 125ms、medium 300ms、slow 700ms（主題 tempo 1.4），曲線 `--ease-standard`／`--ease-entrance`／`--ease-move`。reduced-motion 時過渡與動畫全部歸零、狀態直接切換；安星順序仍逐步出現（那是說明，不是裝飾）。
+
+## Do's and Don'ts
+
+### Do:
+- **Do** 顏色、間距、動畫時間一律取 `--ziwei-*`、`--color-*`、`--spacing-*`、`--duration-*`、`--ease-*`；新色值加進 `ziweiColors`，並在對比守門登記配對。
+- **Do** 用墨的濃淡、字重、底線、墨點表達狀態，顏色永遠不是唯一訊號。
+- **Do** 宮格文字永遠是 DOM；語義線在 SVG；裝飾在延遲載入、有能力閘門的 WebGL2。
+- **Do** 用 ARIA role 加名稱或 `src/testids.ts` 的 testid 當測試選擇器，狀態用語意 `data-*`；視覺翻修可改 class 與 DOM，不可改 testid 與那些 `data-*`。
+- **Do** 手寫樣式依畫面分檔放在 `src/styles/`，`index.css` 只負責 import。
+
+### Don't:
+- **Don't** 加卡片框、面板框、大圓角、漸層按鈕或儀表板式排版（科技 SaaS 後台感）。
+- **Don't** 用花青表示使用者自己的聚焦或選取；也不可讓四化的顏色靠近花青。
+- **Don't** 改命盤 4×4 的地支位置與宮內資訊種類；不可在 390 寬的格內塞回雜曜。
+- **Don't** 把聲明與警語放在操作畫面上；健康聲明、資料集標註、倪師非商用聲明、MIT 聲明都只在 `/about`。
+- **Don't** 做仿古文創：做舊紙、滿版毛筆字、亂蓋印章；也不寫 AI 自述的文字。
+- **Don't** 用 `shaders`（shaders.com）或 `@a2ui/react`；也不可在能力閘門不成立時下載 fx chunk。
+- **Don't** 用 CSS class 當測試選擇器（含 `.astryx-*`）。

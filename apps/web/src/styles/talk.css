@@ -1,15 +1,10 @@
 /* 解讀與對話：.chart-talk、.talk-*、小結卡（.summary-card、.card-*）。 */
 
+/* 沒有面板框（整頁沒有卡片框）；與盤之間的分隔與高度由 chart-page.css 決定 */
 .chart-talk {
-  position: sticky;
-  inset-block-start: var(--spacing-4);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
-  padding: var(--spacing-4);
-  background: var(--color-background-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
 }
 .talk-head {
   display: flex;
@@ -250,10 +245,11 @@
   /* 濕墨的暈：中心濃、邊緣化開；只到列高之內，相鄰列不會連成一塊 */
   background: radial-gradient(closest-side, color-mix(in srgb, var(--ziwei-huaqing) 55%, transparent), var(--ziwei-huaqing-wash) 60%, transparent);
 }
+/* 鍵盤焦點是使用者自己的動作：用濃墨，不用花青（花青只給 AI 指盤） */
 .card-palace:focus-visible,
 .card-followup:focus-visible,
 .card-retry:focus-visible {
-  outline: 2px solid var(--ziwei-annotation);
+  outline: 2px solid var(--ziwei-ink-1);
   outline-offset: 2px;
 }
 .card-palace-no {
@@ -265,7 +261,7 @@
   align-self: center;
   position: relative;
   border-radius: 46% 54% 50% 50%;
-  background: var(--ziwei-annotation);
+  background: var(--ziwei-huaqing);
   color: var(--ziwei-on-fill);
   font-family: var(--ziwei-font-kai);
   font-size: var(--font-size-sm);
@@ -346,10 +342,10 @@
 .card-retry {
   padding: var(--spacing-1) 0;
   border: 0;
-  border-block-end: 1.5px solid var(--ziwei-annotation);
+  border-block-end: 1.5px solid var(--ziwei-huaqing);
   border-radius: 0 0 3px 1px;
   background: transparent;
-  color: var(--ziwei-annotation);
+  color: var(--ziwei-huaqing);
   font: inherit;
   text-align: start;
   cursor: pointer;

@@ -83,15 +83,23 @@
   color: var(--ziwei-ink-1);
   font-weight: var(--font-weight-semibold);
 }
-.astryx-segmented-control-item[data-selected]::after {
-  content: '';
-  position: absolute;
-  inset-block-end: calc(var(--spacing-1-5) * -1);
-  inset-inline: 0;
-  block-size: 3px;
+/* 墨線畫在選項裡那層字的盒子底邊（P7-W11c）。不可用選項本身的 ::after／::before：觸控裝置上 Astryx 用選項的 ::after
+   畫 44px 的觸控熱區（SegmentedControlItem 的 touchHitArea，置中 translate），我們的線疊上去會被拉寬、移到欄名下面
+   （390 實測：線跑到「出生時間」下面成一整條，選中的字下面反而沒有）。每個選項都先留 3px 透明邊，選了不跳動。
+   test/css-contract.test.ts 會擋「替 .astryx-* 寫 ::after／::before」。 */
+.astryx-segmented-control-item > span {
+  border-block-end: 3px solid transparent;
   /* 筆鋒提起的不對稱收尾（DESIGN.md Shapes：底線類） */
   border-radius: 0 0 3px 1px;
-  background: var(--ziwei-ink-1);
+}
+.astryx-segmented-control-item[data-selected] > span {
+  border-block-end-color: var(--ziwei-ink-1);
+}
+
+/* 彈出層（帳號選單、下拉選項…）：沒有陰影層級（DESIGN.md Elevation），只比紙浮一階的 popover 面色，加一條清墨細線（P7-W11c） */
+.astryx-popover {
+  box-shadow: none;
+  border: 1px solid var(--ziwei-ink-5);
 }
 
 /* 次要動作（ghost 按鈕：重看排盤過程、收起、改名…）：底線文字鈕，沒有底色塊。頁首的切換暗色另有自己的樣式。 */

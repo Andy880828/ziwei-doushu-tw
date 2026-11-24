@@ -53,8 +53,9 @@ export function OverviewPanel({session, board, setBoard}: Props) {
       aria-labelledby="overview-heading"
       aria-busy={ov.running || undefined}
     >
+      {/* 面板標題不可叫「命盤總覽」（P7-W11c）：第一段的段名是「命格總覽」（@ziwei/contracts 決定），兩個名字緊挨著幾乎一樣 */}
       <h3 className="ov-heading" id="overview-heading">
-        命盤總覽
+        逐項看盤
       </h3>
       {ov.status === 'loading' && <p className="ov-status">正在準備總覽…</p>}
       {ov.status === 'failed' && (

@@ -61,6 +61,8 @@
 }
 .shell-nav {
   flex: 1;
+  /* 窄螢幕時它橫向捲動：捲動容器要是定位元素，裡面絕對定位的東西才會被它裁切（test/css-contract.test.ts） */
+  position: relative;
 }
 .shell-end {
   gap: var(--spacing-1);
@@ -90,7 +92,8 @@
   width: var(--spacing-2);
 }
 
-/* 已登入：墨點加使用者名稱（細底線表示可展開），選單由 Astryx DropdownMenu 負責 */
+/* 已登入：墨點加使用者名稱，右側一個小 chevron 表示可展開（展開時轉向）；選單由 Astryx DropdownMenu 負責。
+   P7-W11c：原本是一條細底線，與導覽「目前頁」的底線同一個手勢，頁首同時出現兩條底線、讀成兩個目前頁；底線只留給目前頁 */
 .shell-who {
   display: inline-flex;
   align-items: center;
@@ -100,10 +103,23 @@
   padding-inline: var(--spacing-1);
   background: none;
   border: 0;
-  border-block-end: 1px solid var(--ziwei-ink-5, currentColor);
   color: var(--ziwei-on-shell);
   font: inherit;
   cursor: pointer;
+}
+.shell-who::after {
+  content: '';
+  flex: none;
+  inline-size: 0.4em;
+  block-size: 0.4em;
+  margin-inline-start: var(--spacing-0-5);
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.shell-who[aria-expanded='true']::after {
+  transform: translateY(25%) rotate(-135deg);
 }
 .shell-who-name {
   overflow: hidden;
@@ -221,6 +237,20 @@
 }
 .about ul {
   padding-inline-start: var(--spacing-5);
+}
+/* 連結（P7-W11c）：這頁是 CC BY 標註的法定位置，連結不可只靠顏色區分。用 ghost 按鈕的底線手勢：
+   字是內文色，1px 淡墨底線，滑過轉焦墨 2px（與帳號頁的「登出」「刪除」同一個文法） */
+.about a {
+  color: var(--color-text-primary);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ziwei-ink-4);
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
+}
+.about a:hover {
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--ziwei-ink-1);
 }
 .about dt {
   font-weight: var(--font-weight-semibold);

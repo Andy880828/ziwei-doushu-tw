@@ -7,7 +7,7 @@ import {Layout, LayoutPanel} from '@astryxdesign/core/Layout';
 import {useResizable} from '@astryxdesign/core/Resizable';
 import {Text} from '@astryxdesign/core/Text';
 import {SIHUA} from '@ziwei/domain';
-import type {BranchId} from '@ziwei/domain';
+import type {BranchId, PalaceId} from '@ziwei/domain';
 import {BoardCenter} from '../chart/BoardCenter';
 import {ChartBoard} from '../chart/ChartBoard';
 import {PalaceDetail} from '../chart/PalaceDetail';
@@ -129,6 +129,23 @@ function useKeepPalaceAboveSheet(narrow: boolean, stop: number, fullStop: number
     });
     return () => cancelAnimationFrame(raf);
   }, [narrow, stop, fullStop, branch]);
+}
+
+/**
+ * 手機點了宮位（P7-W11c，收尾審查第 6 條）：sheet 收著時升到半高（ChartView 的 onFocusPalace），並把 sheet 內容捲到宮位詳情。
+ * 不這樣做的話，點了宮只有盤上多一個框，詳情藏在收起的 sheet 裡，看起來像沒有反應。已經在半高或全高就不改高度，只捲到詳情。
+ */
+function useRevealPalaceDetail(nudge: number): void {
+  useEffect(() => {
+    if (nudge === 0) return;
+    // 等 sheet 換到新高度再捲；container: 'nearest' 只捲 sheet 自己，不動整頁（盤的位置由 useKeepPalaceAboveSheet 管）
+    const raf = requestAnimationFrame(() => {
+      const section = document.getElementById('palace-detail-title')?.closest('section');
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section?.scrollIntoView({block: 'start', behavior: reduce ? 'auto' : 'smooth', container: 'nearest'} as ScrollIntoViewOptions);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [nudge]);
 }
 
 /** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變。桌機用它算左欄高度（--banner-h），手機用它算 sheet 全高 */
@@ -260,6 +277,15 @@ function ChartView({session}: {session: ChartSession}) {
   const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
   const fullStop = sheetStops.length - 1;
   useKeepPalaceAboveSheet(narrow, stop, fullStop, detailBranch);
+  const [detailNudge, setDetailNudge] = useState(0);
+  useRevealPalaceDetail(detailNudge);
+  const onFocusPalace = (p: PalaceId) => {
+    setBoard((s) => focusPalace(s, p));
+    if (!narrow) return;
+    setSheetOpen(true);
+    setStop((i) => (i === 0 ? 1 : i));
+    setDetailNudge((n) => n + 1);
+  };
 
   const onSelectLayer = (layer: BoardTimeLayer) => setBoard((s) => selectTimeLayer(s, layer, chart, timeLayers));
 
@@ -271,14 +297,14 @@ function ChartView({session}: {session: ChartSession}) {
           chart={chart}
           view={view}
           state={board}
-          onFocusPalace={(p) => setBoard((s) => focusPalace(s, p))}
+          onFocusPalace={onFocusPalace}
           isPending={(id) => pendingIds.has(id)}
           center={
             <>
               <BoardCenter chart={chart} timeLayers={timeLayers} request={request} nickname={nickname} />
               {reveal.state.playing && (
                 <div className="reveal-skip">
-                  <Button label="跳過動畫" size="lg" variant="secondary" onClick={reveal.skip} />
+                  <Button label="跳過動畫" size="lg" variant="ghost" onClick={reveal.skip} />
                 </div>
               )}
             </>

@@ -45,20 +45,34 @@
   line-height: 1.2;
   color: var(--ziwei-ink-1);
 }
-/* 點段標＝使用者自己的動作：聚焦用濃墨底線（花青只給 AI 指盤） */
+/* 點段標＝使用者自己的動作（花青只給 AI 指盤）。P7-W11c：粗底線在本系統只代表「目前頁／開關開」，段標不再用它——
+   盤上聚焦的是這一段的宮時，段名前落一顆濃墨點（同時間軸「目前大限」的墨點）；滑過只給一條 1px 淡墨線，表示可以點 */
 .ov-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
   padding: 0;
   border: 0;
-  border-block-end: 1.5px solid transparent;
-  border-radius: 0 0 3px 1px;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.25em;
+  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
 }
-.ov-title-btn:hover,
-.ov-title-btn[data-focused] {
-  border-block-end-color: var(--ziwei-ink-1);
+.ov-title-btn:hover {
+  text-decoration-color: var(--ziwei-ink-4);
+}
+.ov-title-btn[data-focused]::before {
+  content: '';
+  flex: none;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: var(--ziwei-ink-1);
 }
 .ov-title-btn:focus-visible,
 .ov-action:focus-visible {

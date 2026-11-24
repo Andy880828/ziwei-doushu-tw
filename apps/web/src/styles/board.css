@@ -259,9 +259,14 @@
 /* 有連線經過時（三方四正或四化路徑），宮格文字帶一圈紙色的暈（同中宮）：線在字下，但穿過字時仍斷得開 */
 .board:has(.sanfang-line, .sihua-line) .palace {
   text-shadow: var(--paper-halo);
+  /* 模糊的暈在字芯附近太淡，390 的窄格裡線仍把「天魁」「地劫」切斷（P7-W11c 收尾審查第 11 條）：
+     再加一道紙色實心描邊，paint-order 讓描邊畫在字的底下，字形不變粗，只是字的周圍一圈把線蓋掉 */
+  -webkit-text-stroke: 3px var(--ziwei-paper);
+  paint-order: stroke fill;
 }
 /* 自己有底色的小件（四化墨點、時間層命宮標籤、AI 編號）：暈會蓋掉自己的底色，不帶 */
 .board .palace :is(.star-sihua, .palace-tag, .palace-anno) {
+  -webkit-text-stroke: 0;
   text-shadow: none;
 }
 
@@ -308,7 +313,9 @@
 
 /* AI 註記的花青暈染：暈開（從宮中心化開）→ 看過之後乾下來 */
 .wash-stop {
-  stop-color: var(--ziwei-huaqing-wash);
+  /* 暗色（P7-W11c）：huaqing-wash 的 25% 疊在墨底上只剩一團暗灰藍（390 實測中心亮度 47、墨底 21），讀起來像水漬。
+     暗色改用提亮過的花青本色、55% 濃度，暈開處明顯比墨底亮、看得出是花青（中心亮度約 80）；亮色不變 */
+  stop-color: light-dark(var(--ziwei-huaqing-wash), color-mix(in srgb, var(--ziwei-huaqing) 55%, transparent));
 }
 .anno-wash {
   transform-box: fill-box;

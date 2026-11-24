@@ -175,8 +175,15 @@ function QuestionView({item, canAnswer, onAnswer}: {item: Extract<ChatItem, {kin
 function ItemView({item, env, canAnswer, onAnswer}: {item: ChatItem; env: CardEnv; canAnswer: boolean; onAnswer: (id: string, a: Answer) => void}) {
   if (item.kind === 'user') {
     return (
-      <ChatMessage sender="user" name="你">
-        <ChatMessageBubble metadata={item.sent ? undefined : '沒送出去'}>{item.text}</ChatMessageBubble>
+      <ChatMessage sender="user" name={null}>
+        {/* 使用者的話也寫在紙上（P7-W11c）：不用 Astryx 預設的灰底圓角泡泡（THESIS 拒絕「卡片加聊天視窗」），
+            ghost 去掉底色，前面一段短濃墨線加「你問」（取代 ChatMessage 的名字，不重複寫兩次），與 AI 段落之間一條清墨線（talk.css .talk-user） */}
+        <ChatMessageBubble variant="ghost" width="100%" metadata={item.sent ? undefined : '沒送出去'}>
+          <p className="talk-user">
+            <span className="talk-user-who">你問</span>
+            {item.text}
+          </p>
+        </ChatMessageBubble>
       </ChatMessage>
     );
   }

@@ -142,6 +142,8 @@ uniform float u_seed;
 uniform float u_time;
 uniform vec3 u_pointer;
 uniform vec4 u_color;
+// 前緣的潮線（墨乾時在邊緣積成的一圈）濃度倍數：花青暈染 1；安星落墨 0——一行字那麼小的一滴，潮線會讀成硬邊的圓圈（P7-W11c）
+uniform float u_tide;
 out vec4 o;
 ${NOISE}
 void main() {
@@ -163,7 +165,7 @@ void main() {
     float dp = length(px - u_pointer.xy);
     ripple = u_pointer.z * inside * exp(-dp / 28.0) * (0.5 + 0.5 * sin(dp * 0.42 - u_time * 7.0));
   }
-  float a = dens * (0.7 + 0.5 * u_wet) + tide * (0.05 + 0.12 * u_wet) + ripple * 0.08 * u_wet;
+  float a = dens * (0.7 + 0.5 * u_wet) + tide * (0.05 + 0.12 * u_wet) * u_tide + ripple * 0.08 * u_wet;
   vec2 e = min(px, u_size - px);
   a *= smoothstep(0.0, 8.0, min(e.x, e.y));
   a = clamp(a, 0.0, 0.35) * u_color.a;

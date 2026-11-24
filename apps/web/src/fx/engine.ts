@@ -31,8 +31,9 @@ const FADE_K = 0.8;
  * 安星落墨（P7-W10）：星名淡入的同一個位置、同一個延遲，在字底下落一滴淡墨（暈開 --duration-medium，再用一個 medium 收掉；
  * 收得比其他效果快，安星整段才壓得進 5 秒）。
  * 暈開 shader 的濃度是給整格花青調的（上限 0.35、顆粒只有 2–9%），一行字那麼小的一滴要乘上這個倍數才看得出來。
+ * P7-W11c：落墨不畫潮線（u_tide 0，潮線在小滴上是一圈硬邊，像肥皂泡），只剩柔邊的暈，倍數從 1.3 提到 2.2 補回濃度。
  */
-const DROP_INK = 1.3;
+const DROP_INK = 2.2;
 /** 跳過動畫之後這麼久以內放出來的星不落墨（同一批 commit 的 MutationObserver 回呼一定在這之內） */
 const SKIP_WINDOW_MS = 250;
 
@@ -275,7 +276,7 @@ class BoardFx {
     const gl = this.canvas.getContext('webgl2', {premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: true});
     if (!gl) throw new Error('fx：命盤畫布取不到 WebGL2 context');
     this.gl = gl;
-    this.wash = compile(gl, WASH_FS, ['u_size', 'u_spread', 'u_wet', 'u_seed', 'u_time', 'u_pointer', 'u_color']);
+    this.wash = compile(gl, WASH_FS, ['u_size', 'u_spread', 'u_wet', 'u_seed', 'u_time', 'u_pointer', 'u_color', 'u_tide']);
     this.brush = compile(gl, BRUSH_FS, ['u_len', 'u_band', 'u_pad', 'u_core', 'u_progress', 'u_seed', 'u_inkA', 'u_ink', 'u_paper']);
     this.sweep = compile(gl, SWEEP_FS, ['u_len', 'u_band', 'u_pad', 'u_progress', 'u_fade', 'u_seed', 'u_color']);
     unitQuad(gl);
@@ -518,6 +519,7 @@ class BoardFx {
     gl.uniform2f(wu.u_res!, w, h);
     gl.uniform4f(wu.u_color!, ...this.colors.huaqing);
     gl.uniform1f(wu.u_time!, this.clock / 1000);
+    gl.uniform1f(wu.u_tide!, 1);
     for (const a of this.washes.values()) {
       const r = this.snapshot.cells[a.branch];
       if (!r) continue;
@@ -554,6 +556,7 @@ class BoardFx {
 
     // 安星落墨：同一支暈開 shader、淡墨，延遲跟字的淡入對齊；暈開之後整滴收掉（落定的盤上不留墨）
     const [dr, dg, db, da] = this.colors.drop;
+    gl.uniform1f(wu.u_tide!, 0);
     for (const t of this.transients.values()) {
       if (t.kind !== 'drop' || t.age < t.delay) continue;
       const local = t.age - t.delay;

@@ -35,7 +35,10 @@
 
 /* 解讀欄：沒有面板框，只有與盤之間一條淡墨分隔；盤高時它自己捲動，不把頁面撐長 */
 .chart-page .chart-talk {
-  position: static;
+  /* 捲動容器一定要是定位元素（P7-W11c）：裡面只給報讀器的 .visually-hidden（position: absolute）的包含塊若在它外面，
+     就不會被它裁切，會停在對話內容的靜態位置把整頁撐長（1440 實測：對話一長，文件可以往下捲出約 5000px 的空白紙）。
+     test/css-contract.test.ts 會擋。 */
+  position: relative;
   padding: 0 0 0 var(--spacing-5);
   background: none;
   border: 0;
@@ -238,6 +241,8 @@
 .time-segments {
   flex: 1 1 auto;
   min-width: 0;
+  /* 捲動容器要是定位元素：段內只給報讀器的理由文字（.visually-hidden）才不會溢出、把頁面撐寬（test/css-contract.test.ts） */
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(3rem, 1fr);
@@ -256,11 +261,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-1-5) 0;
+  padding: var(--spacing-1) 0;
   position: relative;
 }
+/* 字級（P7-W11c）：時間軸是盤下的主要操作，不是註腳。歲數用 label（sm）、宮名桌機用 base、窄螢幕用 label；
+   本命／大限／流年維持 label：它們上下排成一欄，放大到 base 會把時間軸撐高、把盤壓矮（「不要縮盤」）。
+   段的上下留白從 spacing-1-5 收成 spacing-1，抵掉字放大多出來的高度。 */
 .time-segment b {
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -268,7 +276,8 @@
 .time-segment i {
   font-style: normal;
   font-family: var(--ziwei-font-kai);
-  font-size: var(--text-supporting-size);
+  font-size: var(--font-size-base);
+  line-height: 1.3;
   white-space: nowrap;
 }
 /* 目前大限：不靠顏色單獨表示，角落多一個墨點 */
@@ -295,23 +304,66 @@
 .year-step {
   display: flex;
   align-items: center;
-  gap: var(--spacing-2);
-  font-size: var(--text-supporting-size);
+  gap: var(--spacing-1);
+  font-size: var(--font-size-base);
+  /* 手機：收起的解讀 sheet 蓋住頁底；捲進可視範圍時停在 sheet 上方（TimeAxis 選流年時 scrollIntoView） */
+  scroll-margin-block-end: var(--spacing-4);
 }
+/* 上一年／下一年：自繪 chevron 的 ghost 鈕，點擊範圍桌機 32px、觸控 44px（P7-W11c；原本是 ‹ › 字元、約 10px） */
 .year-step-btn {
-  inline-size: var(--spacing-6);
-  block-size: var(--spacing-6);
-  font-size: var(--font-size-lg);
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-8);
+  block-size: var(--spacing-8);
+  border-radius: var(--radius-element);
+  color: var(--ziwei-ink-2);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.year-step-btn:hover:not([aria-disabled='true']) {
+  color: var(--ziwei-ink-1);
+}
+@media (pointer: coarse) {
+  .year-step-btn {
+    inline-size: var(--spacing-11);
+    block-size: var(--spacing-11);
+  }
+}
+/* 年份：與排盤頁的輸入框同一個文法——只有一條淡墨底線、不加框，右側一個 chevron（Astryx 的 chevronDown） */
+.year-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 .year-select {
-  min-block-size: var(--spacing-6);
-  padding-inline: var(--spacing-2);
+  appearance: none;
+  min-block-size: var(--spacing-8);
+  padding-inline: 0 var(--spacing-6);
   font: inherit;
+  font-family: var(--ziwei-font-kai);
   color: var(--color-text-primary);
   background: transparent;
-  border: 1px solid var(--ziwei-ink-5);
-  border-radius: 6px;
+  border: 0;
+  border-block-end: 1px solid var(--ziwei-ink-4);
+  border-radius: 0 0 3px 1px;
+  cursor: pointer;
+}
+.year-select:hover {
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.year-select:focus-visible {
+  border-block-end-color: var(--ziwei-ink-1);
+  box-shadow: 0 1px 0 0 var(--ziwei-ink-1);
+}
+.year-select option {
+  background: var(--color-background-popover, var(--ziwei-paper));
+  color: var(--color-text-primary);
+}
+.year-select-chevron {
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+  color: var(--color-text-secondary);
 }
 .time-note {
   margin: 0;
@@ -385,6 +437,13 @@
     /* sheet 目前蓋住多高，頁底就留多高（值由 ChartViewScreen 的 sheetSpace 給：收起是 SHEET_PEEK、半高是 50dvh）：
        時間軸與盤的下排都捲得到 sheet 上方（P7-W9b，A0 審計 O9） */
     padding-block-end: calc(var(--sheet-space, var(--sheet-peek)) + var(--spacing-4));
+  }
+  /* 流年的年份控制捲進可視範圍時，停在 sheet 上緣之上（與上面的頁底留白同一個變數） */
+  .year-step {
+    scroll-margin-block-end: calc(var(--sheet-space, var(--sheet-peek)) + var(--spacing-4));
+  }
+  .time-segment i {
+    font-size: var(--font-size-sm);
   }
   /* sheet 裡的標題列（AI 解讀＋展開／收起）黏在 sheet 上緣：內容捲上去時從它底下穿過，
      不會被 sheet 的上緣切成半截（W7b 留下的 restored-390：「命盤總覽」標題被切到）；展開／收起也一直按得到。 */

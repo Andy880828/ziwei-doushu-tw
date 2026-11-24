@@ -28,6 +28,7 @@
 .talk-log {
   max-block-size: 60vh;
   overflow-y: auto;
+  position: relative;
   overscroll-behavior: contain;
 }
 .talk-answer {
@@ -41,6 +42,31 @@
   max-inline-size: 38em;
   white-space: pre-wrap;
   line-height: 1.75;
+}
+/* 使用者的話（P7-W11c）：沒有底色、沒有圓角。開頭一段短濃墨線＋次要字色的「你問」，下面一條清墨線把它和 AI 的回答隔開 */
+.talk-user {
+  margin: 0;
+  padding-block: var(--spacing-2) var(--spacing-3);
+  border-block-end: 1px solid var(--ziwei-ink-5);
+  max-inline-size: 38em;
+  white-space: pre-wrap;
+  line-height: 1.75;
+  color: var(--ziwei-ink-1);
+}
+.talk-user-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin-inline-end: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.talk-user-who::before {
+  content: '';
+  inline-size: var(--spacing-4);
+  block-size: 2px;
+  border-radius: 0 0 3px 1px;
+  background: var(--ziwei-ink-2);
 }
 .talk-thinking-text {
   margin: 0;

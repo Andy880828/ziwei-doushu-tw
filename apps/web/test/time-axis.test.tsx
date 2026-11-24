@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TimeLayersDto} from '@ziwei/contracts';
@@ -168,6 +169,27 @@ describe('時間軸：流年與鍵盤', () => {
     expect(document.getElementById(next.getAttribute('aria-describedby')!)!.textContent).toContain('超出曆法表');
     fireEvent.click(next);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('P7-W11c：點「流年」後把年份控制捲進可視範圍（手機上它在收起的 sheet 底下）；換大限不捲', () => {
+    const scroll = vi.fn();
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      function Stateful() {
+        const [layer, setLayer] = useState<BoardTimeLayer>(NATAL);
+        return <TimeAxis chart={CHART} timeLayers={TIME_LAYERS} layer={layer} onSelect={setLayer} />;
+      }
+      render(<Stateful />);
+      fireEvent.click(screen.getByRole('radio', {name: '大限'}));
+      expect(scroll).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('radio', {name: '流年'}));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole('group', {name: '流年'}));
+      expect(scroll.mock.calls[0]![0]).toMatchObject({block: 'nearest'});
+    } finally {
+      Element.prototype.scrollIntoView = orig;
+    }
   });
 
   it('不在流年分頁時不顯示年份切換', () => {

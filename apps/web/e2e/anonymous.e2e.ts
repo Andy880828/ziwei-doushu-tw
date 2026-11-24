@@ -258,7 +258,7 @@ test.describe('匿名', () => {
     await skipReveal(page);
     await openTalkSheet(page);
     const ov = page.getByTestId(TID.overview);
-    await expect(ov.getByRole('heading', {name: '命盤總覽'})).toBeVisible();
+    await expect(ov.getByRole('heading', {name: '逐項看盤'})).toBeVisible();
     // 匿名＝只有骨架（零 LLM）：資料來源是 local，七段依 contracts 的順序，全是 skeleton
     await expect(ov).toHaveAttribute('data-status', 'ready');
     await expect(ov).toHaveAttribute('data-source', 'local');

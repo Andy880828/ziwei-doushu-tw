@@ -1,7 +1,8 @@
 // 時間軸（放在盤下）：左邊本命／大限／流年三態，右邊十二段大限（歲數＋宮名，標出目前大限），流年時可 ‹ › 換年或直接選年；第一限前有童限段。
 // 可選範圍只看 DTO 的 timeLayers（decadals、years、yearRange；見 board-state.ts 的 tabAvailability、yearAvailability）：前端不自己推算；
 // 不能選的一律有原因：停用的段以 aria-describedby 指向原因，三態的原因直接寫在軸下一行。
-import {useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
+import {Icon} from '@astryxdesign/core/Icon';
 import type {KeyboardEvent, RefObject} from 'react';
 import type {BranchId, PalaceId} from '@ziwei/domain';
 import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
@@ -122,9 +123,20 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
   // 流年走到頭時，這一行常駐說明為什麼不能再走；其餘停用項目點了才出現
   const edgeNote = tab === 'yearly' ? [prev, next].flatMap((x) => (x.a.ok ? [] : [x.a.reason])).join('') : '';
   const visibleNote = note ?? (edgeNote === '' ? null : edgeNote);
+  // 使用者切到流年時，把年份控制捲進可視範圍（P7-W11c）：手機上它在時間軸下面，正好被收起的解讀 sheet 蓋住。
+  // sheet 的高度由 chart-page.css 的 scroll-margin 讓開；桌機本來就看得到，block: 'nearest' 不會動。
+  const yearStepRef = useRef<HTMLDivElement>(null);
+  const [revealYear, setRevealYear] = useState(0);
+  useEffect(() => {
+    if (revealYear === 0) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    yearStepRef.current?.scrollIntoView({block: 'nearest', behavior: reduce ? 'auto' : 'smooth'});
+  }, [revealYear]);
   const pickTab = (id: TimeLayerTabId) => {
     const target = timeLayerForTab(id, timeLayers);
-    if (target) onSelect(target);
+    if (!target) return;
+    onSelect(target);
+    if (id === 'yearly') setRevealYear((n) => n + 1);
   };
   // roving tabindex 的停駐點：被選取的那段；沒有就停在目前大限（童限期間停童限），再沒有就第一段
   const selectedDecadal = layer.layer === 'decadal' ? layer.decadalIndex : null;
@@ -226,7 +238,7 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
         </div>
       </div>
       {tab === 'yearly' && (
-        <div className="year-step" role="group" aria-label="流年">
+        <div className="year-step" role="group" aria-label="流年" ref={yearStepRef}>
           <button
             type="button"
             className="year-step-btn"
@@ -235,24 +247,27 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
             aria-label="前一年"
             onClick={() => (prev.a.ok && prev.to !== null ? onSelect({layer: 'yearly', year: prev.to}) : !prev.a.ok && setNote(prev.a.reason))}
           >
-            ‹
+            <Icon icon="chevronLeft" size="sm" />
           </button>
           {resolved === null || year === null ? (
             <span className="year-step-label">流年</span>
           ) : (
-            <select
-              className="year-select"
-              data-testid={TID.yearSelect}
-              aria-label="流年（農曆年）"
-              value={year}
-              onChange={(e) => onSelect({layer: 'yearly', year: Number(e.target.value)})}
-            >
-              {Array.from({length: resolved.yearRange.max - resolved.yearRange.min + 1}, (_, i) => resolved.yearRange.min + i).map((y) => (
-                <option key={y} value={y} disabled={!yearAvailability(resolved, y).ok}>
-                  農曆 {y} 年{yearAvailability(resolved, y).ok ? '' : '（無資料）'}
-                </option>
-              ))}
-            </select>
+            <span className="year-select-wrap">
+              <select
+                className="year-select"
+                data-testid={TID.yearSelect}
+                aria-label="流年（農曆年）"
+                value={year}
+                onChange={(e) => onSelect({layer: 'yearly', year: Number(e.target.value)})}
+              >
+                {Array.from({length: resolved.yearRange.max - resolved.yearRange.min + 1}, (_, i) => resolved.yearRange.min + i).map((y) => (
+                  <option key={y} value={y} disabled={!yearAvailability(resolved, y).ok}>
+                    農曆 {y} 年{yearAvailability(resolved, y).ok ? '' : '（無資料）'}
+                  </option>
+                ))}
+              </select>
+              <Icon icon="chevronDown" size="sm" className="year-select-chevron" />
+            </span>
           )}
           <button
             type="button"
@@ -262,7 +277,7 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
             aria-label="後一年"
             onClick={() => (next.a.ok && next.to !== null ? onSelect({layer: 'yearly', year: next.to}) : !next.a.ok && setNote(next.a.reason))}
           >
-            ›
+            <Icon icon="chevronRight" size="sm" />
           </button>
           {!prev.a.ok && (
             <span id={`${uid}-year-prev`} className="visually-hidden" data-testid={TID.timeReason}>

@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；**派工單已寫好**，在「P6 工作包」一節，W1c 到 W9 由 Opus 主線派工。接手只要讀那一節。
+- **交接狀態**：P0–P5 完成，使用者 2026-11-24 審過。**P6（前端大翻修）進行中**：使用者審完認為現行畫面（方向「預報圖」）太醜、文字太多、像後台，整個換掉視覺世界與 layout，只保留命盤 4×4 十二宮的格式。**階段 0–2 已完成並提交**（規則改寫、風格選定為水墨宣紙、四個探針、測試與樣式解耦）；W1c、W2 ✅，W3a（主工作樹）與 W6（worktree）🔄；派工單在「P6 工作包」一節，由 Opus 主線派工。接手只要讀那一節。
 - **審查時機**（使用者 2026-11-23）：P2 到 P5 全部做完、在本機部署起來之後才審查一次，PHASE 之間不停。上 homelab 正式服要等穩定，由使用者決定時間。需要使用者決定的事先採保守預設，累積在下面的「待審」清單。新引擎不依賴 iztro 與 lunar-javascript，在上游口徑下與上游逐盤相同（本命盤、時間層、格局、農曆輸入、真太陽時）；台灣口徑（民國年、宮名慣用語、台灣日光節約、縣市經緯度、`chartFromBirth` 入口）以邊界案例測試守住。
 - **這一輪定案的兩件事**（使用者 2026-11-22 決定，細節在 ARCHITECTURE.md 的技術決策表）：
   1. 引擎連 iztro 的安星與曆法一起重寫，不依賴 iztro 與 lunar-javascript。
@@ -143,11 +143,11 @@
 | P6-W1 | ✅ 完成並驗證 | 選擇器契約 `apps/web/src/testids.ts`（元件、vitest、e2e 共用；role＋名稱優先，其次 `data-testid`，狀態沿用語意 `data-*`）與守門測試；`index.css` 拆成 `src/styles/` 九個檔（`responsive.css` 是原檔尾的斷點規則，暫時要最後載入） | `apps/web/src/{testids.ts,styles/**}`、`apps/web/{test,e2e}/**` | 主線：web 98/98（92 加 6 項守門）、typecheck 0；建置後 CSS 位元組數相同（634,681）、3,909 條規則的集合相同、只有區塊先後不同。探針：元件端改一個 testid → 7 項紅；測試加回 class 選擇器 → 守門紅在那一行。**未驗**：沒有逐頁截圖比對；e2e 的新選擇器沒在瀏覽器跑過（→ W1c） |
 | P6-W1c | ✅ 完成並驗證 | e2e 基準（舊 UI）與手機專案 `mobile`（390×844、觸控，只跑 `anonymous.e2e.ts`）。管理員 `e2eadmin2`（`e2eadmin` 已存在、密碼不明），密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）；跑 e2e 要設 `E2E_ADMIN_USER=e2eadmin2` 與 `E2E_ADMIN_PASSWORD_FILE` | `apps/web/playwright.config.ts` | agent：桌機 8/8（1.7 分），W1 的選擇器全部對上、e2e 檔沒改；註冊 2 次；`/health` knowledge ready。主線重跑手機專案 2/3：**a1 在舊 UI 本來就紅**——`forms.ts` 對「出生時間」click 後 `keyboard.type`，390 觸控下輸入不進去，排盤送不出；畫面與斷言都沒改，留給 W3b（重做表單）與 W9。**未驗**：花費沒查帳本；a1 之後的步驟沒在 390 驗到；手機只跑匿名 |
 | P6-W2 | ✅ 完成並驗證 | 主題 `shuimo` 取代 `yubao`（圓角 2px、motion standard＋tempo 1.4）；楷體 `@fontsource/lxgw-wenkai-tc` 5.3.1（400／700）。色值的決定點是 `shuimoTheme.ts` 的 `ziweiColors`（亮／暗成對），變數 `--ziwei-paper`、`-ink-1…5`、`-huaqing`／`-wash`、`-sihua-*`、`-on-fill`、`-font-kai`；舊四個變數暫時對應到新值。為了過對比，亮色淡墨、清墨、次要字、科（藤黃）比草圖深（代價：亮色淡、清兩階靠近）。暗色是墨底 `#131412`、灰白五階、花青提亮 `#6FA3D6` | `apps/web/src/themes/**`、`main.tsx`、`package.json`、`test/theme-contrast.test.ts` | 主線：web 142/142（98＋對比 44）、typecheck 0、`yubao` 0 筆；gzip 入口 115.89、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41，**CSS 107.44 → 216.03**（楷體兩個字重各 115 個 unicode-range 宣告；字型檔按需載入）。探針：焦墨改成紙色 → 紅 4 項（對紙、對 surface、對 popover、五階單調）。看了排盤頁亮色截圖。**未驗**：沒起 API，盤面四化與墨五階的實際觀感沒看；Astryx 衍生 token 沒逐一驗對比；390 寬沒截 |
-| P6-W3a | ⬜ 未開始 | 外殼、`/about`、聲明搬遷、解散 `responsive.css`（見派工單） | `apps/web/src/{App.tsx,router.tsx,shell/**}` 等 | `/about` 守門測試綠；操作畫面查無聲明 |
+| P6-W3a | 🔄 進行中 | 外殼、`/about`、聲明搬遷、解散 `responsive.css`（見派工單） | `apps/web/src/{App.tsx,router.tsx,shell/**}` 等 | `/about` 守門測試綠；操作畫面查無聲明 |
 | P6-W3b | ⬜ 未開始 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
 | P6-W4 | ⬜ 未開始 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
 | P6-W5 | ⬜ 未開始 | 盤面重繪、SVG 註記層、墨分五色、AI 註記（見派工單） | `apps/web/src/chart/**`、`styles/board.css` | 命盤測試綠；AI 註記與使用者聚焦分得出來 |
-| P6-W6 | ⬜ 未開始 | 後端接上 `show_summary`、落庫、出處端點逐單元回報（見派工單） | `packages/{agent,contracts}/**`、`apps/api/**` | api 測試綠；真閘道出卡 ≥ 4/5 |
+| P6-W6 | 🔄 進行中 | 後端接上 `show_summary`、落庫、出處端點逐單元回報（見派工單） | `packages/{agent,contracts}/**`、`apps/api/**` | api 測試綠；真閘道出卡 ≥ 4/5 |
 | P6-W7 | ⬜ 未開始 | 前端小結卡渲染與解讀串流重做（見派工單） | `apps/web/src/{a2ui,agent}/**` 等 | 重播 activity 得到卡片；重整還原 |
 | P6-W8 | ⬜ 未開始 | fx 層：三支 WebGL2 shader 與能力閘門（見派工單） | `apps/web/src/fx/**` 等 | fx chunk ≤ 15 KB gzip；閘門不成立時請求數 0 |
 | P6-W9 | ⬜ 未開始 | 總驗收、e2e 更新、DESIGN.md 重寫、本機部署（見派工單） | `apps/web/{e2e/**,DESIGN.md}`、`docs/**` | e2e 全綠；`/health` ready |

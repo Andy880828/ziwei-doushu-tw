@@ -8,7 +8,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {getConversation, listConversations, saveChart} from '../api/account';
+import {NEW_ACCOUNT_AI_TEXT, getConversation, listConversations, saveChart} from '../api/account';
 import {useAuth} from '../account/auth';
 import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
@@ -149,15 +149,12 @@ export function TalkSection({session, board, setBoard}: TalkSectionProps) {
   if (auth.kind === 'anonymous') {
     return (
       <div className="talk-gate talk-guest" data-testid={TID.talkGuest}>
-        <p className="talk-guest-text">
-          想請 AI 解讀這張盤，先
-          <Link href="/account" className="talk-guest-link">
-            登入或註冊
-          </Link>
-          ，再保存命盤。
-        </p>
+        <p className="talk-guest-text">要讓 AI 解讀這張盤：先登入，再保存命盤。</p>
+        <Link href="/account" className="talk-guest-link">
+          登入或註冊
+        </Link>
         <Text type="supporting" color="secondary" display="block">
-          新帳號要等管理員開通 AI 額度；看盤不需要登入。
+          看盤不用登入。{NEW_ACCOUNT_AI_TEXT}
         </Text>
       </div>
     );

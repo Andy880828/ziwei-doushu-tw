@@ -6,10 +6,11 @@ import { PALACES, type PalaceId } from "./palaces.ts";
  * 排盤設定組。
  * - upstream：上游口徑，輸出與上游引擎逐盤相同（重寫的驗收基準）
  * - taiwan：台灣口徑，只在具名設定上與上游不同，安星與四化規則不變
+ * name 是畫面上給使用者看的名稱（P7-W9a 依 A0 審計改成使用者用語；開發文件仍稱上游口徑／台灣口徑）
  */
 export const CHART_PROFILES = [
-  { id: "upstream", name: "上游口徑" },
-  { id: "taiwan", name: "台灣口徑" },
+  { id: "upstream", name: "古籍原樣" },
+  { id: "taiwan", name: "台灣慣用" },
 ] as const;
 export type ChartProfileItem = (typeof CHART_PROFILES)[number];
 export type ChartProfileId = ChartProfileItem["id"];

@@ -10,7 +10,7 @@
 //   not-accepted 年份不在受理範圍：改年份（或設定組）
 //   unavailable  查不到（斷線、429、5xx、版本不一致）：照 P4-2 的做法，可以勾，送出後由後端確認，畫面明說「無法預先確認」
 import type {LunarYearInfo, LunarYearNotAcceptedReason} from '@ziwei/contracts';
-import {lunarDayName, lunarMonthName} from '../chart/labels';
+import {lunarDayName, lunarMonthName, profileName} from '../chart/labels';
 import type {BirthFormState} from './birth-form';
 
 export type LunarYearState =
@@ -30,7 +30,7 @@ export interface LeapCheckbox {
 
 const NOT_ACCEPTED_TEXT: Record<LunarYearNotAcceptedReason, (accepted: {min: number; max: number}) => string> = {
   'out-of-range': (a) => `這個年份不在農曆受理範圍（西元 ${a.min}–${a.max} 年），無法勾選閏月。請改用國曆輸入，或檢查年份。`,
-  'minguo-not-accepted': () => '目前的設定組不接受民國年，無法查這一年的閏月。請改填西元年，或到「進階」改回台灣口徑。',
+  'minguo-not-accepted': () => `這個排法不收民國年，查不到這一年的閏月。請改填西元年，或到「進階」改回「${profileName('taiwan')}」。`,
   'invalid-year': () => '年份不正確，無法查這一年的閏月。',
 };
 

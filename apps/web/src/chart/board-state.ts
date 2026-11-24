@@ -9,7 +9,7 @@
 import {SIHUA} from '@ziwei/domain';
 import type {BranchId, PalaceId, SihuaId} from '@ziwei/domain';
 import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
-import {layerViewOf} from './time-layers';
+import {NO_AS_OF_TEXT, layerViewOf} from './time-layers';
 import type {LayerView, TimeLayerTabId} from './time-layers';
 
 export type BoardTimeLayer =
@@ -158,7 +158,7 @@ export function tabOf(layer: BoardTimeLayer): TimeLayerTabId {
 /** 分頁能不能選；不能選時給原因（畫面照抄顯示） */
 export function tabAvailability(tab: TimeLayerTabId, layers: TimeLayersDto): {ok: true} | {ok: false; reason: string} {
   if (timeLayerForTab(tab, layers) !== null) return {ok: true};
-  if (layers.kind === 'needs-as-of') return {ok: false, reason: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
+  if (layers.kind === 'needs-as-of') return {ok: false, reason: NO_AS_OF_TEXT};
   return {
     ok: false,
     reason: layers.nominalAge <= 0 ? `今天還在出生之前（虛歲 ${layers.nominalAge}），沒有大限。` : `虛歲 ${layers.nominalAge} 已超過最後一個大限。`,
@@ -170,7 +170,7 @@ export function tabAvailability(tab: TimeLayerTabId, layers: TimeLayersDto): {ok
  */
 export function resolveLayerView(layer: BoardTimeLayer, layers: TimeLayersDto): LayerView {
   if (layer.layer === 'natal') return {kind: 'natal'};
-  if (layers.kind !== 'resolved') return {kind: 'none', message: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
+  if (layers.kind !== 'resolved') return {kind: 'none', message: NO_AS_OF_TEXT};
   if (layer.layer === 'yearly') {
     const y = layers.years.find((x) => x.year === layer.year);
     if (y) return layerViewOf({kind: 'yearly', yearly: y});

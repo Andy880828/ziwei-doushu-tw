@@ -9,6 +9,7 @@ import {EventType} from '@ag-ui/core';
 import type {BaseEvent, Interrupt} from '@ag-ui/core';
 import type {PalaceId} from '@ziwei/domain';
 import {parseSummaryCard} from '../a2ui/summary-card';
+import {ASK_ADMIN_TEXT, QUOTA_STATUS_TEXT} from '../api/account';
 
 export type Segment =
   | {kind: 'text'; messageId: string; text: string}
@@ -75,25 +76,25 @@ export const emptyChat = (): ChatState => ({items: [], phase: 'idle', pending: [
 /** RUN_ERROR 的 code → 固定文案。code 是後端 @ziwei/agent 的分類（loop.ts 的 fail(...)），沒列到的用預設文案。 */
 const RUN_ERROR_TEXT: readonly {match: (code: string) => boolean; text: string}[] = [
   {match: (c) => c === 'llm_rate-limited' || c === 'llm_unavailable', text: 'AI 服務暫時忙碌或連不上，請稍後再試。'},
-  {match: (c) => c === 'stop_max_tokens', text: '回答超過單輪的長度上限而中斷，請把問題問得具體一點。'},
-  {match: (c) => c === 'llm_call_limit', text: '這個問題需要的步驟超過單輪上限，請拆成幾個小問題。'},
-  {match: (c) => c === 'persist_failed', text: '這一輪的紀錄沒有存下來，重新整理後會看不到，請再問一次。'},
+  {match: (c) => c === 'stop_max_tokens', text: '回答太長被截斷了，換個更具體的問法試試。'},
+  {match: (c) => c === 'llm_call_limit', text: '這題一次處理不完，可以拆成幾個小問題再問。'},
+  {match: (c) => c === 'persist_failed', text: '這段回答沒有存下來，重新整理後會不見，請再問一次。'},
 ];
 const RUN_ERROR_DEFAULT = 'AI 解讀暫時無法使用，請稍後再試。';
 
 export function failureText(f: ChatFailure): string {
   switch (f.kind) {
     case 'needs-approval':
-      return '需要管理員核可才能使用 AI 解讀。新帳號的 AI 額度是 0；排盤與保存命盤照常可用。';
+      return QUOTA_STATUS_TEXT['not-approved'];
     case 'quota-exhausted':
-      return 'AI 額度已經用完，請聯絡管理員加發。排盤與保存命盤照常可用。';
+      return QUOTA_STATUS_TEXT.exhausted;
     case 'ask-admin':
-      return '目前不能使用 AI 解讀，請聯絡管理員。';
+      return ASK_ADMIN_TEXT;
     case 'sign-in':
       return '登入已經失效，請重新登入。';
     case 'retry-later':
       if (f.code === 'run_in_progress') return '上一輪回答還沒結束，請等它結束或先取消。';
-      if (f.code === 'knowledge_unavailable') return '斷語資料庫目前沒有載入，AI 解讀暫停使用；命盤照常可看。';
+      if (f.code === 'knowledge_unavailable') return 'AI 解讀暫停中，請稍後再試；命盤照常可看。';
       return 'AI 解讀暫時無法使用，請稍後再試。';
     case 'run-error':
       return RUN_ERROR_TEXT.find((r) => r.match(f.code))?.text ?? RUN_ERROR_DEFAULT;

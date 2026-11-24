@@ -5,6 +5,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {OVERVIEW_GENERATED_SECTIONS} from '@ziwei/contracts';
 import {OverviewView} from '../a2ui/OverviewView';
 import {useAuth} from '../account/auth';
+import {ASK_ADMIN_TEXT, aiBlockedText} from '../api/account';
 import {focusPalace} from '../chart/board-state';
 import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
@@ -13,8 +14,8 @@ import {useAsk} from './ask-bridge';
 import {useOverview} from './use-overview';
 import type {RunProblem} from './use-overview';
 
-const PROBLEM_TEXT: Record<RunProblem['kind'], string> = {
-  'ask-admin': '現在不能請 AI 寫白話：帳號還沒核可或額度不能用，請聯絡管理員。盤面事實不受影響。',
+/** ask-admin 不寫在這裡：那一句依帳號的額度狀態從 QUOTA_STATUS_TEXT 取（A0 審計 W18，全站同一個說法） */
+const PROBLEM_TEXT: Record<Exclude<RunProblem['kind'], 'ask-admin'>, string> = {
   'retry-later': '白話暫時生成不了，請稍後再試。已經寫好的段落都保留著。',
   'sign-in': '登入已經失效，請重新登入。',
 };
@@ -26,7 +27,8 @@ interface Props {
 }
 
 export function OverviewPanel({session, board, setBoard}: Props) {
-  const {auth} = useAuth();
+  const {auth, quota} = useAuth();
+  const blocked = aiBlockedText(quota) ?? ASK_ADMIN_TEXT;
   const signedIn = auth.kind === 'loading' ? null : auth.kind === 'signed-in';
   const ov = useOverview({session, signedIn});
   const ask = useAsk();
@@ -39,7 +41,7 @@ export function OverviewPanel({session, board, setBoard}: Props) {
   else if (signedIn === true && saved === null) note = {kind: 'unsaved', text: '保存這張命盤後，AI 會把每一段寫成白話。'};
   else if (signedIn === true && ov.status === 'ready' && ov.source === 'local') note = {kind: 'local-fallback', text: '白話暫時載不下來，先顯示盤面事實。'};
   else if (signedIn === true && ov.status === 'ready' && allSkeleton && !ov.running && !ov.autoGenerate && ov.problem === null)
-    note = {kind: 'no-ai', text: '目前沒有生成白話：帳號還沒核可或額度不能用，請聯絡管理員。'};
+    note = {kind: 'no-ai', text: `白話還沒寫：${blocked}`};
 
   return (
     <section
@@ -75,7 +77,7 @@ export function OverviewPanel({session, board, setBoard}: Props) {
       )}
       {ov.problem && (
         <p className="ov-status" data-testid={TID.overviewStatus} data-kind="problem" data-problem={ov.problem.kind} role="status">
-          {PROBLEM_TEXT[ov.problem.kind]}
+          {ov.problem.kind === 'ask-admin' ? `白話寫不了：${blocked}` : PROBLEM_TEXT[ov.problem.kind]}
           {ov.problem.kind === 'retry-later' && canRegenerate && (
             <button
               type="button"

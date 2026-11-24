@@ -2,6 +2,9 @@
 import type {TimeLayersDto} from '@ziwei/contracts';
 import type {BranchId, SihuaId, StarId, StemId} from '@ziwei/domain';
 
+/** 排盤結果沒帶「今天」時，大限、流年、童限都看不了：這句是唯一的說法（board-state、TimeAxis 共用） */
+export const NO_AS_OF_TEXT = '排盤時沒拿到今天的日期，看不了大限與流年。請回排盤頁重排一次。';
+
 export const TIME_LAYER_TABS = [
   {id: 'natal', label: '本命'},
   {id: 'decadal', label: '大限'},
@@ -68,7 +71,7 @@ export function layerViewOf(src: LayerSource): LayerView {
 /** 分頁 → LayerView（「大限」分頁在童限期間顯示童限） */
 export function layerView(tab: TimeLayerTabId, layers: TimeLayersDto): LayerView {
   if (tab === 'natal') return {kind: 'natal'};
-  if (layers.kind === 'needs-as-of') return {kind: 'none', message: '這次排盤沒有帶入今天的日期，算不出大限與流年。請回到排盤頁重新送出。'};
+  if (layers.kind === 'needs-as-of') return {kind: 'none', message: NO_AS_OF_TEXT};
   if (tab === 'yearly') return layerViewOf({kind: 'yearly', yearly: layers.yearly});
   if (layers.decadal !== null) return layerViewOf({kind: 'decadal', decadal: layers.decadal});
   if (layers.childhood !== null) return layerViewOf({kind: 'childhood', childhood: layers.childhood});

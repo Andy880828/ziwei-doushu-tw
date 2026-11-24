@@ -41,6 +41,7 @@ export const brightnessName: (id: BrightnessId) => string = nameOf(BRIGHTNESSES)
 export const sihuaName: (id: SihuaId) => string = nameOf(SIHUA);
 export const wuxingJuName: (id: WuxingJuId) => string = nameOf(WUXING_JU);
 export const yinyangGenderName: (id: YinyangGenderId) => string = nameOf(YINYANG_GENDERS);
+/** 排法（設定組）在畫面上的名稱：domain 的 CHART_PROFILES.name 是唯一決定點（使用者用語「台灣慣用／古籍原樣」） */
 export const profileName: (id: ChartProfileId) => string = nameOf(CHART_PROFILES);
 
 export const starName = (id: StarId): string => STARS[id].name;
@@ -81,13 +82,11 @@ export function lunarDayName(day: number): string {
   return '三十';
 }
 
-/** UTC 偏移（分鐘）→「UTC+8」「UTC+9」 */
-export function utcOffsetLabel(minutes: number): string {
-  const sign = minutes < 0 ? '−' : '+';
-  const abs = Math.abs(minutes);
-  const h = Math.floor(abs / 60);
-  const m = abs % 60;
-  return `UTC${sign}${h}${m === 0 ? '' : `:${String(m).padStart(2, '0')}`}`;
+/** 出生當時的時制（UTC 偏移，分鐘）→ 白話：台灣標準時間是 UTC+8；其他值只會是日光節約或日治時期的日本時間（A0 審計 W5） */
+export function clockZoneLabel(minutes: number): string {
+  if (minutes === 480) return '台灣標準時間';
+  const diff = (minutes - 480) / 60;
+  return `當時有日光節約或日本時間（${diff > 0 ? '快' : '慢'} ${Math.abs(diff)} 小時）`;
 }
 
 export const pad2 = (n: number): string => String(n).padStart(2, '0');

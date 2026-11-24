@@ -1,6 +1,7 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {TimeLayersDto} from '@ziwei/contracts';
+import {NO_AS_OF_TEXT} from '../src/chart/time-layers';
 import {TimeAxis, decadalSegments} from '../src/chart/TimeAxis';
 import type {BoardTimeLayer} from '../src/chart/board-state';
 import {TID} from '../src/testids';
@@ -67,7 +68,7 @@ describe('時間軸：三態', () => {
     }
     expect(onSelect).not.toHaveBeenCalled();
     const reasons = screen.getAllByTestId(TID.timeReason).map((e) => e.textContent).join('');
-    expect(reasons).toContain('「大限」不能選：這次排盤沒有帶入今天的日期');
+    expect(reasons).toContain(`「大限」不能選：${NO_AS_OF_TEXT}`);
     expect(reasons).toContain('「流年」不能選');
   });
 });

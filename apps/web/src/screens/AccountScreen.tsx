@@ -6,7 +6,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {QUOTA_STATUS_TEXT, clearCharts, deleteAccount, deleteChart, listCharts, login, logout, register, renameChart} from '../api/account';
+import {NEW_ACCOUNT_AI_TEXT, QUOTA_STATUS_TEXT, clearCharts, quotaText, deleteAccount, deleteChart, listCharts, login, logout, register, renameChart} from '../api/account';
 import type {AccountUser, SavedChart} from '../api/account';
 import type {ApiOutcome} from '../api/client';
 import {useAuth} from '../account/auth';
@@ -46,7 +46,7 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
       return setErrors({...byField('username'), ...byField('password'), ...(out.fields.length === 0 ? {general: '輸入的格式不正確。'} : {})});
     }
     if (out.kind === 'rejected' && out.code === 'invalid_credentials') return setErrors({general: '使用者名稱或密碼不正確。'});
-    if (out.kind === 'rejected' && out.code === 'account_disabled') return setErrors({general: '這個帳號已被停用，請聯絡管理員。'});
+    if (out.kind === 'rejected' && out.code === 'account_disabled') return setErrors({general: QUOTA_STATUS_TEXT['account-disabled']});
     if (out.kind === 'rejected' && out.code === 'username_taken') return setErrors({username: '這個使用者名稱已經有人使用（不分大小寫）。'});
     if (out.kind === 'rate-limited') return setErrors({general: `嘗試太多次，請${out.retryAfterSeconds ? ` ${Math.ceil(out.retryAfterSeconds / 60)} 分鐘後` : '稍後'}再試。`});
     setErrors({general: outcomeText(out)});
@@ -59,7 +59,7 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
       </Heading>
       {mode === 'register' && (
         <Text type="supporting" color="secondary" display="block">
-          不收 email，所以忘記密碼要找管理員重設。新帳號的 AI 額度是 0，管理員核可後才開放。
+          不需要 email。忘記密碼要請管理員重設，請先記好。{NEW_ACCOUNT_AI_TEXT}
         </Text>
       )}
       <form
@@ -108,11 +108,7 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
 // ---- 額度 ----
 
 function QuotaBlock({quota}: {quota: QuotaState}) {
-  let text: string;
-  if (quota.kind === 'unknown') text = '正在查詢…';
-  else if (quota.kind === 'unavailable') text = '暫時查不到額度狀態，請稍後再試。';
-  else if (quota.quota.status === 'unknown') text = '查到了不認得的額度狀態，請聯絡管理員。';
-  else text = QUOTA_STATUS_TEXT[quota.quota.status];
+  const text = quotaText(quota);
   const balance = quota.kind === 'known' && quota.quota.balanceUsd !== null ? quota.quota.balanceUsd : null;
   return (
     <section className="account-block" aria-labelledby="acct-quota">
@@ -213,7 +209,7 @@ function ClearCharts({count, onDone}: {count: number; onDone: () => void}) {
   };
   return (
     <>
-      <Button label="清空" variant="secondary" isDisabled={count === 0} {...(count === 0 ? {tooltip: '目前沒有保存的命盤'} : {})} onClick={() => setOpen(true)} />
+      <Button label="清空命盤與對話" variant="secondary" isDisabled={count === 0} {...(count === 0 ? {tooltip: '目前沒有保存的命盤'} : {})} onClick={() => setOpen(true)} />
       <Dialog isOpen={open} onOpenChange={setOpen} purpose="form">
         <DialogHeader title="清空所有命盤與對話？" onOpenChange={setOpen} />
         <div className="dialog-body">
@@ -350,16 +346,19 @@ function SignedIn({user}: {user: AccountUser}) {
           刪除資料
         </Heading>
         <ul className="danger-list">
-          <li>
-            <div>
-              <Text weight="semibold" display="block">刪除單一命盤</Text>
-              <Text type="supporting" color="secondary" display="block">在清單中，每張命盤的「刪除」。</Text>
-            </div>
-          </li>
+          {/* 清單是空的就沒有東西可指，整列不放（A0 審計 W20） */}
+          {list.kind === 'ready' && list.charts.length > 0 && (
+            <li>
+              <div>
+                <Text weight="semibold" display="block">刪除單張命盤</Text>
+                <Text type="supporting" color="secondary" display="block">用上面清單裡每張命盤旁的「刪除」。</Text>
+              </div>
+            </li>
+          )}
           <li>
             <div>
               <Text weight="semibold" display="block">清空所有命盤與對話</Text>
-              <Text type="supporting" color="secondary" display="block">帳號保留，命盤與對話全刪。</Text>
+              <Text type="supporting" color="secondary" display="block">帳號留著，其餘全部刪掉。</Text>
             </div>
             <ClearCharts count={list.kind === 'ready' ? list.charts.length : 0} onDone={reload} />
           </li>

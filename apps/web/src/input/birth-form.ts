@@ -5,7 +5,7 @@
 import {DEFAULT_COMPUTE_PROFILE, MINGUO_ERAS} from '@ziwei/contracts';
 import type {BirthInputDto, BirthInputFixReasonId, ComputeChartRequest, ComputeChartResponse, OverlapChoiceId} from '@ziwei/contracts';
 import type {ChartProfileId, GenderId} from '@ziwei/domain';
-import {clockLabel} from '../chart/labels';
+import {clockLabel, profileName} from '../chart/labels';
 
 export type YearCalendar = 'minguo' | 'gregorian';
 export type MinguoEra = (typeof MINGUO_ERAS)[number];
@@ -122,21 +122,21 @@ type FixResponse = Extract<ComputeChartResponse, {kind: 'needs-input-fix'}>;
  * 文字寫「要改什麼」，不寫內部分類名稱。
  */
 const FIX_MESSAGES: Record<BirthInputFixReasonId, (r: FixResponse) => string> = {
-  'minguo-not-accepted': () => '目前的設定組不接受民國年。請改填西元年，或到「進階」改回台灣口徑。',
+  'minguo-not-accepted': () => `這個排法不收民國年。請改填西元年，或到「進階」改回「${profileName('taiwan')}」。`,
   'invalid-year': () => '年份不正確。民國年從 1 年起算，沒有民國 0 年。',
   'invalid-date': () => '這一天不存在，請檢查月份與日期（例如 2 月沒有 30 日）。',
-  'lunar-year-not-accepted': () => '目前的設定組不受理這一年的農曆日期。請改用國曆輸入，或到「進階」改回台灣口徑。',
+  'lunar-year-not-accepted': () => `這個排法不收這一年的農曆日期。請改用國曆輸入，或到「進階」改回「${profileName('taiwan')}」。`,
   'invalid-lunar-date': () => '農曆這一年沒有這個日期：可能這一年沒有這個閏月，或這個月只有 29 天。',
   'out-of-range': () => '這個日期超出排盤資料支援的年份範圍，請確認年份有沒有填錯。',
   'invalid-time': () => '出生時間不正確，請重新填寫。',
   'nonexistent-time': (r) =>
     r.gap === null
-      ? '這個鐘點在當天不存在（當時撥快了時鐘），請確認出生時間。'
-      : `當天 ${clockLabel(r.gap.from.hour, r.gap.from.minute)} 到 ${clockLabel(r.gap.to.hour, r.gap.to.minute)} 之間的鐘點不存在：當時實施日光節約時間，時鐘從 ${clockLabel(r.gap.from.hour, r.gap.from.minute)} 直接撥到 ${clockLabel(r.gap.to.hour, r.gap.to.minute)}。請確認出生時間，或改用時辰輸入。`,
+      ? '這個時間在那天不存在（當時時鐘撥快了一小時），請確認出生時間。'
+      : `當天 ${clockLabel(r.gap.from.hour, r.gap.from.minute)} 到 ${clockLabel(r.gap.to.hour, r.gap.to.minute)} 之間的時間不存在：當時實施日光節約時間，時鐘從 ${clockLabel(r.gap.from.hour, r.gap.from.minute)} 直接撥到 ${clockLabel(r.gap.to.hour, r.gap.to.minute)}。請確認出生時間，或改用時辰輸入。`,
   'unknown-city': () => '找不到這個縣市，請重新選擇出生地。',
   'invalid-gender': () => '請重新選擇性別。',
   'invalid-option': () => '排盤選項不正確，請重新整理頁面後再試。',
-  'upstream-origin-month-day': () => '這個閏月日期在目前的設定組下排不出盤，請到「進階」改回台灣口徑。',
+  'upstream-origin-month-day': () => `這個閏月日期用這個排法排不出盤，請到「進階」改回「${profileName('taiwan')}」。`,
 };
 
 /** needs-input-fix → 要標在哪個欄位、寫什麼 */

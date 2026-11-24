@@ -16,8 +16,9 @@ const TOOL_LABELS: Record<string, Describe> = {
   read_year: (a) => (Number.isInteger(a.year) ? `讀取農曆 ${String(a.year)} 年的流年` : '讀取流年'),
   focus_palace: (a, p) => `聚焦${p(a.palace)}`,
   show_sihua_path: (a, p) => {
-    const kinds = Array.isArray(a.sihua) ? a.sihua.filter(isSihua).map(sihuaName).join('') : '';
-    return `畫出${p(a.fromPalace)}的${kinds}飛化`;
+    // 化名用頓號分開：黏成「祿權」讀不出是兩個化（A0 審計 W23）
+    const kinds = Array.isArray(a.sihua) ? a.sihua.filter(isSihua).map(sihuaName).join('、') : '';
+    return `畫出${p(a.fromPalace)}的飛化${kinds ? `（${kinds}）` : ''}`;
   },
   highlight_sanfang: (a, p) => `點亮${p(a.palace)}的三方四正`,
   set_time_layer: (a) => (a.layer === 'decadal' ? `切換到第 ${Number(a.decadalIndex) + 1} 個大限` : a.layer === 'yearly' ? `切換到農曆 ${String(a.year)} 年流年` : '切換到本命盤'),

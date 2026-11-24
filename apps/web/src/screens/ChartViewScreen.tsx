@@ -146,9 +146,10 @@ interface BoardToolsProps {
  * 盤上的開關：文字本身就是開關，開著時字下一條墨線（與導覽列「目前頁」同一個文法），不畫 iOS 式的藥丸。
  * 原生 button 加 role=switch：空白鍵與 Enter 都會切換，名稱就是字本身。
  */
-function InkSwitch({label, on, onToggle}: {label: string; on: boolean; onToggle: () => void}) {
+function InkSwitch({label, hint, on, onToggle}: {label: string; hint: string; on: boolean; onToggle: () => void}) {
+  // hint 是滑鼠停上去的說明，也是報讀器的描述（A0 審計 W3：名詞本身對新手沒有解釋）；名稱仍是字本身
   return (
-    <button type="button" role="switch" aria-checked={on} className="ink-switch" onClick={onToggle}>
+    <button type="button" role="switch" aria-checked={on} className="ink-switch" title={hint} onClick={onToggle}>
       {label}
     </button>
   );
@@ -159,9 +160,10 @@ function BoardTools({board, setBoard, chart, timeLayers, view, reveal}: BoardToo
   const current = reveal.steps[Math.max(reveal.state.step, 0)]!;
   return (
     <div className="board-tools">
-      <InkSwitch label="三方四正" on={board.sanfang !== null} onToggle={() => setBoard((s) => toggleSanfang(s, chart))} />
-      <InkSwitch label="四化路徑" on={board.sihuaPath !== null} onToggle={() => setBoard((s) => toggleSihuaPath(s, chart))} />
+      <InkSwitch label="三方四正" hint="選中的宮，加上它的對宮與兩個三合宮" on={board.sanfang !== null} onToggle={() => setBoard((s) => toggleSanfang(s, chart))} />
+      <InkSwitch label="四化路徑" hint="從選中的宮畫出祿、權、科、忌落在哪一宮" on={board.sihuaPath !== null} onToggle={() => setBoard((s) => toggleSihuaPath(s, chart))} />
       <ul className="legend" aria-label="四化圖例">
+        <li aria-hidden="true">四化：</li>
         {SIHUA.map((h) => (
           <li key={h.id}>
             <span className="legend-dot" data-sihua={h.id} aria-hidden="true" />
@@ -174,7 +176,7 @@ function BoardTools({board, setBoard, chart, timeLayers, view, reveal}: BoardToo
         {reveal.state.playing ? `第 ${Math.max(reveal.state.step, 0) + 1}／${reveal.steps.length} 步　${current.title}：${current.detail}` : ''}
       </p>
       {/* 播放中的「跳過動畫」在盤上（中宮下緣，A0 審計 O6：原本在這一列右端不顯眼） */}
-      {!reveal.state.playing && <Button label="重播安星順序" size="sm" variant="ghost" onClick={reveal.replay} />}
+      {!reveal.state.playing && <Button label="重看排盤過程" size="sm" variant="ghost" onClick={reveal.replay} />}
     </div>
   );
 }
@@ -185,7 +187,7 @@ interface TalkColumnProps {
   setBoard: Dispatch<SetStateAction<BoardState>>;
   view: LayerView;
   detailBranch: BranchId;
-  /** 標題列右側的動作：桌機是收合，手機是展開／縮小 sheet */
+  /** 標題列右側的動作：桌機是收起，手機是展開／收起 sheet（同一件事全站只用「展開」「收起」，A0 審計 W4） */
   action?: {label: string; onClick: () => void; testId?: string};
 }
 
@@ -282,7 +284,7 @@ function ChartView({session}: {session: ChartSession}) {
                   setBoard={setBoard}
                   view={view}
                   detailBranch={detailBranch}
-                  action={{label: stop === fullStop ? '縮小' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
+                  action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
                 />
               </div>
             </BottomSheet>
@@ -299,7 +301,7 @@ function ChartView({session}: {session: ChartSession}) {
             <div className="chart-main" data-folded={rz.isCollapsed || undefined}>
               {rz.isCollapsed && (
                 <div className="talk-unfold">
-                  <Button label="展開解讀" size="sm" variant="ghost" data-testid={TID.talkFold} onClick={rz.expand} />
+                  <Button label="展開 AI 解讀" size="sm" variant="ghost" data-testid={TID.talkFold} onClick={rz.expand} />
                 </div>
               )}
               {stage}
@@ -308,7 +310,7 @@ function ChartView({session}: {session: ChartSession}) {
           end={
             <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
               <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
-                <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收合', onClick: rz.collapse, testId: TID.talkFold}} />
+                <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
               </div>
             </LayoutPanel>
           }
@@ -330,7 +332,7 @@ export function ChartViewScreen() {
       <div className="page page-narrow">
         <Heading level={1}>命盤與解讀</Heading>
         <Text color="secondary" display="block">
-          還沒有排盤。命盤只留在這個分頁的記憶體裡，重新整理頁面後要重新排一次。
+          這裡還沒有命盤。先去排一張；排好的盤只留在這個分頁，重新整理就會不見。
         </Text>
         <p>
           <Link href="/">去排盤</Link>

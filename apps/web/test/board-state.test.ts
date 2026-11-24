@@ -26,6 +26,7 @@ import {sanfangOf} from '../src/chart/relations';
 import {chartRevealKey, isPending, revealAdvance, revealDone, revealStart, revealSteps, starStep} from '../src/chart/reveal';
 import {laneOf, lineBetween, sihuaPathView, stopOutside, unwrapAngle} from '../src/chart/sihua-path';
 import {CHART, TIME_LAYERS} from './fixture';
+import {NO_AS_OF_TEXT} from '../src/chart/time-layers';
 
 if (TIME_LAYERS.kind !== 'resolved' || TIME_LAYERS.decadal === null) throw new Error('fixture 應該落在大限內');
 const RESOLVED = TIME_LAYERS;
@@ -146,7 +147,7 @@ describe('視覺狀態：轉換', () => {
     expect(timeLayerForTab('natal', none)).toEqual({layer: 'natal'});
     const a = tabAvailability('yearly', none);
     expect(a.ok).toBe(false);
-    if (!a.ok) expect(a.reason).toContain('沒有帶入今天的日期');
+    if (!a.ok) expect(a.reason).toBe(NO_AS_OF_TEXT);
   });
 
   it('童限期間「大限」分頁顯示童限（ui-state 沒有童限，見 board-state.ts 檔頭）', () => {

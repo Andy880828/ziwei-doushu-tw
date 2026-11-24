@@ -94,7 +94,7 @@
   background: var(--ziwei-ink-1);
 }
 
-/* 次要動作（ghost 按鈕：重播安星順序、收合、改名…）：底線文字鈕，沒有底色塊。頁首的切換暗色另有自己的樣式。 */
+/* 次要動作（ghost 按鈕：重看排盤過程、收起、改名…）：底線文字鈕，沒有底色塊。頁首的切換暗色另有自己的樣式。 */
 .astryx-button[data-variant='ghost']:not(.shell-bar *) {
   background-color: transparent;
   padding-inline: 0;

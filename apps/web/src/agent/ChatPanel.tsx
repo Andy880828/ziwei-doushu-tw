@@ -17,10 +17,12 @@ import {SummaryCardView, lightMarkdown} from '../a2ui/SummaryCardView';
 import {parseSummaryCard} from '../a2ui/summary-card';
 import {focusPalace, setAnnotations} from '../chart/board-state';
 import type {BoardState} from '../chart/board-state';
-import {QUOTA_STATUS_TEXT} from '../api/account';
+import {aiBlockedText} from '../api/account';
 import type {QuotaState} from '../account/auth';
 import {failureText, latestCardPalaces} from './chat-state';
 import type {Answer, ChatFailure, ChatItem, ChatState, Segment} from './chat-state';
+import {STARTER_CATEGORIES} from './starters';
+import type {StarterCategoryId} from './starters';
 import {describeTool} from './tool-labels';
 import {useAgentChat} from './use-agent-chat';
 import {useRegisterAsk} from '../overview/ask-bridge';
@@ -63,7 +65,7 @@ function SegmentView({segment, env}: {segment: Segment; env: CardEnv}) {
   }
   if (segment.kind === 'thinking') {
     return (
-      <Collapsible className="talk-thinking" defaultIsOpen={false} trigger={<Text type="supporting" color="secondary">AI 的思考摘要</Text>}>
+      <Collapsible className="talk-thinking" defaultIsOpen={false} trigger={<Text type="supporting" color="secondary">AI 怎麼想的</Text>}>
         <p className="talk-thinking-text">{segment.text}</p>
       </Collapsible>
     );
@@ -72,17 +74,58 @@ function SegmentView({segment, env}: {segment: Segment; env: CardEnv}) {
   return null;
 }
 
-/** 報讀器用的進度：這一輪最新的一個工具步驟；還沒呼叫工具時是「正在解讀」，不在進行中就是空字串 */
+/** 報讀器用的進度：這一輪最新的一個工具步驟；還沒呼叫工具時是「正在看這張盤」，不在進行中就是空字串 */
 export function progressText(items: readonly ChatItem[], running: boolean, naming: PalaceNamingId): string {
   if (!running) return '';
   const last = items.at(-1);
-  if (last?.kind !== 'assistant' || last.status !== 'streaming') return '正在解讀';
+  if (last?.kind !== 'assistant' || last.status !== 'streaming') return PROGRESS_IDLE;
   const tool = last.segments.findLast((s) => s.kind === 'tool');
-  return tool?.kind === 'tool' ? `${describeTool(tool.name, tool.args, naming)}…` : '正在解讀';
+  return tool?.kind === 'tool' ? `${describeTool(tool.name, tool.args, naming)}…` : PROGRESS_IDLE;
 }
 
-/** 空狀態的起手問題（點了就當成使用者的第一句話送出） */
-const STARTERS = ['我的命宮怎麼樣？', '我適合什麼樣的事業？', '今年有什麼要注意的？'] as const;
+const PROGRESS_IDLE = '正在看這張盤';
+
+/**
+ * 空狀態的起手問題：先列類別，點開一類才列那一類的題目（一次只開一類）；點題目就當成使用者的第一句話送出。
+ * 類別與題目的唯一決定點是 starters.ts。類別是 aria-expanded 的按鈕，題目清單用 aria-controls 指回去。
+ */
+function Starters({disabled, onAsk}: {disabled: boolean; onAsk: (q: string) => void}) {
+  const [open, setOpen] = useState<StarterCategoryId | null>(null);
+  const current = STARTER_CATEGORIES.find((c) => c.id === open) ?? null;
+  return (
+    <div className="talk-starters-wrap">
+      <p className="talk-starters-lead">可以從這些方向問起：</p>
+      <ul className="talk-starter-cats">
+        {STARTER_CATEGORIES.map((c) => (
+          <li key={c.id}>
+            <button
+              type="button"
+              className="talk-starter-cat"
+              data-testid={TID.starterCategory}
+              data-category={c.id}
+              aria-expanded={open === c.id}
+              aria-controls={open === c.id ? 'talk-starter-questions' : undefined}
+              onClick={() => setOpen((o) => (o === c.id ? null : c.id))}
+            >
+              {c.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {current && (
+        <ul className="talk-starters" id="talk-starter-questions" aria-label={`${current.label}的問題`}>
+          {current.questions.map((q) => (
+            <li key={q}>
+              <button type="button" className="card-followup" data-testid={TID.starterQuestion} disabled={disabled} onClick={() => onAsk(q)}>
+                {q}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 const STATUS_NOTE: Partial<Record<Extract<ChatItem, {kind: 'assistant'}>['status'], string>> = {
   cancelled: '已取消，這段沒有保存。',
@@ -96,7 +139,7 @@ function QuestionView({item, canAnswer, onAnswer}: {item: Extract<ChatItem, {kin
       <p className="talk-question-text">{item.question}</p>
       {item.answer ? (
         <Text type="supporting" color="secondary" display="block">
-          {item.answer.status === 'resolved' ? `你的回答：${item.answer.text}` : '你選擇不回答這個問題。'}
+          {item.answer.status === 'resolved' ? `你的回答：${item.answer.text}` : '這題你略過了。'}
         </Text>
       ) : (
         <div className="talk-question-actions">
@@ -117,11 +160,11 @@ function QuestionView({item, canAnswer, onAnswer}: {item: Extract<ChatItem, {kin
           )}
           {item.options.length === 0 && (
             <button type="button" className="talk-ink-btn" disabled={!canAnswer || free.trim().length === 0} onClick={() => onAnswer({status: 'resolved', text: free.trim()})}>
-              回答
+              送出
             </button>
           )}
           <button type="button" className="card-followup talk-decline" disabled={!canAnswer} onClick={() => onAnswer({status: 'cancelled'})}>
-            不回答
+            略過
           </button>
         </div>
       )}
@@ -133,7 +176,7 @@ function ItemView({item, env, canAnswer, onAnswer}: {item: ChatItem; env: CardEn
   if (item.kind === 'user') {
     return (
       <ChatMessage sender="user" name="你">
-        <ChatMessageBubble metadata={item.sent ? undefined : '沒有送出'}>{item.text}</ChatMessageBubble>
+        <ChatMessageBubble metadata={item.sent ? undefined : '沒送出去'}>{item.text}</ChatMessageBubble>
       </ChatMessage>
     );
   }
@@ -213,13 +256,13 @@ export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, q
     chat.send(v.trim());
     setDraft('');
   };
-  const quotaHint = quota.kind === 'known' && !quota.quota.allowed && quota.quota.status !== 'unknown' ? QUOTA_STATUS_TEXT[quota.quota.status] : null;
+  const quotaHint = aiBlockedText(quota);
 
   return (
     <div className="talk-chat" data-testid={TID.talkChat} ref={rootRef}>
       {board.timeLayer.layer === 'childhood' && (
         <Text type="supporting" color="secondary" display="block">
-          畫面現在是童限；AI 還不支援童限，問問題時 AI 看到的是本命盤。
+          目前看的是童限；AI 讀不到童限，會用本命盤回答。
         </Text>
       )}
       <div
@@ -233,17 +276,7 @@ export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, q
         <ChatMessageList
           align="top"
           isStreaming={running}
-          emptyState={
-            <ul className="talk-starters">
-              {STARTERS.map((q) => (
-                <li key={q}>
-                  <button type="button" className="card-followup" data-testid={TID.starterQuestion} disabled={phase !== 'idle'} onClick={() => chat.send(q)}>
-                    {q}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          }
+          emptyState={<Starters disabled={phase !== 'idle'} onAsk={chat.send} />}
         >
           {items.map((item) => (
             <ItemView key={item.id} item={item} env={env} canAnswer={phase === 'awaiting-answer'} onAnswer={chat.answer} />
@@ -254,7 +287,7 @@ export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, q
       <p className="visually-hidden" role="status" data-testid={TID.talkProgress}>
         {progressText(items, running, naming)}
       </p>
-      {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `代碼：${failure.code}` : undefined} />}
+      {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `錯誤代碼（回報問題時請附上）：${failure.code}` : undefined} />}
       {!failure && quotaHint && <Banner data-testid={TID.chatBanner} status="warning" title={quotaHint} />}
       <ChatComposer
         className="talk-composer"

@@ -18,7 +18,7 @@ import {BRANCHES, CHART_PROFILES, GENDERS, PALACE_NAMES, TAIWAN_CITIES} from '@z
 import type {ChartProfileId, GenderId} from '@ziwei/domain';
 import {localDateAsOf} from '../api/as-of';
 import {computeChart} from '../api/client';
-import {branchName, clockLabel, lunarDayName, lunarMonthName, utcOffsetLabel} from '../chart/labels';
+import {branchName, clockLabel, lunarDayName, lunarMonthName, profileName} from '../chart/labels';
 import {useChartSession} from '../chart-session';
 import {buildBirthInput, buildRequest, fixErrors, INITIAL_FORM, invalidErrors} from '../input/birth-form';
 import type {BirthFormState, FieldErrors, FormField} from '../input/birth-form';
@@ -39,10 +39,10 @@ const BRANCH_OPTIONS = BRANCHES.map((b, i) => {
   const to = (i * 2 + 1) % 24;
   return {value: String(i), label: `${branchName(b.id)}時（${String(from).padStart(2, '0')}–${String(to).padStart(2, '0')} 點）`};
 });
-/** 設定組的說明。宮名從 domain 取：兩組的差別目前就是這兩宮的叫法 */
+/** 排法的說明。宮名從 domain 取：畫面上看得到的差別就是這兩宮的叫法（「與上游逐盤相同」只寫在 /about） */
 const PROFILE_NOTES: Record<ChartProfileId, string> = {
-  taiwan: `台灣慣用宮名（${PALACE_NAMES.taiwan.puyi}、${PALACE_NAMES.taiwan.guanlu}）`,
-  upstream: `古籍宮名（${PALACE_NAMES.classic.puyi}、${PALACE_NAMES.classic.guanlu}），與開源上游引擎逐盤相同`,
+  taiwan: `宮名用台灣常見的寫法：${PALACE_NAMES.taiwan.puyi}宮、${PALACE_NAMES.taiwan.guanlu}宮。`,
+  upstream: `宮名照古籍寫法：${PALACE_NAMES.classic.puyi}宮、${PALACE_NAMES.classic.guanlu}宮。`,
 };
 const OVERLAP_LABELS: Record<OverlapChoiceId, string> = {
   earlier: '第一次（還是日光節約時間）',
@@ -170,7 +170,7 @@ export function ChartInputScreen() {
             submit();
           }}
         >
-          {errors.general && <Banner status="error" title="排不出這張盤" description={errors.general} collapsible={false} />}
+          {errors.general && <Banner status="error" title="這組資料排不出盤" description={errors.general} collapsible={false} />}
           {notice.kind === 'rate-limited' && (
             <Banner
               status="warning"
@@ -180,13 +180,13 @@ export function ChartInputScreen() {
             />
           )}
           {notice.kind === 'server-error' && (
-            <Banner status="error" title="排盤時發生錯誤" description="伺服器暫時無法排盤，請稍後再試。資料都還在。" collapsible={false} />
+            <Banner status="error" title="伺服器出了問題" description="你填的內容還在，請稍後再按「排盤」。" collapsible={false} />
           )}
           {notice.kind === 'network-error' && (
             <Banner
               status="error"
               title="連不上伺服器"
-              description="請確認網路後按「重試」。資料都還在。"
+              description="檢查網路後按「重試」，你填的內容還在。"
               collapsible={false}
               endContent={<Button label="重試" size="sm" onClick={submit} />}
             />
@@ -196,6 +196,7 @@ export function ChartInputScreen() {
             <TextInput
               label="稱呼"
               isOptional
+              description="只拿來當命盤的名稱，不會送給 AI。"
               value={nickname}
               onChange={(v) => setNickname(v)}
               autoComplete="off"
@@ -290,13 +291,13 @@ export function ChartInputScreen() {
             <fieldset className="field-group">
               <legend className="field-legend">出生時間</legend>
               <SegmentedControl label="時間輸入方式" value={form.timeKind} onChange={(v) => update({timeKind: v as BirthFormState['timeKind']}, ['time', 'city'])}>
-                <SegmentedControlItem value="taiwan-clock" label="鐘點與縣市" />
-                <SegmentedControlItem value="branch" label="直接選時辰" />
+                <SegmentedControlItem value="taiwan-clock" label="知道幾點幾分" />
+                <SegmentedControlItem value="branch" label="只知道時辰" />
               </SegmentedControl>
               {form.timeKind === 'taiwan-clock' ? (
                 <>
                   <TimeInput
-                    label="鐘點"
+                    label="幾點幾分"
                     placeholder="例如 14:30"
                     {...(form.clock ? {value: form.clock as TimeValue} : {})}
                     onChange={(v) => update({clock: v ?? null}, ['time'])}
@@ -348,7 +349,7 @@ export function ChartInputScreen() {
 
             <Collapsible trigger={<Text weight="semibold">進階</Text>} defaultIsOpen={form.profile !== 'taiwan' || errors.profile !== undefined} className="advanced">
               <RadioList
-                label="排盤設定組"
+                label="宮名與排法"
                 value={form.profile}
                 onChange={(v) => update({profile: v as ChartProfileId}, ['profile'])}
                 {...withStatus('profile')}
@@ -357,7 +358,7 @@ export function ChartInputScreen() {
                   <RadioListItem
                     key={p.id}
                     value={p.id}
-                    label={p.name}
+                    label={profileName(p.id)}
                     description={PROFILE_NOTES[p.id]}
                   />
                 ))}
@@ -366,11 +367,11 @@ export function ChartInputScreen() {
           </FormLayout>
 
           {overlap && (
-            <section className="overlap-choice" aria-label="選擇重複的鐘點">
+            <section className="overlap-choice" aria-label="選出生的是哪一次">
               <Banner
                 status="warning"
-                title="這個鐘點當天出現了兩次"
-                description="日光節約時間結束、時鐘撥回一小時，同一個鐘點走了兩遍。請選出生的是哪一次。"
+                title="這個時間那天出現了兩次"
+                description="那天日光節約時間結束，時鐘撥回一小時，同一個時間走了兩遍。請選出生的是哪一次。"
                 collapsible={false}
               />
               <RadioList
@@ -383,7 +384,7 @@ export function ChartInputScreen() {
                     key={o.overlap}
                     value={o.overlap}
                     label={OVERLAP_LABELS[o.overlap]}
-                    description={`${utcOffsetLabel(o.utcOffsetMinutes)}，標準時間 ${o.standard.month} 月 ${o.standard.day} 日 ${clockLabel(o.standard.hour, o.standard.minute)}`}
+                    description={`換算成標準時間是 ${o.standard.month} 月 ${o.standard.day} 日 ${clockLabel(o.standard.hour, o.standard.minute)}`}
                   />
                 ))}
               </RadioList>

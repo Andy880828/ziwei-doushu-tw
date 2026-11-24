@@ -102,6 +102,9 @@ export const TID = {
   boardPointer: 'board-pointer',
   /** AI 指盤的花青外框（BoardOverlay；data-visible＝最近一步是 AI 動的） */
   aiFocusFrame: 'ai-focus-frame',
+  // P7-W9a（起手問題）
+  /** 起手問題的類別鈕（data-category：starters.ts 的類別 id；aria-expanded＝這一類的題目有沒有列出來） */
+  starterCategory: 'starter-category',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

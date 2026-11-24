@@ -7,14 +7,14 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9 切成 W9a／W9b 依序做，W9a 進行中（🔄）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$3.08）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a 已 ✅；W9b 進行中（🔄）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$3.08）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 268/268；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 273/273；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
-  - web 建置 gzip（P7-W10 後）：入口 118.33 KB、帳號選單 14.13（延遲載入）、命盤頁 56.81、排盤頁 58.55、帳號頁 14.03、fx 9.96（延遲載入）、CSS 219.53，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
+  - web 建置 gzip（P7-W9a 後）：入口 118.51 KB、帳號選單 13.96（延遲載入）、命盤頁 57.49、排盤頁 58.57、帳號頁 8.88、fx 9.96（延遲載入）、CSS 219.61，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：W9a → W9b → W11（不平行）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
+- **下一步**：W9b → W11（不平行）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W10 後）**：web 268/268；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.33 KB（帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 56.81、排盤頁 58.55、帳號頁 14.03、fx 9.96、CSS 219.53；另有紙紋貼圖 21 KB。
+7. **基準（P7-W9a 後）**：web 273/273；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.51 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 57.49、排盤頁 58.57、帳號頁 8.88、fx 9.96、CSS 219.61；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -107,8 +107,8 @@
 | P7-W7b | ✅ 完成並驗證 | 總覽渲染器（只認 overview catalog）、首次自動生成、段落點了聚焦宮位、14 個固定追問走對話；輸出 schema 改編號欄位；web 236 → 251、命盤頁 gzip 50.90 → 55.47 | W6、W4 |
 | P7-W8 | ✅ 完成並驗證 | 盤邊一行「AI／你 + 在看什麼」、AI 動的用花青滑框與一次性墨暈、指盤每步停 1.2 秒、四化線從起點宮邊緣起筆、系統提示改「先指盤再寫」；web 251 → 261 | W2、W5、W7b |
 | P7-W10 | ✅ 完成並驗證 | 安星改 fx 落墨、總長約 15 → 2.8 秒且同分頁第二張不自動播、「跳過動畫」移到中宮下緣；換頁與亮暗用 View Transitions；總覽段落落定一筆淡墨；web 261 → 268 | W8 |
-| P7-W9a | 🔄 進行中 | 用詞、`QUOTA_STATUS_TEXT`、六類起手問題 | A0、W3、W7b、W10 |
-| P7-W9b | ⬜ 未開始 | 操作：表單 O1–O4、帳號頁 O12、手機抽屜與空狀態 O9–O11、陷星墨階 | W9a |
+| P7-W9a | ✅ 完成並驗證 | A0 用詞 41 條舊字串清為 0、AI 能不能用的說法收成 `api/account.ts` 一處、設定組名稱改 domain 一處、六類起手問題 `agent/starters.ts`；web 268 → 273 | A0、W3、W7b、W10 |
+| P7-W9b | 🔄 進行中 | 操作：表單 O1–O4、帳號頁 O12、手機抽屜與空狀態 O9–O11、陷星墨階 | W9a |
 | P7-W11 | ⬜ 未開始 | 總驗收、e2e、DESIGN.md、部署 | 全部 |
 
 可平行的波次：**0** P1、M1、A0、W1、W5 → **1** P2、W2、W3、W6 → **2** W4 與 W7a 平行，再 W7b → **3** W8 → W10 → W9（依序，不平行）→ **4** W11。
@@ -135,6 +135,7 @@
 #### P7-W11　總驗收
 
 - **W10 交接**：① e2e `forms.ts` 的 `skipReveal` 找 `{name: '跳過', exact: true}`，按鈕已改名「跳過動畫」並移到中宮下緣；② 同一分頁第二張盤不再自動播安星，期待第二張盤出現「第 n／5 步」的 e2e 會紅；③ 減少動態效果時安星不自動播（主線採用），DESIGN.md 寫的「安星順序仍逐步出現」要依成品改。
+- **W9a 交接**（e2e 要跟著改的名稱，舊 → 新；完整對照 `data/derived/probes/p7-a0/w9a-wording-diff.md`）：button「重播安星順序」→「重看排盤過程」（anonymous:60、109，forms:89）；手機「縮小」→「收起」（anonymous:85、92）、桌機「收合」→「收起」、「展開解讀」→「展開 AI 解讀」；radio「鐘點與縣市」→「知道幾點幾分」、「直接選時辰」→「只知道時辰」（forms:41、67）；label「鐘點」→「幾點幾分」（forms:42）；中宮「排盤口徑／台灣口徑」→「宮名與排法／台灣慣用」（anonymous:50）；未核可說明換成 `QUOTA_STATUS_TEXT['not-approved']`（account-ai:80）；button「清空」→「清空命盤與對話」（account-ai:244）。W9b 若再改名會補在這裡。
 - **做**：e2e 依各包的「舊 → 新」更新並完整跑一次（桌機與手機；新增：換流年與大限、匿名的總覽骨架、總覽生成與重整還原、帳號選單）；axe 加總覽與帳號選單。先用截圖腳本把最新畫面放進 `apps/web/.impeccable/review/`（審查 agent 沒有瀏覽器），派 `impeccable:impeccable-finish-reviewer` 並照處置修一輪；`impeccable:impeccable-documenter` 更新 `DESIGN.md`。`pnpm deploy:local:up`、`/api/health` 的 knowledge ready；量首屏 CSS 與 JS 的實際傳輸。本節收成結案摘要。
 - **可改**：`apps/web/e2e/**`、`apps/web/DESIGN.md`、`docs/**`，以及審查要求的修正。**不可改**：已定案的決定。
 - **驗收**：e2e 全綠；瀏覽器在 1920／1440／390、亮暗走完：排盤 → 骨架立即出現 → 登入保存 → 總覽自動生成 → 點段落盤面跟著動 → 換流年與大限 → 問一題看 AI 指盤。

@@ -11,6 +11,7 @@ import {runOverview} from '../src/overview/run-overview';
 import {defaultBoardState} from '../src/chart/board-state';
 import type {ChartSession} from '../src/chart-session';
 import {TID} from '../src/testids';
+import {QUOTA_STATUS_TEXT} from '../src/api/account';
 import {CHART, TIME_LAYERS} from './fixture';
 import raw from './fixtures/compute-1990-taiwan.json';
 
@@ -253,6 +254,15 @@ describe('OverviewPanel', () => {
     stubApi({get: () => json(200, {chartId: 'c', asOf: '2026-11-24', operations: sk.ops, sections: sk.metas, autoGenerate: true}), run: () => json(403, {error: {code: 'ai_quota_exhausted'}})});
     render(<Harness session={savedSession} />);
     await waitFor(() => expect(document.querySelector('[data-problem="ask-admin"]')).toBeTruthy());
-    expect(screen.getByText(/聯絡管理員/)).toBeTruthy();
+    expect(screen.getByText(/找管理員/)).toBeTruthy();
+  });
+
+  it('額度不能用且查得到額度狀態：用帳號頁同一句（QUOTA_STATUS_TEXT），不另寫一套', async () => {
+    authMock.value = {...(authMock.value as object), auth: signedIn, quota: {kind: 'known', quota: {allowed: false, status: 'exhausted', balanceUsd: '0'}}};
+    const sk = opsWith({});
+    stubApi({get: () => json(200, {chartId: 'c', asOf: '2026-11-24', operations: sk.ops, sections: sk.metas, autoGenerate: true}), run: () => json(403, {error: {code: 'ai_quota_exhausted'}})});
+    render(<Harness session={savedSession} />);
+    await waitFor(() => expect(document.querySelector('[data-problem="ask-admin"]')).toBeTruthy());
+    expect(document.querySelector('[data-problem="ask-admin"]')!.textContent).toContain(QUOTA_STATUS_TEXT.exhausted);
   });
 });

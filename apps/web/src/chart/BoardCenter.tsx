@@ -1,6 +1,6 @@
 // 命盤中宮：五行局、陰陽男女、四柱、出生資料一行、命主身主，最下面一行淡色小字是換算細節。
 // 草圖（.impeccable/mocks/decision/r2-pick.html）的中宮只有四行：資訊種類一樣都不少，但輸入、另一種曆法、時辰合成一行，
-// 鐘點與縣市、真太陽時、時制收進一行小字；排盤口徑、今天與虛歲是最後一行小字（直接選時辰時沒有前一行）。
+// 鐘點與縣市、真太陽時、時制收進一行小字；宮名與排法、今天與虛歲是最後一行小字（直接選時辰時沒有前一行）。
 // 每一項仍是 <dt>／<dd>（報讀器與 e2e 的 centerValue 讀得到「術語 → 內容」）；畫面上不需要術語的項目，dt 只給報讀器。
 import type {ReactNode} from 'react';
 import type {ChartDto, ComputeChartRequest, TimeLayersDto} from '@ziwei/contracts';
@@ -8,12 +8,12 @@ import {
   branchName,
   cityName,
   clockLabel,
+  clockZoneLabel,
   ganzhiName,
   lunarDayName,
   lunarMonthName,
   profileName,
   starName,
-  utcOffsetLabel,
   wuxingJuName,
   ymdLabel,
   yinyangGenderName,
@@ -123,19 +123,20 @@ export function BoardCenter({chart, timeLayers, request, nickname}: BoardCenterP
             {clockLabel(b.clock.trueSolarTime.hour, b.clock.trueSolarTime.minute)}
           </Item>
           <Item term="當時時制">
-            {utcOffsetLabel(b.clock.utcOffsetMinutes)}
-            {b.clock.utcOffsetMinutes === 480 ? ' 標準時間' : ' 日光節約時間或日本時間'}
-            {b.clock.overlap !== null && `，取${b.clock.overlap === 'earlier' ? '第一次' : '第二次'}出現的鐘點`}
+            {clockZoneLabel(b.clock.utcOffsetMinutes)}
+            {b.clock.overlap !== null && `，取${b.clock.overlap === 'earlier' ? '第一次' : '第二次'}出現的時間`}
           </Item>
         </dl>
       )}
       <dl className="center-meta">
         {!sameDay && (
-          <Item term="排盤日" showTerm>
-            {ymdLabel(b.chartDate)}（真太陽時或晚子時換日）
+          <Item term="排盤用的日期" showTerm>
+            {ymdLabel(b.chartDate)}（出生時間接近午夜，換算後落在這一天）
           </Item>
         )}
-        <Item term="排盤口徑">{profileName(chart.profile)}</Item>
+        <Item term="宮名與排法" showTerm>
+          {profileName(chart.profile)}
+        </Item>
         {timeLayers.kind === 'resolved' && (
           <Item term="今天" showTerm>
             {ymdLabel(timeLayers.asOf)}，虛歲 {timeLayers.nominalAge}

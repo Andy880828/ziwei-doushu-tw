@@ -3,19 +3,11 @@
 import {useState} from 'react';
 import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {Text} from '@astryxdesign/core/Text';
-import {logout, QUOTA_STATUS_TEXT} from '../api/account';
+import {logout, quotaText} from '../api/account';
 import {useAuth} from '../account/auth';
 import type {AccountUser} from '../api/account';
-import type {QuotaState} from '../account/auth';
 import {useRouter} from '../router';
 import {TID} from '../testids';
-
-function quotaLine(quota: QuotaState): string {
-  if (quota.kind === 'unknown') return 'AI 額度：正在查詢…';
-  if (quota.kind === 'unavailable') return 'AI 額度：暫時查不到。';
-  if (quota.quota.status === 'unknown') return 'AI 額度：查到了不認得的狀態，請聯絡管理員。';
-  return QUOTA_STATUS_TEXT[quota.quota.status];
-}
 
 export default function AccountMenu({user}: {user: AccountUser}) {
   const {quota, signedOut} = useAuth();
@@ -44,7 +36,7 @@ export default function AccountMenu({user}: {user: AccountUser}) {
       header={
         <div className="shell-menu-head">
           <Text size="sm" color="secondary" display="block">
-            {quotaLine(quota)}
+            {quotaText(quota)}
           </Text>
           {logoutError && (
             <Text size="sm" display="block" role="alert">

@@ -18,6 +18,7 @@ import type {ChartProfileId} from '@ziwei/domain';
 import type {Interrupt} from '@ag-ui/core';
 import {callApi} from './client';
 import type {ApiOutcome, CallOptions, Parser} from './client';
+import type {QuotaState} from '../account/auth';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -54,15 +55,37 @@ const userResponse = parserOf((raw) => (isRecord(raw) ? userOf(raw.user) : null)
  *   allowed            可以用
  *   ask-admin          去找管理員（沒核可、沒發額度、用完了、帳號停用）
  * 不認得的值回 unknown，畫面寫「查不到」，不當成可以用或不能用。
+ *
+ * AI 能不能用的說法全站只有這裡一份（A0 審計 W18）：帳號頁、帳號選單、對話橫幅、總覽、註冊說明都從這裡取，
+ * 不在畫面上另寫一套說法（P6 時有三套，其中一套寫成內部數字）。每句都要說出使用者現在該做什麼。
  */
 export const QUOTA_STATUS_TEXT = {
-  allowed: '已核可，可以使用 AI 解讀。',
-  'not-approved': '還沒有核可。新帳號的 AI 額度是 0，要等管理員核可後才能使用 AI 解讀；排盤與保存命盤不受影響。',
-  'no-ledger': '已核可，但還沒有發放額度。請聯絡管理員。',
-  exhausted: 'AI 額度已經用完。請聯絡管理員加發額度；排盤與保存命盤不受影響。',
-  'account-disabled': '帳號已被停用，請聯絡管理員。',
-  'account-not-found': '帳號不存在，請重新登入。',
+  allowed: '可以使用 AI 解讀。',
+  'not-approved': '帳號還在等管理員開通 AI 解讀。排盤和保存命盤可以先用。',
+  'no-ledger': '已開通，但管理員還沒給額度。請找管理員。',
+  exhausted: 'AI 額度用完了，請找管理員補發。排盤和保存命盤不受影響。',
+  'account-disabled': '帳號已停用，請找管理員。',
+  'account-not-found': '找不到這個帳號，請重新登入。',
 } as const;
+/** 知道要找管理員、但不知道是哪一種狀況時（對話被 403 擋下卻沒有對得上的狀態） */
+export const ASK_ADMIN_TEXT = '目前不能用 AI 解讀，請找管理員。';
+/** 新帳號的 AI 門檻：給還沒登入的人與註冊畫面（與 not-approved 同一個說法） */
+export const NEW_ACCOUNT_AI_TEXT = '新帳號要等管理員開通 AI 解讀。';
+
+/** 額度狀態 → 一句話（帳號頁與帳號選單共用） */
+export function quotaText(q: QuotaState): string {
+  if (q.kind === 'unknown') return '正在查 AI 額度…';
+  if (q.kind === 'unavailable') return '暫時查不到 AI 額度，請稍後再試。';
+  if (q.quota.status === 'unknown') return '查到看不懂的額度狀態，請找管理員。';
+  return QUOTA_STATUS_TEXT[q.quota.status];
+}
+
+/** AI 現在不能用時的那一句（對話面板、總覽）；能用或還不知道回 null */
+export function aiBlockedText(q: QuotaState): string | null {
+  if (q.kind !== 'known' || q.quota.allowed) return null;
+  const s = q.quota.status;
+  return s === 'unknown' || s === 'allowed' ? ASK_ADMIN_TEXT : QUOTA_STATUS_TEXT[s];
+}
 export type QuotaStatus = keyof typeof QUOTA_STATUS_TEXT;
 const isQuotaStatus = (v: unknown): v is QuotaStatus => isStr(v) && Object.hasOwn(QUOTA_STATUS_TEXT, v);
 

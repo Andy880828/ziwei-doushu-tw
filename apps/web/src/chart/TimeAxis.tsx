@@ -8,7 +8,7 @@ import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import {childhoodYear, tabAvailability, tabOf, timeLayerForTab, yearAvailability} from './board-state';
 import type {BoardTimeLayer} from './board-state';
 import {palaceFullName} from './labels';
-import {TIME_LAYER_TABS} from './time-layers';
+import {NO_AS_OF_TEXT, TIME_LAYER_TABS} from './time-layers';
 import type {TimeLayerTabId} from './time-layers';
 import {TID} from '../testids';
 
@@ -63,7 +63,7 @@ export function childhoodSegment(chart: ChartDto, layers: TimeLayersDto): Childh
     isCurrent: layers.kind === 'resolved' && layers.childhood !== null,
     availability: ok
       ? {ok: true}
-      : {ok: false, reason: layers.kind === 'resolved' ? '這張盤沒有童限可看。' : '這次排盤沒有帶入今天的日期，童限看不了。請回到排盤頁重新送出。'},
+      : {ok: false, reason: layers.kind === 'resolved' ? '這張盤沒有童限可看。' : NO_AS_OF_TEXT},
   };
 }
 
@@ -113,7 +113,7 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
   const resolved = timeLayers.kind === 'resolved' ? timeLayers : null;
   const year = layer.layer === 'yearly' ? layer.year : resolved?.yearly.year ?? null;
   const step = (delta: number): {to: number | null; a: {ok: true} | {ok: false; reason: string}} => {
-    if (resolved === null || year === null) return {to: null, a: {ok: false, reason: '這次排盤沒有帶入今天的日期，算不出流年。'}};
+    if (resolved === null || year === null) return {to: null, a: {ok: false, reason: NO_AS_OF_TEXT}};
     const to = year + delta;
     return {to, a: yearAvailability(resolved, to)};
   };

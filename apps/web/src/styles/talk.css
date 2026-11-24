@@ -170,7 +170,8 @@
 }
 .talk-guest-text {
   margin: 0;
-  font-size: var(--font-size-lg);
+  /* 與下一行說明同一級的內文字級（A0 審計 W19：原本 lg 比說明大一截，像標題） */
+  font-size: var(--font-size-base);
   line-height: 1.7;
   color: var(--ziwei-ink-1);
 }
@@ -354,6 +355,56 @@
   border-block-end-color: var(--color-border);
   color: var(--color-text-secondary);
   cursor: not-allowed;
+}
+
+/* ---------- 起手問題（P7-W9a）：先列類別，點開才列題目 ----------
+   類別是楷體的字鈕，打開的那一類字下一條濃墨線（同盤上開關的文法，是使用者自己的選擇，所以不用花青）；
+   題目沿用追問的花青底線鈕（那是「AI 可以接著回答的問題」）。 */
+.talk-starters-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.talk-starters-lead {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.talk-starter-cats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+}
+.talk-starter-cat {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  border-radius: 0 0 3px 1px;
+  padding: var(--spacing-1) 0 var(--spacing-0-5);
+  font: inherit;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-base);
+  letter-spacing: 0.04em;
+  color: var(--ziwei-ink-2);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.talk-starter-cat:hover {
+  color: var(--ziwei-ink-1);
+}
+.talk-starter-cat[aria-expanded='true'] {
+  color: var(--ziwei-ink-1);
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.talk-starter-cat:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: 2px;
 }
 
 /* ---------- 窄螢幕 ---------- */

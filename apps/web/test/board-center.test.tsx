@@ -27,21 +27,21 @@ describe('中宮', () => {
     expect(container.querySelector('p')!.textContent).toBe('小明');
   });
 
-  it('鐘點輸入：資訊種類都在（輸入、時辰、另一種曆法、命主身主、鐘點、真太陽時、時制、口徑、今天與虛歲）', () => {
+  it('鐘點輸入：資訊種類都在（輸入、時辰、另一種曆法、命主身主、鐘點、真太陽時、時制、宮名與排法、今天與虛歲）', () => {
     const {container} = render(<BoardCenter chart={CHART} timeLayers={TIME_LAYERS} request={CLOCK_REQ} nickname="" />);
     const f = facts(container);
-    expect([...f.keys()]).toEqual(['輸入', '時辰', '農曆', '命主', '身主', '出生鐘點', '真太陽時', '當時時制', '排盤口徑', '今天']);
+    expect([...f.keys()]).toEqual(['輸入', '時辰', '農曆', '命主', '身主', '出生鐘點', '真太陽時', '當時時制', '宮名與排法', '今天']);
     expect(f.get('輸入')).toBe('民國 79 年 1 月 1 日');
     expect(f.get('時辰')).toBe('辰時');
     // 農曆跨年（1989 年臘月）時寫出年份，不讓人讀成 1990 年
     expect(f.get('農曆')).toBe('1989 年十二月初五');
     expect(f.get('出生鐘點')).toBe('臺北市 08:00');
     expect(f.get('真太陽時')).toBe('08:03');
-    expect(f.get('當時時制')).toBe('UTC+8 標準時間');
-    expect(f.get('排盤口徑')).toBe('台灣口徑');
+    expect(f.get('當時時制')).toBe('台灣標準時間');
+    expect(f.get('宮名與排法')).toBe('台灣慣用');
     expect(f.get('今天')).toBe('2026 年 11 月 24 日，虛歲 38');
     // 內部用語不出現在畫面上
-    expect(container.textContent).not.toMatch(/設定組|直接指定/);
+    expect(container.textContent).not.toMatch(/設定組|直接指定|口徑|UTC/);
   });
 
   it('直接選時辰：沒有鐘點那一行；農曆輸入：回顯農曆、另一種曆法是國曆', () => {

@@ -1,5 +1,6 @@
 // P4-4 對話：事件 → 畫面狀態、取消不算錯誤、反問與續跑、對話紀錄載回、共享狀態合併到命盤。
 // run-turn 的測試用真的 @ag-ui/client HttpAgent，只把 fetch 換成假的 SSE 回應。
+import {QUOTA_STATUS_TEXT} from '../src/api/account';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {BaseEvent} from '@ag-ui/core';
 import {chatReducer, emptyChat, failureFromHttp, failureText, resumeEntries} from '../src/agent/chat-state';
@@ -65,13 +66,14 @@ describe('事件 → 對話狀態', () => {
     expect(JSON.stringify(s)).not.toContain('sk-xxx');
   });
 
-  it('HTTP 層被擋下：403 ai_not_approved 是「需要管理員核可」、503 是稍後再試；那則訊息標成沒有送出', () => {
+  it('HTTP 層被擋下：403 ai_not_approved 是「等管理員開通」（與帳號頁同一句）、503 是稍後再試；那則訊息標成沒有送出', () => {
     expect(failureFromHttp(403, 'ai_not_approved')).toEqual({kind: 'needs-approval'});
     expect(failureFromHttp(403, 'ai_quota_exhausted')).toEqual({kind: 'quota-exhausted'});
     expect(failureFromHttp(403, 'account_disabled')).toEqual({kind: 'ask-admin', code: 'account_disabled'});
     expect(failureFromHttp(503, 'ai_unavailable')).toEqual({kind: 'retry-later', code: 'ai_unavailable'});
     expect(failureFromHttp(null, null)).toEqual({kind: 'retry-later', code: null});
-    expect(failureText({kind: 'needs-approval'})).toContain('需要管理員核可');
+    expect(failureText({kind: 'needs-approval'})).toBe(QUOTA_STATUS_TEXT['not-approved']);
+    expect(failureText({kind: 'quota-exhausted'})).toBe(QUOTA_STATUS_TEXT.exhausted);
     const s = run([{type: 'user-sent', id: 'u1', text: '你好'}, {type: 'run-failed', failure: {kind: 'needs-approval'}}]);
     expect(s.items[0]).toMatchObject({kind: 'user', sent: false});
     expect(s.phase).toBe('idle');

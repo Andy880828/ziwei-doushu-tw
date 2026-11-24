@@ -18,6 +18,7 @@ import {parseSummaryCard} from '../src/a2ui/summary-card';
 import {defaultBoardState} from '../src/chart/board-state';
 import type {BoardState} from '../src/chart/board-state';
 import {TID} from '../src/testids';
+import {STARTER_CATEGORIES} from '../src/agent/starters';
 import {AskBridgeProvider, useAsk} from '../src/overview/ask-bridge';
 import type {Ask} from '../src/overview/ask-bridge';
 import {CHART} from './fixture';
@@ -180,18 +181,29 @@ describe('小結卡畫面', () => {
     expect((screen.getByTestId(TID.cardFollowUp) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('空狀態：起手問題加輸入框，點起手問題當成使用者的第一句話送出', async () => {
+  it('空狀態：先列類別、點開才列題目，點題目當成使用者的第一句話送出', async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal('fetch', async (_u: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));
       return new Response(JSON.stringify({error: {code: 'ai_not_approved', message: 'x'}}), {status: 403, headers: {'content-type': 'application/json'}});
     });
     render(<Harness initial={emptyChat()} />);
+    const cats = screen.getAllByTestId(TID.starterCategory);
+    expect(cats.map((c) => c.getAttribute('data-category'))).toEqual(STARTER_CATEGORIES.map((c) => c.id));
+    expect(screen.queryAllByTestId(TID.starterQuestion)).toHaveLength(0);
+    const love = cats.find((c) => c.getAttribute('data-category') === 'love')!;
+    expect(love.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(love);
+    expect(love.getAttribute('aria-expanded')).toBe('true');
     const starters = screen.getAllByTestId(TID.starterQuestion);
-    expect(starters.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(starters[0]!);
+    expect(starters.map((b) => b.textContent)).toEqual([...STARTER_CATEGORIES.find((c) => c.id === 'love')!.questions]);
+    // 一次只開一類：點另一類就換成那一類的題目
+    fireEvent.click(cats.find((c) => c.getAttribute('data-category') === 'career')!);
+    expect(love.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getAllByTestId(TID.starterQuestion)[0]!.textContent).toBe(STARTER_CATEGORIES.find((c) => c.id === 'career')!.questions[0]);
+    fireEvent.click(screen.getAllByTestId(TID.starterQuestion)[0]!);
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect((bodies[0] as {messages: {content: string}[]}).messages[0]!.content).toBe(starters[0]!.textContent);
+    expect((bodies[0] as {messages: {content: string}[]}).messages[0]!.content).toBe(STARTER_CATEGORIES.find((c) => c.id === 'career')!.questions[0]);
   });
 });
 
@@ -225,8 +237,8 @@ describe('P6-W9a 對話區', () => {
     expect(screen.getByTestId(TID.talkAnswer).textContent).not.toMatch(/整理「|查詢「/);
   });
 
-  it('progressText：還沒呼叫工具是「正在解讀」，不在進行中是空字串', () => {
-    expect(progressText(running([]).items, true, 'taiwan')).toBe('正在解讀');
+  it('progressText：還沒呼叫工具是「正在看這張盤」，不在進行中是空字串', () => {
+    expect(progressText(running([]).items, true, 'taiwan')).toBe('正在看這張盤');
     expect(progressText(running(LOOKUP).items, false, 'taiwan')).toBe('');
   });
 
@@ -277,7 +289,7 @@ describe('P6-W9a 對話區', () => {
     const group = screen.getByRole('group', {name: 'AI 的反問'});
     expect(group.textContent).not.toContain('AI 反問');
     expect(within(group).getByText('2015 年有換工作嗎？').className).toBe('talk-question-text');
-    for (const name of ['有', '沒有', '不回答']) expect((within(group).getByRole('button', {name}) as HTMLButtonElement).disabled).toBe(false);
+    for (const name of ['有', '沒有', '略過']) expect((within(group).getByRole('button', {name}) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('訪客：「登入或註冊」是連到 /account 的連結，並說清楚要做什麼', () => {

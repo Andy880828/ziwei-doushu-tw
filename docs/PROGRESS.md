@@ -107,9 +107,9 @@
 ## P6 工作包（前端大翻修）
 
 規則同 P4。另外：
-- **使用者 2026-11-24 定案**：畫面主角是命盤，AI 解讀是可收合側欄（桌機）／bottom sheet（手機）；桌機與手機並重；shader 連盤面也參與（背景、轉場、星曜亮度、四化飛線、三方四正），宮格文字永遠是 DOM；風格地雷是科技 SaaS 後台感；聲明與警語全部搬到 `/about`（自用、不商用，規則已改在 `AGENTS.md`）；A2UI 落在「主題小結卡」，取代出處卡面板；官方 A2UI renderer 的 lazy chunk 超過約 60 KB gzip 或有相容／無障礙問題就自寫小渲染器，線上格式仍是 A2UI v1.0。
+- **使用者 2026-11-24 定案**：畫面主角是命盤，AI 解讀是可收合側欄（桌機）／bottom sheet（手機）；桌機與手機並重；shader 連盤面也參與（背景、轉場、星曜亮度、四化飛線、三方四正），宮格文字永遠是 DOM；風格地雷是科技 SaaS 後台感；聲明與警語全部搬到 `/about`（自用、不商用，規則已改在 `AGENTS.md`）；A2UI 落在「主題小結卡」，取代出處卡面板；渲染器自己寫（官方的實測 88 KB gzip，超過門檻），線上格式仍是 A2UI v1.0；視覺世界是水墨宣紙（見 P6-S1）。
 - **不可改**：命盤 4×4 的地支位置與宮內資訊的種類。渲染技術可換。
-- **語義在 SVG、裝飾在 shader**：四化線、三方四正、AI 註記編號不依賴 WebGPU；沒有 WebGPU 時畫面要完整。無 WebGPU 的退路是靜態 CSS，不引第二套 shader 函式庫（重評觸發條件：使用者實測自己的手機載不到 fx）。
+- **語義在 SVG、裝飾在 shader**：四化線、三方四正、AI 註記編號畫在 SVG；shader 是自己寫的 WebGL2（不用 `shaders` 套件，見 P6-P4），閘門不成立時畫面以靜態的 SVG／CSS 完整呈現。
 - **A2UI 的 action 只有兩種**：純前端改 `BoardState`，或變成 user 文字。不做送回 agent 的 action。卡片工具的參數不含自由文字欄位（否則繞過「斷語要有出處」）。
 - **e2e 會花錢且註冊限流每小時 10 次**：整個 P6 只跑三次完整 e2e（舊 UI 基準、W7 接上後、最終）；其餘靠 vitest。
 - 每包開工前讀 Impeccable 的 `reference/craft-floor.md`；Astryx 元件的 props 一律先查 `pnpm exec astryx component <名稱> --dense`。
@@ -120,22 +120,22 @@ P6 開工前的基準（2026-11-24，HEAD `122747b`）：見階段 0 那一列�
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
 | P6-0 | ✅ 完成並驗證 | 規則改寫（`AGENTS.md` 健康內容與授權、`PRD.md` 成功標準）、追蹤、基準數字 | `AGENTS.md`、`docs/**`、`apps/web/PRODUCT.md` | 基準（HEAD `122747b`）：`pnpm test` 929 過 8 跳過、web 92/92；`pnpm typecheck` 0 錯；web 建置的 gzip：入口 115.72 KB、命盤頁 41.74、排盤頁 81.65、帳號頁 9.39、CSS 107.44。e2e 基準留給 P6-W1（要部署、會花錢） |
-| P6-S1 | ⬜ 未開始 | 風格骰選：Impeccable「替換視覺世界」流程，使用者在決策頁鎖定方向，方向契約寫進 surface brief | `apps/web/.impeccable/**` | 使用者鎖定一張卡；brief 六個區塊齊全 |
-| P6-P1 | ⬜ 未開始 | 探針：`@a2ui/react`＋`@a2ui/web_core`（釘發布滿兩週的版本）在 React 19.3／Vite 8 只註冊自訂 catalog、以 Astryx 元件實作 | 丟棄式，不進版控 | lazy chunk gzip 實測值；axe 無 serious。探針：錯的 catalogId 被拒絕渲染 |
+| P6-S1 | ✅ 完成並驗證 | 風格骰選兩輪。第一輪（三峽藍染、石刻星圖拓本）使用者要求重骰；第二輪骰子指定漆器螺鈿，使用者選了**水墨宣紙**：冷白紙為地、墨分五色對應星曜亮度、唯一強調色花青只給 AI 指盤、連線是乾筆、整頁沒有卡片框。楷體（霞鶩文楷，OFL）給星名、宮名、標題與引文；黑體（Noto Sans TC）給介面與 AI 自己的話。招牌動作「落墨」。方向契約在 `apps/web/.impeccable/surfaces/src-screens-chartviewscreen-tsx.md`，選定的首屏草圖是 `apps/web/.impeccable/mocks/decision/r2-pick.html`（實作要對照它） | `apps/web/.impeccable/**` | brief 六個區塊與 seed 參照齊全。**未定**：暗色（墨底）色票，留給 P6-W2 |
+| P6-P1 | ✅ 完成並驗證 | 官方 A2UI 渲染器的探針（子 agent，丟棄式專案，`@a2ui/react`／`@a2ui/web_core` 0.15.0，2026-11-02 發布；0.16.x 未滿兩週沒用）。**結論：不用官方渲染器，自己寫**（使用者預先定的退路） | 不進版控 | lazy chunk 88.3 KB gzip（門檻 60）、一定帶進 lit 約 24 KB；`@a2ui/react` 沒有 v1.0 進入點；只註冊自訂 catalog 可行；axe 0 違規。探針：錯的 catalogId 丟例外且不渲染；**不在 catalog 的元件名完全靜默**。v1.0 線上格式：`{version:"1.0", createSurface:{surfaceId,catalogId}}`、`{version:"1.0", updateComponents:{surfaceId, components:[{id,component,...props,children:[id]}]}}`。**未驗**：動態更新（第二次 updateComponents、updateDataModel、deleteSurface）、0.16.x |
 | P6-P2 | ✅ 完成並驗證 | `ToolResult` 加選填 `activity`（`ToolActivity`）；`loop.ts` 在 `STATE_DELTA` 之後、該工具的 `TOOL_CALL_RESULT` 之前送 `ACTIVITY_SNAPSHOT`，messageId 是 `act_<toolUseId>`；工具回報失敗時不送；送出的清單由 `AgentRunResult.activities` 回給呼叫端保存（只含所屬訊息已進紀錄的） | `packages/agent/src/{tools,loop,index}.ts`、`packages/agent/test/**` | 主線：agent 49 過 5 跳過、全 repo 936 過 8 跳過（基準 929，多的 7 項都是 activity）、typecheck 0；官方 client 重播時 `onActivitySnapshotEvent` 觸發、訊息清單多一則 `role: activity`。探針三個各只紅一項：事件多一個欄位（schema 擋）、不等訊息附加就回報（取消案例紅）、失敗的工具也送。**未驗**：`ACTIVITY_DELTA` 沒用到所以沒測；還沒有真的工具回傳 activity（P6-W6） |
-| P6-P3 | ⬜ 未開始 | 探針：strict 卡片工具（區塊聯集 `anyOf`）打真閘道 | smoke | 約 5 輪的實測：閘道收不收、呼叫率、延遲、花費。探針：未知單元鍵與倪師層關閉時的倪師單元回 `is_error` |
-| P6-P4 | ⬜ 未開始 | 探針：`shaders` 4.0.7（只有 WebGPU，唯一相依 typegpu）tree-shake 與能力閘門 | 丟棄式 | 單一效果 chunk gzip 實測值；桌機 Chrome 實跑。探針：`navigator.gpu` 為 undefined、reduced-motion 時不載入 fx chunk |
+| P6-P3 | ✅ 完成並驗證 | 小結卡工具 `show_summary` 的參數契約與實測。參數是固定版型（不是區塊聯集）：`topic`、`palaces`（1–4）、`quotes`（1–4 個單元鍵）、`followUps`（0–3 個問句，各 30 字內）；決定點在 `packages/contracts/src/summary-card.ts`。星曜籤與大限條沒有消費端，不做。工具在 `apps/api/src/agent/card-tool.ts`，**還沒註冊進 AI 端點**（P6-W6 接上） | `packages/contracts/src/summary-card.ts`、`apps/api/src/agent/card-tool.ts`、`apps/api/test/card-tool*.ts` | 主線：單元測試 20/20（未知單元鍵、別的主題的單元、倪師層關閉時的倪師單元、多餘的自由文字欄位都回 `is_error`；工具定義與 zod 欄位一致）。真閘道兩輪各 5 題（`CARD_SMOKE=1`）：第一輪「先寫解讀、最後出卡」→ 出卡 4/5，但出了卡就不寫解讀（23–47 字），引文每次塞滿 8 則、退回 1 次；第二輪「先出卡、再解讀」且引文上限 4 → **出卡 5/5、退回 0、每輪 3 次 LLM 呼叫、解讀 545–687 字、9–11 秒、每輪 US$0.059–0.067**。兩輪合計 US$0.64。**未驗**：每種設定只跑 5 題、同一張盤 |
+| P6-P4 | ✅ 完成並驗證 | `shaders` 4.0.7 的探針（子 agent，丟棄式專案）。**結論：不用這個套件**；使用者 2026-11-24 決定改成自己寫 WebGL2 小 shader（紙的纖維、花青暈開、乾筆） | 不進版控 | fx lazy chunk gzip：單一效果 299–301 KB、五個效果 315 KB（固定底座約 300 KB）；只有 WebGPU；沒有 WebGPU 時靜默不畫、不丟例外；預設向 shaders.com 送遙測。能力閘門（無 GPU、減少動態、省流量、沒有 adapter）四種情況 fx 請求數都是 0。**未驗**：真機、手機、Firefox 與 Safari |
 | P6-W1 | ⬜ 未開始 | 測試解耦：選擇器契約收斂到單一常數檔（元件、vitest、e2e 共用，改 role／`data-testid`）；`src/index.css` 拆成各區塊檔；Playwright 加 390 寬專案（只跑匿名流程） | `apps/web/src/testids.ts`、`apps/web/{test,e2e}/**`、`apps/web/src/styles/**`、各元件只加屬性 | web 測試數與基準相同且全綠；e2e 在舊 UI 上 8/8 當基準。探針：只在元件端改一個 testid，測試變紅 |
 | P6-W2 | ⬜ 未開始 | 新主題取代 `yubao`、字型（OFL、fontsource 自架）、`--ziwei-*` 變數 | `apps/web/src/themes/**` | `theme:build` 通過；亮色暗色都看過 |
 | P6-W3 | ⬜ 未開始 | 外殼改 Astryx AppShell／TopNav；新增 `/about` 承接全部聲明；刪頁尾聲明區；排盤頁只留表單；帳號頁清單改 List；文案清理 | `apps/web/src/{router.tsx,shell/**,legal.ts}`、`apps/web/src/screens/{ChartInput,Account}Screen.tsx` | `/about` 含健康聲明、資料集與 CC BY 連結、倪師聲明、MIT 聲明（web 單元測試；探針：刪任一項變紅） |
 | P6-W4 | ⬜ 未開始 | 命盤頁 layout：桌機 `Layout` 的 `end` 欄＋`Resizable`（不用 Drawer，會蓋住盤）；手機 `BottomSheet` 無遮罩＋snap points；時間層改成盤旁的時間軸控制；宮位詳情併進解讀面板 | `apps/web/src/screens/ChartViewScreen.tsx`、`apps/web/src/styles/chart-page.css` | 1440 與 390 都走過；收合後盤占滿主視覺 |
 | P6-W5 | ⬜ 未開始 | 盤面重繪；註記層由量測 div 改成 SVG（四化、三方四正、AI 註記編號）；AI 指盤與使用者聚焦分開呈現；清掉 `data-annotated` 死碼。沿用 `BoardOverlay.tsx` 的 `measure()`、ResizeObserver、雜曜隱藏時的退回邏輯 | `apps/web/src/chart/**`、`apps/web/src/styles/board.css` | 命盤測試綠。探針：拿掉 sanfang 狀態，線消失 |
-| P6-W6 | ⬜ 未開始 | 後端卡片工具（strict；區塊：宮位、星曜、引文單元鍵、大限、追問；列舉取自 domain）→ 驗證 → A2UI v1.0 操作 → `ACTIVITY_SNAPSHOT`（`a2ui-surface`）；送出內容連同 asOf 落庫（migration），對話 API 一併回傳；`/charts/:id/sources` 改逐單元回報；移除 `show_source` 與 `sourceCard` 狀態欄 | `packages/{agent,contracts}/src/**`、`apps/api/src/{agent,knowledge}/**` | agent、api 測試綠；fixture 重錄。探針：單元不在這張盤的讀本被拒；跨日重整還原同一個 asOf |
-| P6-W7 | ⬜ 未開始 | 前端 A2UI 渲染（依 P6-P1 結論）與解讀串流重做：引文用 Astryx `Citation`；點宮位籤改 `BoardState` 並在盤上標同一個編號；追問當成新 user 訊息，有反問待答時停用；重整由後端存的 activity 還原 | `apps/web/src/{a2ui,agent}/**` | vitest：重播 activity 得到卡片。探針：陌生 catalog 被忽略；倪師單元缺時只壞那一則引文 |
-| P6-W8 | ⬜ 未開始 | fx 層：能力閘門＋lazy chunk；環境層與盤面光暈／粒子沿 W5 的幾何疊加 | `apps/web/src/fx/**` | 三頁首載 JS 不高於基準；無 WebGPU 時頁面完整 |
+| P6-W6 | ⬜ 未開始 | 把 `show_summary` 接上：工具回傳 `activity`（A2UI v1.0 操作，`activityType: "a2ui-surface"`；catalog 只有這張卡用到的元件，定義放 `packages/contracts`）；送出內容連同 asOf 落庫（一個 migration，依 tool_use id 對應），對話 API 一併回傳；`/charts/:id/sources` 改成逐單元回報（現在缺一個就整包 400，倪師層切換後舊卡會整張壞掉）；移除 `show_source` 與共享狀態的 `sourceCard`；系統提示改成「先出卡、再解讀」並拿掉「畫面上也要有健康聲明」的註解。用 `@a2ui/web_core`（devDependency，不進 bundle）在測試裡證明送出的操作是合法的 v1.0 | `packages/{agent,contracts}/src/**`、`apps/api/src/{agent,knowledge,conversations}/**`、migration | agent、api 測試綠；契約 fixture 重錄。探針：單元不在這張盤的讀本被拒；跨日重整還原同一個 asOf；送出不在 catalog 的元件名，後端測試變紅 |
+| P6-W7 | ⬜ 未開始 | 前端自己寫的 A2UI 小渲染器（只認我方 catalog；不認得的 `activityType`、catalogId、元件名一律不畫並記一筆）與解讀串流重做：引文原文向出處端點取，楷體呈現，旁邊是來源名與授權短標；點宮位籤改 `BoardState`，盤上標同一個編號（編號由最新一張卡導出）；追問當成新的 user 訊息，有反問待答時停用；重整由後端存的 activity 還原。`chat-state.ts` 的 reducer 要開始處理 `ACTIVITY_SNAPSHOT` | `apps/web/src/{a2ui,agent}/**` | vitest：重播 activity 得到卡片；點宮位籤改盤面狀態。探針：陌生的元件名不畫；單一單元取不到時只壞那一則引文 |
+| P6-W8 | ⬜ 未開始 | fx 層：自己寫的 WebGL2 shader 三支（紙的纖維顆粒、花青在宮裡暈開、乾筆筆觸），單一 lazy chunk；能力閘門（WebGL2 可用、沒有開減少動態與省流量）不成立時不下載；分頁隱藏或捲出視窗時停止繪製；幾何取自 W5 的同一份量測 | `apps/web/src/fx/**` | fx chunk gzip 實測值（目標 15 KB 以內）；三頁首載 JS 不高於基準；閘門不成立時 fx 請求數 0 且畫面完整。探針：強制閘門失敗、模擬減少動態 |
 | P6-W9 | ⬜ 未開始 | 總驗收：Impeccable `first-viewport`／`detect`／finish reviewer／documenter 重寫 `DESIGN.md`；最終 e2e；本機部署 | `apps/web/{e2e/**,DESIGN.md}`、`docs/**` | e2e 全綠（含 390 匿名）；`GET /health` 的 knowledge 是 ready |
 
-相依：S1 → W2 → W3／W4／W5（三包檔案不重疊，可平行）；P2、P3 → W6 → W7；P1 → W7；P4、W5 → W8；W1 在所有 W 之前。
+相依：W1 在所有 W 之前；W2 → W3／W4／W5（三包檔案不重疊，可平行）；W6 → W7；W5 → W8。階段 0–2 只剩 W1 沒做。
 
 **已知未覆蓋（P6）**：WebGPU 的效果路徑沒有自動化測試（headless 沒有 WebGPU），只靠桌機 Chrome 與使用者的手機人工看；模型會不會呼叫卡片工具是機率（`tool_choice` 只能 `auto`），P6-P3 量呼叫率；e2e 只測 Chromium。
 

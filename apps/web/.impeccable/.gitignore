@@ -1,0 +1,5 @@
+# 決策輪的草圖與審查截圖是工作材料，不進版控；只留使用者選中的那一張（實作要對照它）。
+# surfaces/ 底下的 surface brief（含方向契約）要進版控。questions/ 有它自己的 .gitignore。
+mocks/decision/*
+!mocks/decision/r2-pick.html
+review/

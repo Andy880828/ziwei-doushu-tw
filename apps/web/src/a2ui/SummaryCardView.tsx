@@ -44,16 +44,16 @@ function LicenseParts({parts}: {parts: readonly LicenseLabelPart[]}) {
 }
 
 type FailReason = 'transient' | 'mismatch' | 'missing-chart';
-type UnitsLoad = {kind: 'loading'} | {kind: 'ready'; byKey: Map<string, SourceUnitResult>} | {kind: 'failed'; reason: FailReason};
+export type UnitsLoad = {kind: 'loading'} | {kind: 'ready'; byKey: Map<string, SourceUnitResult>} | {kind: 'failed'; reason: FailReason};
 
-const FAILED_TEXT: Record<FailReason, string> = {
+export const FAILED_TEXT: Record<FailReason, string> = {
   transient: '出處暫時載不下來。',
   mismatch: '這些出處已經對不上目前的斷語資料，請再問一次 AI。',
   'missing-chart': '找不到這張命盤，出處無法顯示。',
 };
 
 /** 取這張卡所有引文的內容（一次一個請求）；asOf 用卡片操作裡的值，所以跨日重整後查到的仍是當時那份讀本 */
-function useQuoteUnits(chartId: string, topic: string, asOf: string, units: readonly string[]): {load: UnitsLoad; retry: () => void} {
+export function useQuoteUnits(chartId: string, topic: string, asOf: string, units: readonly string[]): {load: UnitsLoad; retry: () => void} {
   const [load, setLoad] = useState<UnitsLoad>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
   const unitsKey = units.join(',');
@@ -78,7 +78,7 @@ function useQuoteUnits(chartId: string, topic: string, asOf: string, units: read
   return {load, retry: () => setAttempt((n) => n + 1)};
 }
 
-function QuoteView({unitKey, result, failed}: {unitKey: string; result: SourceUnitResult | undefined; failed: string | null}) {
+export function QuoteView({unitKey, result, failed}: {unitKey: string; result: SourceUnitResult | undefined; failed: string | null}) {
   if (failed !== null || result === undefined || result.status === 'unavailable') {
     return (
       <blockquote className="card-quote" data-testid={TID.cardQuote} data-state="unavailable" data-unit={unitKey}>

@@ -8,6 +8,7 @@
  *   input       排盤頁
  *   chart-page  命盤頁的頁面層
  *   talk        解讀與對話
+ *   overview    命盤總覽（解讀欄頂端）
  *   board       命盤本體與註記層
  *   account     帳號頁
  *   responsive  全域 reduced-motion（各畫面的窄螢幕規則在各自檔尾），最後載入
@@ -17,6 +18,7 @@
 @import './styles/input.css';
 @import './styles/chart-page.css';
 @import './styles/talk.css';
+@import './styles/overview.css';
 @import './styles/board.css';
 @import './styles/account.css';
 @import './styles/responsive.css';

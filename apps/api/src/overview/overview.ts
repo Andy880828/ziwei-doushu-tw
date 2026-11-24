@@ -14,6 +14,9 @@
 import { callSingle, type GatewayErrorCategory, type LlmCallRecord } from "@ziwei/agent";
 import {
   OVERVIEW_GENERATED_SECTIONS,
+  STALE_REASONS,
+  type StaleReason,
+  type OverviewSectionMeta,
   overviewSectionInputSchema,
   overviewSectionTopic,
   toOverviewOperations,
@@ -34,7 +37,7 @@ import { readingFor, unknownKeys, ymdString } from "../knowledge/readings.ts";
 import type { ReadyKnowledge } from "../knowledge/runtime.ts";
 import type { Logger } from "../logging/logger.ts";
 import type { OverviewRowBasis, OverviewRowRecord } from "./overview.repo.ts";
-import { OVERVIEW_MAX_TOKENS, OVERVIEW_OUTPUT_SCHEMA, OVERVIEW_PROMPT_VERSION, OVERVIEW_SYSTEM_PROMPT, overviewUserMessage, readingLines } from "./prompt.ts";
+import { OVERVIEW_MAX_TOKENS, OVERVIEW_OUTPUT_SCHEMA, fromOutputSlots, OVERVIEW_PROMPT_VERSION, OVERVIEW_SYSTEM_PROMPT, overviewUserMessage, readingLines } from "./prompt.ts";
 import { overviewSkeletonSpecs } from "./skeleton.ts";
 
 export type GeneratedSectionId = (typeof OVERVIEW_GENERATED_SECTIONS)[number];
@@ -43,8 +46,7 @@ export const isGeneratedSection = (s: string): s is GeneratedSectionId => (OVERV
 /** P1 定案的平行度：6 段同時（整盤 5.4–8.4 秒）；遇 429 退回 3 */
 export const OVERVIEW_PARALLEL = { normal: 6, afterRateLimit: 3 } as const;
 
-export const STALE_REASONS = ["decadal_changed", "ni_layer_off", "quotes_unavailable"] as const;
-export type StaleReason = (typeof STALE_REASONS)[number];
+export { STALE_REASONS, type StaleReason, type OverviewSectionMeta };
 
 /** 「現在」：後端換算好的台灣日期與它的農曆年，加上全站的倪師層 */
 export interface OverviewNow {
@@ -57,15 +59,6 @@ export interface OverviewNow {
 export function overviewNow(niLayer: boolean, clock: () => Date = () => new Date()): OverviewNow {
   const t = taipeiToday(clock());
   return { asOf: t.asOf, lunarYear: t.lunarYear, niLayer };
-}
-
-/** 段落的中繼資料（給前端顯示 stale 原因、失敗分類）；A2UI 本身只帶狀態 */
-export interface OverviewSectionMeta {
-  section: OverviewSectionId;
-  state: OverviewSectionState;
-  staleReasons?: StaleReason[];
-  errorCode?: string;
-  generatedAt?: string;
 }
 
 export interface AssembledOverview {
@@ -201,7 +194,7 @@ async function generateOne(section: GeneratedSectionId, deps: GenerateDeps, sign
   }
   let raw: unknown;
   try {
-    raw = JSON.parse(r.text);
+    raw = fromOutputSlots(JSON.parse(r.text));
   } catch {
     deps.log.warn("總覽：模型輸出不是 JSON", { ...f, callId, chars: r.text.length });
     return { kind: "failed", errorCode: "invalid_output" };

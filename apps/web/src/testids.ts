@@ -77,6 +77,26 @@ export const TID = {
   accountEntry: 'account-entry',
   /** 頁首主題切換圖示鈕 */
   themeToggle: 'theme-toggle',
+  // P7-W7b（命盤總覽）
+  /** 解讀欄頂端的總覽區（data-source：account／local；data-status） */
+  overview: 'overview',
+  /** 一段（data-section 段落 id、data-state：skeleton／ready／stale／failed／pending） */
+  overviewSection: 'overview-section',
+  /** 盤面事實一條（data-fact） */
+  overviewFact: 'overview-fact',
+  overviewKeyword: 'overview-keyword',
+  /** 一段的狀態說明（data-kind：failed／stale） */
+  overviewNote: 'overview-note',
+  overviewPending: 'overview-pending',
+  /** failed 段的「重試」 */
+  overviewRetry: 'overview-retry',
+  /** stale 段的「更新今年」 */
+  overviewRefresh: 'overview-refresh',
+  overviewFollowUp: 'overview-follow-up',
+  /** 匿名時的登入入口 */
+  overviewLogin: 'overview-login',
+  /** 面板層的說明（data-kind：guest／unsaved／no-ai／problem／local-fallback） */
+  overviewStatus: 'overview-status',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

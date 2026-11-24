@@ -4,8 +4,16 @@
 // （auth.controller.ts 的 publicUser、charts.controller.ts 與 conversations.controller.ts 的 view）。
 // web 不直接依賴 zod，所以這裡用型別守衛逐欄驗；出生資料與設定組仍用 contracts 的 schema。
 // 驗不過一律當成 bad-response（前後端版本不一致），不把半懂的資料畫上畫面。
-import {birthInputSchema, chartProfileSchema, computeChartResponseSchema, sourceCardsResponseSchema} from '@ziwei/contracts';
-import type {BirthInputDto, ComputeChartResponse, SourceCardsResponse} from '@ziwei/contracts';
+import {
+  birthInputSchema,
+  chartProfileSchema,
+  computeChartResponseSchema,
+  OVERVIEW_SECTION_STATES,
+  overviewSectionIdSchema,
+  sourceCardsResponseSchema,
+  STALE_REASONS,
+} from '@ziwei/contracts';
+import type {BirthInputDto, ComputeChartResponse, OverviewResponse, OverviewSectionMeta, SourceCardsResponse, StaleReason} from '@ziwei/contracts';
 import type {ChartProfileId} from '@ziwei/domain';
 import type {Interrupt} from '@ag-ui/core';
 import {callApi} from './client';
@@ -133,6 +141,47 @@ export function fetchSourceCards(chartId: string, q: {topic: string; asOf: strin
   const query = new URLSearchParams({topic: q.topic, asOf: q.asOf, units: q.units.join(',')});
   return callApi(`/charts/${encodeURIComponent(chartId)}/sources?${query.toString()}`, json('GET'), sourceCardsResponseSchema, '出處卡 API', o);
 }
+
+// ---- 命盤總覽 ----
+
+/** 一段的中繼資料；形狀不符回 null（整份當成 bad-response，不畫半懂的狀態） */
+export function sectionMetaOf(raw: unknown): OverviewSectionMeta | null {
+  if (!isRecord(raw)) return null;
+  const id = overviewSectionIdSchema.safeParse(raw.section);
+  if (!id.success || !isStr(raw.state) || !(OVERVIEW_SECTION_STATES as readonly string[]).includes(raw.state)) return null;
+  const meta: OverviewSectionMeta = {section: id.data, state: raw.state as OverviewSectionMeta['state']};
+  if (raw.staleReasons !== undefined) {
+    if (!Array.isArray(raw.staleReasons) || !raw.staleReasons.every((r) => (STALE_REASONS as readonly unknown[]).includes(r))) return null;
+    meta.staleReasons = raw.staleReasons as StaleReason[];
+  }
+  if (raw.errorCode !== undefined) {
+    if (!isStr(raw.errorCode)) return null;
+    meta.errorCode = raw.errorCode;
+  }
+  if (raw.generatedAt !== undefined) {
+    if (!isStr(raw.generatedAt)) return null;
+    meta.generatedAt = raw.generatedAt;
+  }
+  return meta;
+}
+
+export function sectionMetasOf(raw: unknown): OverviewSectionMeta[] | null {
+  if (!Array.isArray(raw)) return null;
+  const list = raw.map(sectionMetaOf);
+  return list.every((m) => m !== null) ? (list as OverviewSectionMeta[]) : null;
+}
+
+/**
+ * GET /charts/:id/overview。operations 只確認是陣列：A2UI 的形狀由渲染前的 parseOverview 逐段驗
+ * （一段壞掉只讓那一段不畫，不能在這裡整份擋掉）。
+ */
+const overviewResponse = parserOf<OverviewResponse>((raw) => {
+  if (!isRecord(raw) || !isStr(raw.chartId) || !isStr(raw.asOf) || !Array.isArray(raw.operations) || typeof raw.autoGenerate !== 'boolean') return null;
+  const sections = sectionMetasOf(raw.sections);
+  return sections === null ? null : {chartId: raw.chartId, asOf: raw.asOf, operations: raw.operations as OverviewResponse['operations'], sections, autoGenerate: raw.autoGenerate};
+});
+export const fetchOverview = (chartId: string, o: CallOptions = {}): Promise<ApiOutcome<OverviewResponse>> =>
+  callApi(`/charts/${encodeURIComponent(chartId)}/overview`, json('GET'), overviewResponse, '總覽 API', o);
 
 // ---- 對話 ----
 

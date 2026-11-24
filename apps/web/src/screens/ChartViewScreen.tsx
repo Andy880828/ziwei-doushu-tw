@@ -24,6 +24,8 @@ import type {ChartDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {TalkSection} from '../agent/TalkSection';
+import {AskBridgeProvider} from '../overview/ask-bridge';
+import {OverviewPanel} from '../overview/OverviewPanel';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
 import {TID} from '../testids';
@@ -166,6 +168,7 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
         </Heading>
         {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
       </div>
+      <OverviewPanel session={session} board={board} setBoard={setBoard} />
       <PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />
       <div className="talk-body">
         <TalkSection session={session} board={board} setBoard={setBoard} />
@@ -295,5 +298,9 @@ export function ChartViewScreen() {
     );
   }
   // 換一張盤就整個重來（視覺狀態與安星順序都屬於那張盤）
-  return <ChartView key={chartRevealKey(session.chart)} session={session} />;
+  return (
+    <AskBridgeProvider>
+      <ChartView key={chartRevealKey(session.chart)} session={session} />
+    </AskBridgeProvider>
+  );
 }

@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Res } from "@nestjs/common";
 import { EventType, aggregateTokenUsage, type Event, type TokenUsage } from "@ag-ui/core";
 import { RUN_ERROR_MESSAGE } from "@ziwei/agent";
-import { A2UI_SURFACE_ACTIVITY_TYPE, OVERVIEW_GENERATED_SECTIONS, type OverviewOperations } from "@ziwei/contracts";
+import { A2UI_SURFACE_ACTIVITY_TYPE, OVERVIEW_GENERATED_SECTIONS, type OverviewOperations, type OverviewResponse } from "@ziwei/contracts";
 import type { Response } from "express";
 import { z } from "zod";
 import type { UserRow } from "../accounts/users.repo.ts";
@@ -44,7 +44,6 @@ import {
   type AssembledOverview,
   type GeneratedSectionId,
   type OverviewNow,
-  type OverviewSectionMeta,
   type ReadingOf,
 } from "./overview.ts";
 
@@ -59,15 +58,6 @@ const runBodySchema = z.strictObject({
 
 /** ACTIVITY_SNAPSHOT 的 messageId：同一張盤固定一個，每次送整份、replace */
 export const overviewMessageId = (chartId: string): string => `overview_${chartId}`;
-
-export interface OverviewResponse {
-  chartId: string;
-  asOf: string;
-  operations: OverviewOperations;
-  sections: OverviewSectionMeta[];
-  /** 前端第一次打開時要不要自動送 POST run：這張盤沒有任何一列，且這個帳號現在可以呼叫 AI */
-  autoGenerate: boolean;
-}
 
 interface Prepared {
   chart: ChartRecord;

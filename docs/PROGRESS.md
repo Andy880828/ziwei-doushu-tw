@@ -7,14 +7,14 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a 已 ✅；W7b 在子 agent 的 worktree 進行中（🔄，花費上限 US$0.4）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.63）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；下一包 W8（Opus）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.82）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 236/236；`pnpm exec vitest run packages apps/api` 849 過 9 跳過（P7-W7a 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 251/251；`pnpm exec vitest run packages apps/api` 849 過 9 跳過（P7-W7a 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
-  - web 建置 gzip（P7-W5 後）：入口 117.20 KB、帳號選單 14.13（延遲載入）、命盤頁 50.90、排盤頁 58.55、帳號頁 14.03、fx 7.57（延遲載入）、CSS 218.67，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
+  - web 建置 gzip（P7-W5 後）：入口 117.55 KB、帳號選單 14.13（延遲載入）、命盤頁 55.47、排盤頁 58.55、帳號頁 14.03、fx 7.57（延遲載入）、CSS 219.03，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：① W7b（前端總覽）。② 依序 W8 → W10 → W9 → W11。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
+- **下一步**：依序 W8 → W10 → W9 → W11（不平行）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W7a 後）**：web 236/236；`pnpm exec vitest run packages apps/api` 849 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 50.90、排盤頁 58.55、帳號頁 14.03、fx 7.57、CSS 218.67；另有紙紋貼圖 21 KB。
+7. **基準（P7-W7a 後）**：web 251/251；`pnpm exec vitest run packages apps/api` 849 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 55.47、排盤頁 58.55、帳號頁 14.03、fx 7.57、CSS 219.03；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -104,7 +104,7 @@
 | P7-W6 | ✅ 完成並驗證 | `contracts/overview.ts`（7 段、overview catalog、`OVERVIEW_LIMITS`、year 只有事實）＋ `api/overview/skeleton.ts`；`/charts/compute` 多 `overview`（gzip 3.4 → 4.1 KB）；api 814 → 825 | W1、P1 |
 | P7-W4 | ✅ 完成並驗證 | 1280×720 以上一屏看完；1440 盤 1003×681、主星 24／輔星 15／雜曜 12／歲數 11 px；淡化宮改次要字色、線經過處加紙色暈；內容欄統一；web 230 → 236 | W2 |
 | P7-W7a | ✅ 完成並驗證 | `GET｜POST run（SSE）｜DELETE /charts/:id/overview`、migration 0004、`packages/agent/src/single.ts`；真閘道 2 盤 12/12 段、每盤 US$0.11、末段 7.4–8.3 秒；api 825 → 849 | W6、P1、P2 |
-| P7-W7b | 🔄 進行中 | 前端總覽渲染與自動生成 | W6、W4 |
+| P7-W7b | ✅ 完成並驗證 | 總覽渲染器（只認 overview catalog）、首次自動生成、段落點了聚焦宮位、14 個固定追問走對話；輸出 schema 改編號欄位；web 236 → 251、命盤頁 gzip 50.90 → 55.47 | W6、W4 |
 | P7-W8 | ⬜ 未開始 | AI 指盤看得見：盤邊文案與水墨過場 | W2、W5、W7b |
 | P7-W10 | ⬜ 未開始 | 水墨多用：安星落墨、換頁與亮暗過場 | W8 |
 | P7-W9 | ⬜ 未開始 | 文案、操作、六類推薦提問 | A0、W3、W7b、W10 |
@@ -115,14 +115,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-W7b　前端總覽
-
-- **W7a 交接**：GET 回應的型別（`operations`、各段 `state`／`staleReasons`／`errorCode`、`autoGenerate`）現在定義在 `apps/api/src/overview/`，先搬進 `@ziwei/contracts` 再接前端（可改範圍放寬到 `packages/contracts/src/overview.ts` 與 api 對應的 import）。stale 原因只有 `decadal_changed`、`ni_layer_off`、`quotes_unavailable`；year 段永遠是盤面事實。
-- **做**：`src/a2ui/overview.ts(x)` 渲染器（只認 overview catalog，不認得的元件不畫）；`src/overview/`（取 `GET`、跑 `run`、狀態、固定追問清單）。放解讀欄頂端、`TalkSection` 之外。匿名：骨架加登入入口。已保存、額度可用、沒有任何已存段落：自動跑一次。白話黑體、引文楷體加花青筆觸（沿用小結卡的引文元件）、關鍵字是墨點字；沒有卡片框。點段落 → 盤面聚焦該宮並點亮三方四正（使用者動作，用濃墨）。每段兩個固定追問走 `chat.send`，沒有對話面板時停用。stale 段顯示盤面事實與「更新今年」；failed 段顯示「重試」。
-- **可改**：`src/a2ui/**`、`src/overview/**`、`src/api/account.ts`、`src/screens/ChartViewScreen.tsx`（只限掛載）、新增 `src/styles/overview.css`、`src/index.css`（import 一行）、`src/testids.ts`、`test/overview*.test.tsx`。**不可改**：`src/agent/**`。
-- **驗收**：vitest——重播事件得到七段、單段 failed 只壞那段、匿名不發 `run`、已有段落不自動跑；瀏覽器真的生成一次（約 US$0.3）、重整還原、點段落盤面跟著動、1440 與 390 亮暗截圖。
-- **探針**：送陌生元件名 → 不畫且其他段正常。**回報**：文案與 role 清單。
 
 #### P7-W8　AI 指盤看得見
 
@@ -146,6 +138,7 @@
   - 用詞：W1–W7、W10–W14、W16–W28。W15 不加「不確定就選第一次」（沒有依據的預設值），只把句子改白話。W12 先查稱呼有沒有送進 AI，再決定說明句。W18 收成單一決定點（`QUOTA_STATUS_TEXT`）。W8、W9 已由 W2 處理，這裡只核對。
   - 操作：O1（錯誤放欄位下方、送出後捲到並聚焦第一個錯誤、頂端寫幾欄要補）、O2＋W13（出生年改成「民國／民前／西元」三選一加一個數字欄）、O3（選中狀態要看得出來，必填未選加提示）、O4（「進階」旁附現值）、O9（手機點宮後選中的宮要露出來）、O10（重播鈕靠近盤）、O11（空狀態用按鈕，已登入多一個命盤庫入口）、O12（破壞性按鈕用胭脂色系，disabled 對比拉高）。
   - 不做：關於頁的作者署名改字（屬授權標註，不動）。
+  - W7b 留下的：390 寬底部抽屜的上緣切到「命盤總覽」標題（截圖 `restored-390-*`），併入 O9 一起處理。
   - W4 留下的 O8：陷的主星整顆用淡墨（`src/chart/brightness.ts` 的 `INK_BY_LEVEL.xian = 4`），改成與平同階（3），「陷」字標示照舊；這個檔是亮度墨階的唯一決定點，不要在 CSS 另外蓋。
 - **做**：照上面的清單改用詞與操作。起手問題改成六類（今年運勢、感情、財運、事業、大運、健康人際）各 3–4 題，一個決定點 `src/agent/starters.ts`；空狀態先顯示類別，點開才列題目。`QUOTA_STATUS_TEXT` 與錯誤橫幅改短，仍要說清楚使用者該做什麼。
 - **可改**：`apps/web/src/**` 的字串、`src/screens/ChartInputScreen.tsx` 與 `src/screens/AccountScreen.tsx`（O1–O4、O12）、`src/screens/ChartViewScreen.tsx`（O9–O11）、它們對應的 `src/styles/*.css`、`src/agent/{ChatPanel,TalkSection,starters}.ts(x)`、`src/styles/talk.css`、`src/testids.ts`、受影響的 vitest。**不可改**：role 結構（改名稱要列舊 → 新）、`packages/**`、`apps/api/**`。

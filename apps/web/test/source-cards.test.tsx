@@ -18,6 +18,8 @@ import {parseSummaryCard} from '../src/a2ui/summary-card';
 import {defaultBoardState} from '../src/chart/board-state';
 import type {BoardState} from '../src/chart/board-state';
 import {TID} from '../src/testids';
+import {AskBridgeProvider, useAsk} from '../src/overview/ask-bridge';
+import type {Ask} from '../src/overview/ask-bridge';
 import {CHART} from './fixture';
 
 // 訪客狀態要假的登入狀態；其餘測試不經過 useAuth
@@ -291,5 +293,26 @@ describe('AI 文字的單元鍵', () => {
   it('對話裡的文字區段不顯示單元鍵，一般的「content: 說明」照常顯示', () => {
     const {container} = render(<SegmentText text={'財運平穩（content:11551、content:13428）。content: 說明'} />);
     expect(container.textContent).toBe('財運平穩。content: 說明');
+  });
+});
+
+describe('總覽追問的橋', () => {
+  it('對話面板閒置時登記 send、可以問；卸載後撤銷（總覽的追問鈕靠這個決定啟用與否）', () => {
+    const seen: (Ask | null)[] = [];
+    function Probe() {
+      seen.push(useAsk());
+      return null;
+    }
+    const {unmount} = render(
+      <AskBridgeProvider>
+        <Harness initial={emptyChat()} />
+        <Probe />
+      </AskBridgeProvider>,
+    );
+    const last = seen.at(-1);
+    expect(last).not.toBeNull();
+    expect(last!.canAsk).toBe(true);
+    expect(typeof last!.send).toBe('function');
+    unmount();
   });
 });

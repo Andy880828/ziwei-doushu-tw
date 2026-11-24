@@ -4,31 +4,71 @@
 //   3. 白話只能說讀本裡有的事。
 // 三點都由 test/overview.test.ts 對送出的系統提示斷言。改了提示詞內容要遞增 OVERVIEW_PROMPT_VERSION（存在每一列，追查用）。
 //
-// 上限只有一個決定點：@ziwei/contracts 的 OVERVIEW_LIMITS。json_schema 管不到長度與數量，那些由 overviewSectionInputSchema 在執行時把關；
-// 這裡的描述只是給模型的提示。
+// 上限只有一個決定點：@ziwei/contracts 的 OVERVIEW_LIMITS。json_schema 不支援陣列數量與字串長度的限制（API 文件「JSON Schema Limitations」），
+// 所以 keywords／points／quotes 在送給模型的 schema 裡不是陣列，而是有編號欄位的物件（k1…、p1…、q1…；前 min 個必填、到 max 為止）：
+// 模型在格式上就交不出第 max+1 個（P7-W7b 實測：陣列形式下健康段交了 4 個要點，整段被退回）。收到後由 fromOutputSlots 轉回陣列，
+// 字數等其餘上限仍由 overviewSectionInputSchema 在執行時把關。
 import { OVERVIEW_LIMITS, overviewSectionTopic, type OverviewSectionId } from "@ziwei/contracts";
 import { TOPICS } from "@ziwei/domain";
 import type { Reading } from "@ziwei/knowledge";
 import { keyOf } from "../knowledge/readings.ts";
 
-export const OVERVIEW_PROMPT_VERSION = "overview-v1";
+export const OVERVIEW_PROMPT_VERSION = "overview-v2";
 
 /** P1 實測：每段 out 350–440 token；1500 留足餘裕又擋住失控 */
 export const OVERVIEW_MAX_TOKENS = 1500;
 
 const L = OVERVIEW_LIMITS;
 
+/** 陣列欄位在輸出 schema 裡的編號欄位：前綴與數量都從 OVERVIEW_LIMITS 來 */
+const SLOT_FIELDS = {
+  keywords: { prefix: "k", min: 1, max: L.keywords.max },
+  points: { prefix: "p", min: 1, max: L.points.max },
+  quotes: { prefix: "q", min: L.quotes.min, max: L.quotes.max },
+} as const;
+type SlotField = keyof typeof SLOT_FIELDS;
+
+function slotSchema(field: SlotField, description: string): Record<string, unknown> {
+  const { prefix, min, max } = SLOT_FIELDS[field];
+  const names = Array.from({ length: max }, (_, i) => `${prefix}${i + 1}`);
+  return {
+    type: "object",
+    description,
+    properties: Object.fromEntries(names.map((n) => [n, { type: "string" }])),
+    required: names.slice(0, min),
+    additionalProperties: false,
+  };
+}
+
 export const OVERVIEW_OUTPUT_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
     prose: { type: "string", description: `白話解讀，繁體中文，不超過 ${L.prose.maxChars} 字，口語、不寫任何單元 id` },
-    keywords: { type: "array", items: { type: "string" }, description: `最多 ${L.keywords.max} 個關鍵詞，每個 ${L.keywords.minChars}–${L.keywords.maxChars} 字` },
-    points: { type: "array", items: { type: "string" }, description: `最多 ${L.points.max} 個要點，每點一句 ${L.points.maxChars} 字內` },
-    quotes: { type: "array", items: { type: "string" }, description: `${L.quotes.min}–${L.quotes.max} 個引用的單元 id（只能取自讀本，例 content:123），挑最關鍵的` },
+    keywords: slotSchema("keywords", `關鍵詞，每個 ${L.keywords.minChars}–${L.keywords.maxChars} 字；用不到的欄位就不要給`),
+    points: slotSchema("points", `要點，每點一句 ${L.points.maxChars} 字內；用不到的欄位就不要給`),
+    quotes: slotSchema("quotes", "引用的單元 id（只能取自讀本，例 content:123），挑最關鍵的；用不到的欄位就不要給"),
   },
   required: ["prose", "keywords", "points", "quotes"],
   additionalProperties: false,
 };
+
+/**
+ * 模型輸出（編號欄位）→ 契約形狀（陣列），依編號排序。欄位名稱不合「前綴＋編號」或超過上限就原樣留下非陣列的值，
+ * 讓 overviewSectionInputSchema 判成不合格（invalid_output），不在這裡悄悄丟掉。
+ */
+export function fromOutputSlots(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  for (const field of Object.keys(SLOT_FIELDS) as SlotField[]) {
+    const v = out[field];
+    if (typeof v !== "object" || v === null || Array.isArray(v)) continue;
+    const { prefix, max } = SLOT_FIELDS[field];
+    const entries = Object.entries(v as Record<string, unknown>).map(([k, x]) => ({ n: new RegExp(`^${prefix}([1-9][0-9]*)$`).exec(k)?.[1], x }));
+    if (entries.some((e) => e.n === undefined || Number(e.n) > max)) continue;
+    out[field] = entries.sort((a, b) => Number(a.n) - Number(b.n)).map((e) => e.x);
+  }
+  return out;
+}
 
 export const OVERVIEW_SYSTEM_PROMPT = [
   "你是紫微斗數的解讀助手，服務台灣的使用者。依使用者給的命盤與「讀本」（知識庫依這張盤查出的斷語單元，每行格式「單元id｜文字」）寫一段白話總覽。",

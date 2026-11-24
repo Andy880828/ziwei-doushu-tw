@@ -277,3 +277,28 @@ export function toOverviewOperations(o: { surfaceId?: string; asOf: string | nul
     { version: A2UI_VERSION, updateComponents: { surfaceId, components: [root, ...comps] } },
   ]);
 }
+
+// ---- 端點回應（P7-W7a 定義、W7b 搬進契約；apps/api 與 apps/web 共用同一份形狀） ----
+
+/** stale 的原因（讀取時比出來、不存）；意義見 apps/api/src/overview/overview.ts */
+export const STALE_REASONS = ["decadal_changed", "ni_layer_off", "quotes_unavailable"] as const;
+export type StaleReason = (typeof STALE_REASONS)[number];
+
+/** 段落的中繼資料（給前端顯示 stale 原因、失敗分類）；A2UI 本身只帶狀態 */
+export interface OverviewSectionMeta {
+  section: OverviewSectionId;
+  state: OverviewSectionState;
+  staleReasons?: StaleReason[];
+  errorCode?: string;
+  generatedAt?: string;
+}
+
+/** GET /charts/:id/overview 的回應 */
+export interface OverviewResponse {
+  chartId: string;
+  asOf: string;
+  operations: OverviewOperations;
+  sections: OverviewSectionMeta[];
+  /** 前端第一次打開時要不要自動送 POST run：這張盤沒有任何一列，且這個帳號現在可以呼叫 AI */
+  autoGenerate: boolean;
+}

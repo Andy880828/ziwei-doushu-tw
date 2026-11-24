@@ -23,6 +23,7 @@ import {failureText, latestCardPalaces} from './chat-state';
 import type {Answer, ChatFailure, ChatItem, ChatState, Segment} from './chat-state';
 import {describeTool} from './tool-labels';
 import {useAgentChat} from './use-agent-chat';
+import {useRegisterAsk} from '../overview/ask-bridge';
 import {TID} from '../testids';
 
 /** 這些失敗要使用者去找管理員或改變什麼，用 warning；其餘（這一輪壞了）用 error */
@@ -182,6 +183,8 @@ export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, q
   const chat = useAgentChat({chartId, threadId, initial, board, setBoard, onSettled});
   const [draft, setDraft] = useState('');
   const {phase, items, failure} = chat.state;
+  // 總覽的固定追問經這座橋送進這個對話（只有閒置時能問，回答中或有反問待答時總覽的追問鈕停用）
+  useRegisterAsk(chat.send, phase === 'idle');
   const naming = chart.palaceNaming;
   // 最新一張小結卡的宮位 → 盤上的註記編號（重整後 items 從對話紀錄還原，編號也跟著還原）
   const cardPalaces = latestCardPalaces(items);

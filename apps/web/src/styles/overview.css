@@ -1,0 +1,168 @@
+/* 命盤總覽（解讀欄頂端）：沒有卡片框。段落之間一條淡墨細線；段標楷體、盤面事實小字、白話黑體、
+   關鍵詞是墨點字、引文沿用小結卡的 .card-quote（楷體加左側花青筆觸）。顏色只取 --ziwei-* 與 --color-*。 */
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding-block-end: var(--spacing-4);
+  border-block-end: 1px solid var(--ziwei-ink-4);
+}
+.ov-heading {
+  margin: 0;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.08em;
+  color: var(--ziwei-ink-1);
+}
+.ov-status {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.ov-login {
+  margin-inline-start: var(--spacing-1);
+}
+.ov-sections {
+  display: flex;
+  flex-direction: column;
+}
+.ov-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-3);
+  border-block-start: 1px solid var(--color-border);
+}
+.ov-section:first-child {
+  border-block-start: 0;
+}
+.ov-title {
+  margin: 0;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  color: var(--ziwei-ink-1);
+}
+/* 點段標＝使用者自己的動作：聚焦用濃墨底線（花青只給 AI 指盤） */
+.ov-title-btn {
+  padding: 0;
+  border: 0;
+  border-block-end: 1.5px solid transparent;
+  border-radius: 0 0 3px 1px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ov-title-btn:hover,
+.ov-title-btn[data-focused] {
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.ov-title-btn:focus-visible,
+.ov-action:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: 2px;
+}
+.ov-facts,
+.ov-keywords,
+.ov-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ov-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-sm);
+  color: var(--ziwei-ink-3);
+}
+.ov-prose {
+  margin: 0;
+  max-inline-size: 38em;
+  font-family: var(--font-family-body);
+  font-size: var(--font-size-md);
+  line-height: 1.75;
+  color: var(--ziwei-ink-2);
+}
+.ov-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+}
+.ov-keyword {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  font-family: var(--ziwei-font-kai);
+  font-weight: var(--font-weight-bold);
+  color: var(--ziwei-ink-1);
+}
+.ov-dot {
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: var(--ziwei-ink-1);
+}
+.ov-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  font-size: var(--text-supporting-size);
+  color: var(--ziwei-ink-3);
+}
+.ov-points li {
+  padding-inline-start: var(--spacing-3);
+  position: relative;
+}
+.ov-points li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.7em;
+  inline-size: 0.35em;
+  block-size: 1.5px;
+  background: var(--ziwei-ink-4);
+}
+.ov-note {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.ov-action {
+  margin-inline-start: var(--spacing-2);
+}
+.ov-pending {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+.ov-pending-dot {
+  inline-size: 0.6em;
+  block-size: 0.6em;
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: var(--ziwei-ink-3);
+  animation: ov-breathe var(--duration-slow, 1.6s) var(--ease-in-out, ease-in-out) infinite alternate;
+}
+@keyframes ov-breathe {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-pending-dot {
+    animation: none;
+  }
+}
+.ov-followups {
+  margin-block-start: var(--spacing-1);
+}

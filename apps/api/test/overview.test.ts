@@ -82,7 +82,13 @@ const ofType = <T = any>(events: readonly BaseEvent[], t: string): T[] => events
 const userText = (b: RecordedRequest["body"]): string => JSON.stringify(b.messages);
 const isCareer = (b: RecordedRequest["body"]): boolean => userText(b).includes("content:1｜");
 const isHealth = (b: RecordedRequest["body"]): boolean => userText(b).includes("content:5｜");
-const json = (o: unknown, extra: Partial<Script> = {}): Script => ({ blocks: [{ type: "text", text: JSON.stringify(o) }], usage: { input: 1000, output: 50 }, ...extra });
+/** 契約形狀（陣列）→ 模型實際交的形狀（編號欄位，見 prompt.ts 的 OVERVIEW_OUTPUT_SCHEMA） */
+const asSlots = (o: any): unknown => {
+  if (typeof o !== "object" || o === null) return o;
+  const slots = (xs: unknown, p: string) => (Array.isArray(xs) ? Object.fromEntries(xs.map((x, i) => [`${p}${i + 1}`, x])) : xs);
+  return { ...o, keywords: slots(o.keywords, "k"), points: slots(o.points, "p"), quotes: slots(o.quotes, "q") };
+};
+const json = (o: unknown, extra: Partial<Script> = {}): Script => ({ blocks: [{ type: "text", text: JSON.stringify(asSlots(o)) }], usage: { input: 1000, output: 50 }, ...extra });
 const CAREER_OK = { prose: "事業宜穩定發展，守住手上的位置比四處冒進更有利，按部就班累積。", keywords: ["穩定", "守成"], points: ["宜守成", "挑穩定的平臺"], quotes: ["content:1", "content:4"] };
 const HEALTH_OK = { prose: "生活作息是這張盤最要顧好的地方，規律的步調能讓精神與體力都更平穩。", keywords: ["作息"], points: ["作息要規律"], quotes: ["content:5"] };
 const careerScript = (o: unknown = CAREER_OK, extra: Partial<Script> = {}): Script => ({ ...json(o, extra), match: isCareer });
@@ -246,6 +252,13 @@ describe("自動生成一張盤", () => {
       expect(q.body).not.toHaveProperty("thinking");
       expect(q.body).not.toHaveProperty("tools");
       expect((q.body.output_config as any).format.type).toBe("json_schema");
+      // 數量上限放在格式裡：json_schema 不支援 maxItems，所以三個清單是編號欄位，模型交不出超過上限的那一個
+      const props = (q.body.output_config as any).format.schema.properties;
+      for (const [field, prefix, max] of [["keywords", "k", 3], ["points", "p", 3], ["quotes", "q", 2]] as const) {
+        expect(props[field].type, field).toBe("object");
+        expect(Object.keys(props[field].properties), field).toEqual(Array.from({ length: max }, (_, i) => `${prefix}${i + 1}`));
+        expect(props[field].additionalProperties, field).toBe(false);
+      }
       expect(q.body.system).toBe(OVERVIEW_SYSTEM_PROMPT);
       expect(q.body.messages).toHaveLength(1);
       // 倪師層關閉（測試預設）：倪師單元 content:2 不在讀本

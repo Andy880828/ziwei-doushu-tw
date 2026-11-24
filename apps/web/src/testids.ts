@@ -64,6 +64,13 @@ export const TID = {
   cardFollowUp: 'card-follow-up',
   /** 空狀態的起手問題 */
   starterQuestion: 'starter-question',
+  // P6-W9a（對話區；talkTool 已無元素：工具步驟不再列在畫面上，W9 改完 e2e 後刪）
+  /** 回答進行中的呼吸墨點（aria-hidden，沒有文字） */
+  talkPending: 'talk-pending',
+  /** 只給報讀器的進度（role=status，只報最新一個工具步驟） */
+  talkProgress: 'talk-progress',
+  /** 訪客狀態：要先登入或註冊 */
+  talkGuest: 'talk-guest',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

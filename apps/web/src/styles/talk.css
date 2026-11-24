@@ -53,25 +53,33 @@
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* 指盤紀錄：註記橘的小方塊，對應盤上的 AI 註記 */
-.talk-tool {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-1-5);
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
+/* 回答進行中：一顆不帶文字的墨點在呼吸（工具步驟不列在畫面上，見 ChatPanel 檔頭）。
+   reduced-motion 下靜止（全域規則只把時間歸零，無限循環的動畫要明確關掉）。 */
+.talk-pending {
+  display: block;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  margin-block: var(--spacing-2);
+  margin-inline-start: var(--spacing-1);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: var(--ziwei-ink-1);
+  animation: talk-ink-breathe calc(var(--duration-slow) * 5) var(--ease-standard) infinite alternate;
 }
-.talk-tool-key {
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border: 1px solid var(--ziwei-annotation);
-  background: var(--ziwei-annotation-wash);
-  opacity: 0.5;
-  transition: opacity var(--duration-fast) var(--ease-entrance);
+@keyframes talk-ink-breathe {
+  from {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1);
+  }
 }
-.talk-tool[data-done] .talk-tool-key {
-  opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .talk-pending {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 .talk-answer[data-status='cancelled'] .talk-text {
   color: var(--color-text-secondary);
@@ -79,36 +87,107 @@
 .talk-question {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-inline-start: 2px solid var(--color-accent);
-  border-radius: var(--radius-inner);
-  background: var(--color-background-surface);
+  gap: var(--spacing-3);
 }
+/* 反問直接寫在紙上：沒有框、沒有側條，問題用楷體 */
 .talk-question-text {
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2);
-  align-items: baseline;
-}
-.talk-question-tag {
-  font-size: var(--text-supporting-size);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-accent);
+  max-inline-size: 38em;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-lg);
+  line-height: 1.6;
+  color: var(--ziwei-ink-1);
 }
 .talk-question-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+/* 墨點形按鈕（反問的選項）：濃墨底、紙色字、不規則的墨形 */
+.talk-ink-btn,
+.talk-send {
+  padding: var(--spacing-1-5) var(--spacing-3);
+  border: 0;
+  border-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
+  background: var(--ziwei-ink-1);
+  color: var(--ziwei-paper);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.talk-ink-btn:hover:not(:disabled),
+.talk-send:hover:not(:disabled) {
+  opacity: 0.85;
+}
+.talk-ink-btn:disabled,
+.talk-send:disabled {
+  background: var(--ziwei-ink-5);
+  color: var(--ziwei-ink-3);
+  cursor: not-allowed;
+}
+.talk-ink-btn:focus-visible,
+.talk-send:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: 2px;
+}
+/* 停止：淡墨圈、不填滿（不是主要動作） */
+.talk-send[data-stop] {
+  background: transparent;
+  color: var(--ziwei-ink-1);
+  box-shadow: inset 0 0 0 1.5px var(--ziwei-ink-2);
+}
+
+/* 「問這張盤」：只有一條濃墨底線，沒有外框與圓角（草圖 r2-pick 的 .ask）。
+   ChatComposer 的外觀由 Astryx 的 atomic class 畫在第一層 div（body）上，這裡用結構選擇器蓋掉；
+   多一層 .talk-chat（ChatPanel 的根，桌機欄與手機 sheet 都有）是為了勝過它 hover／focus 狀態的選擇器。 */
+.talk-chat .talk-composer > div {
+  border: 0;
+  border-block-end: 3px solid var(--ziwei-ink-1);
+  border-radius: 0 0 3px 2px;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+  /* 草圖是一行：字在左、墨點送出鈕在右（Astryx 預設是輸入列在上、按鈕列在下） */
+  flex-direction: row;
   align-items: flex-end;
   gap: var(--spacing-2);
+}
+.talk-chat .talk-composer > div > div:first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.talk-chat .talk-composer > div:hover,
+.talk-chat .talk-composer > div:focus-within {
+  background: transparent;
+  box-shadow: none;
 }
 .talk-gate {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spacing-3);
+}
+.talk-guest {
+  gap: var(--spacing-2);
+}
+.talk-guest-text {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  line-height: 1.7;
+  color: var(--ziwei-ink-1);
+}
+/* 該做的事（登入或註冊）是一道濃墨底線，跟追問的底線按鈕同一種手勢 */
+.talk-guest-link {
+  margin-inline: var(--spacing-0-5);
+  color: var(--ziwei-ink-1);
+  font-weight: var(--font-weight-bold);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  text-decoration-color: var(--ziwei-ink-1);
 }
 
 /* ---------- 小結卡（A2UI；沒有卡片框） ----------
@@ -137,8 +216,11 @@
 .card-palaces {
   display: flex;
   flex-direction: column;
+  gap: var(--spacing-1);
 }
 .card-palace {
+  /* 編號後面的花青暈（z-index -1）要落在這一列之內、墨點之下 */
+  isolation: isolate;
   inline-size: 100%;
   display: flex;
   align-items: baseline;
@@ -151,9 +233,22 @@
   cursor: pointer;
   font: inherit;
 }
-.card-palace:hover,
-.card-palace[data-focused] {
-  background: var(--ziwei-annotation-wash);
+/* hover 只讓宮名轉濃；選中（data-focused，只會有一個）才在編號墨點後面暈一團花青。
+   兩者不可共用同一個樣式：W7 時 hover 與選中都是整列灰藍底，滑鼠停在別列就像兩列同時選中。 */
+.card-palace:hover .card-palace-name {
+  color: var(--ziwei-ink-1);
+}
+.card-palace[data-focused] .card-palace-name {
+  color: var(--ziwei-ink-1);
+}
+.card-palace[data-focused] .card-palace-no::before {
+  content: '';
+  position: absolute;
+  inset: -80%;
+  z-index: -1;
+  border-radius: 50%;
+  /* 濕墨的暈：中心濃、邊緣化開；只到列高之內，相鄰列不會連成一塊 */
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ziwei-huaqing) 55%, transparent), var(--ziwei-huaqing-wash) 60%, transparent);
 }
 .card-palace:focus-visible,
 .card-followup:focus-visible,
@@ -168,6 +263,7 @@
   display: inline-grid;
   place-items: center;
   align-self: center;
+  position: relative;
   border-radius: 46% 54% 50% 50%;
   background: var(--ziwei-annotation);
   color: var(--ziwei-on-fill);

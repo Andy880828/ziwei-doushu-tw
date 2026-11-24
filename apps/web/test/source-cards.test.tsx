@@ -1,12 +1,16 @@
 // P6-W7 小結卡：activity → 卡片（事件重播與重整還原）、點宮位籤改盤面狀態、盤上的編號、有反問待答時追問停用、
 // 陌生的元件名不畫、一個單元取不到只壞那一則。檔名沿用舊的出處卡測試（那個面板已被小結卡取代）。
+import {readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {useState} from 'react';
 import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {BaseEvent} from '@ag-ui/core';
 import {A2UI_SURFACE_ACTIVITY_TYPE, DATASET_V4_DISPLAY_NAME, SUMMARY_CARD_CATALOG_ID, toA2uiOperations} from '@ziwei/contracts';
 import type {SourceCardsResponse} from '@ziwei/contracts';
-import {SegmentText, ChatPanel} from '../src/agent/ChatPanel';
+import {SegmentText, ChatPanel, progressText} from '../src/agent/ChatPanel';
+import {TalkSection} from '../src/agent/TalkSection';
 import {chatReducer, emptyChat, latestCardPalaces} from '../src/agent/chat-state';
 import type {ChatAction, ChatState} from '../src/agent/chat-state';
 import {chatFromConversation} from '../src/agent/transcript';
@@ -15,6 +19,10 @@ import {defaultBoardState} from '../src/chart/board-state';
 import type {BoardState} from '../src/chart/board-state';
 import {TID} from '../src/testids';
 import {CHART} from './fixture';
+
+// 訪客狀態要假的登入狀態；其餘測試不經過 useAuth
+const authMock = vi.hoisted(() => ({value: {auth: {kind: 'anonymous'}, refresh: () => {}, quota: {kind: 'unknown'}, refreshQuota: () => {}} as unknown}));
+vi.mock('../src/account/auth', () => ({useAuth: () => authMock.value}));
 
 afterEach(() => {
   cleanup();
@@ -182,6 +190,100 @@ describe('小結卡畫面', () => {
     fireEvent.click(starters[0]!);
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect((bodies[0] as {messages: {content: string}[]}).messages[0]!.content).toBe(starters[0]!.textContent);
+  });
+});
+
+// P6-W9a 對話區：工具步驟不列在畫面上、輸入框與送出鈕、宮位籤只有一個選中、反問寫在紙上、訪客連結
+const running = (actions: ChatAction[]): ChatState =>
+  [{type: 'user-sent', id: 'u1', text: '看事業'} as ChatAction, ev({type: 'RUN_STARTED', threadId: 't', runId: 'r1'}), ...actions].reduce(chatReducer, emptyChat());
+const LOOKUP = [ev({type: 'TOOL_CALL_START', toolCallId: 'toolu_l', toolCallName: 'lookup_readings'}), ev({type: 'TOOL_CALL_ARGS', toolCallId: 'toolu_l', delta: '{"topic":"career"}'})];
+
+describe('P6-W9a 對話區', () => {
+  it('進行中：只有一顆不帶文字的墨點；工具步驟不在畫面上，只在報讀器的 live region 報最新一步', () => {
+    const s = running(LOOKUP);
+    expect(s.phase).toBe('running');
+    render(<Harness initial={s} />);
+    const dot = screen.getByTestId(TID.talkPending);
+    expect(dot.getAttribute('aria-hidden')).toBe('true');
+    expect(dot.textContent).toBe('');
+    expect(screen.queryAllByTestId(TID.talkTool)).toHaveLength(0);
+    const progress = screen.getByTestId(TID.talkProgress);
+    expect(progress.getAttribute('role')).toBe('status');
+    expect(progress.textContent).toBe('查詢「事業職業」的斷語…');
+    // 畫面上沒有工具說明，也沒有「AI」名牌
+    expect(screen.getByTestId(TID.talkAnswer).textContent ?? '').not.toContain('查詢');
+    expect(screen.queryByText('AI', {exact: true})).toBeNull();
+  });
+
+  it('完成後：墨點消失、live region 清空、不留步驟清單', () => {
+    stubFetch(200, OK);
+    render(<Harness initial={replay([activityEvent()])} />);
+    expect(screen.queryByTestId(TID.talkPending)).toBeNull();
+    expect(screen.getByTestId(TID.talkProgress).textContent).toBe('');
+    expect(screen.getByTestId(TID.talkAnswer).textContent).not.toMatch(/整理「|查詢「/);
+  });
+
+  it('progressText：還沒呼叫工具是「正在解讀」，不在進行中是空字串', () => {
+    expect(progressText(running([]).items, true, 'taiwan')).toBe('正在解讀');
+    expect(progressText(running(LOOKUP).items, false, 'taiwan')).toBe('');
+  });
+
+  it('送出鈕的名稱是「送出」，沒有內容時停用；進行中換成「停止」', () => {
+    const {unmount} = render(<Harness initial={emptyChat()} />);
+    expect((screen.getByRole('button', {name: '送出'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', {name: '傳送'})).toBeNull();
+    unmount();
+    render(<Harness initial={running(LOOKUP)} />);
+    expect(screen.queryByRole('button', {name: '送出'})).toBeNull();
+    expect((screen.getByRole('button', {name: '停止'}) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('宮位籤：任何時候只有一個選中（aria-pressed 與 data-focused 同一份狀態）', () => {
+    stubFetch(200, OK);
+    render(<Harness initial={replay([activityEvent()])} />);
+    const pressed = () =>
+      screen
+        .getAllByTestId(TID.cardPalace)
+        .filter((t) => t.getAttribute('aria-pressed') === 'true' || t.hasAttribute('data-focused'))
+        .map((t) => t.getAttribute('data-palace'));
+    expect(pressed()).toEqual(['ming']);
+    for (const palace of ['guanlu', 'ming', 'guanlu']) {
+      fireEvent.click(screen.getAllByTestId(TID.cardPalace).find((t) => t.getAttribute('data-palace') === palace)!);
+      expect(pressed()).toEqual([palace]);
+    }
+  });
+
+  it('宮位籤的樣式：hover 不可與選中共用同一條規則（W7 兩列同時像選中的根因），也不再鋪整列底色', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'styles', 'talk.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({sel: m[1]!.trim(), body: m[2]!}));
+    const palaceRules = rules.filter((r) => r.sel.includes('.card-palace'));
+    // 空跑防護：真的讀到選中的規則
+    expect(palaceRules.some((r) => r.sel.includes('[data-focused]'))).toBe(true);
+    expect(palaceRules.filter((r) => r.sel.includes(':hover') && r.sel.includes('[data-focused]'))).toEqual([]);
+    const rowFill = palaceRules.filter((r) => r.sel.split(',').some((x) => /^\.card-palace(:hover|\[data-focused\])$/.test(x.trim())) && /background/.test(r.body));
+    expect(rowFill).toEqual([]);
+  });
+
+  it('反問：沒有「AI 反問」標籤，選項是名稱不變的按鈕，問題用楷體寫在紙上', () => {
+    const s: ChatState = {
+      ...emptyChat(),
+      phase: 'awaiting-answer',
+      pending: [{id: 'q1', reason: 'ask_user'}],
+      items: [{kind: 'question', id: 'q1', question: '2015 年有換工作嗎？', options: ['有', '沒有'], answer: null}],
+    };
+    render(<Harness initial={s} />);
+    const group = screen.getByRole('group', {name: 'AI 的反問'});
+    expect(group.textContent).not.toContain('AI 反問');
+    expect(within(group).getByText('2015 年有換工作嗎？').className).toBe('talk-question-text');
+    for (const name of ['有', '沒有', '不回答']) expect((within(group).getByRole('button', {name}) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('訪客：「登入或註冊」是連到 /account 的連結，並說清楚要做什麼', () => {
+    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof TalkSection>[0]['session'];
+    render(<TalkSection session={session} board={defaultBoardState(CHART)} setBoard={() => {}} />);
+    const guest = screen.getByTestId(TID.talkGuest);
+    expect(within(guest).getByRole('link', {name: '登入或註冊'}).getAttribute('href')).toBe('/account');
+    expect(guest.textContent).toContain('保存命盤');
   });
 });
 

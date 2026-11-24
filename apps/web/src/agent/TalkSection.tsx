@@ -18,6 +18,7 @@ import {emptyChat} from './chat-state';
 import type {ChatState} from './chat-state';
 import {ChatPanel} from './ChatPanel';
 import {chatFromConversation} from './transcript';
+import {TID} from '../testids';
 
 /** 命盤名稱的上限（apps/api charts.controller.ts 的 nameSchema） */
 const CHART_NAME_MAX = 60;
@@ -147,9 +148,16 @@ export function TalkSection({session, board, setBoard}: TalkSectionProps) {
   }
   if (auth.kind === 'anonymous') {
     return (
-      <div className="talk-gate">
-        <Text display="block">
-          AI 解讀要先<Link href="/account">登入或註冊</Link>並保存這張命盤。新帳號要等管理員核可 AI 額度；排盤不需要登入。
+      <div className="talk-gate talk-guest" data-testid={TID.talkGuest}>
+        <p className="talk-guest-text">
+          想請 AI 解讀這張盤，先
+          <Link href="/account" className="talk-guest-link">
+            登入或註冊
+          </Link>
+          ，再保存命盤。
+        </p>
+        <Text type="supporting" color="secondary" display="block">
+          新帳號要等管理員開通 AI 額度；看盤不需要登入。
         </Text>
       </div>
     );

@@ -82,7 +82,10 @@ export const shuimoTheme = defineTheme({
       base: {
         ':is([aria-disabled="true"]):not([aria-busy="true"])': {opacity: '1', color: 'var(--color-text-disabled)'},
       },
+      // 主要動作（排盤、登入、註冊…）是一顆不規則的墨點，不是圓角矩形（草圖 r2-pick 的「送出」）。
       'variant:primary': {
+        borderRadius: '40% 60% 55% 45% / 60% 50% 50% 40%',
+        paddingInline: 'var(--spacing-5)',
         ':is([aria-disabled="true"]):not([aria-busy="true"])': {
           backgroundColor: 'var(--color-background-muted)',
           boxShadow: 'inset 0 0 0 1px var(--color-border-emphasized)',

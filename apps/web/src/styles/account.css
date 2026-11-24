@@ -11,10 +11,12 @@
   gap: var(--spacing-3);
   max-inline-size: 24rem;
 }
+/* 文字鈕沒有底色塊，按鈕之間的距離要靠間距撐開 */
 .account-form-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
+  align-items: center;
+  gap: var(--spacing-5);
 }
 .chart-row-main {
   display: flex;
@@ -28,7 +30,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--spacing-2);
+  gap: var(--spacing-2) var(--spacing-4);
 }
 .dialog-body {
   display: flex;
@@ -47,7 +49,8 @@
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-5);
 }
 .account-page {
   max-width: 40rem;

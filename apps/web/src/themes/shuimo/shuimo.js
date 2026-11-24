@@ -430,6 +430,8 @@ export const shuimoTheme = {
         }
       },
       "variant:primary": {
+        "borderRadius": "40% 60% 55% 45% / 60% 50% 50% 40%",
+        "paddingInline": "var(--spacing-5)",
         ":is([aria-disabled=\"true\"]):not([aria-busy=\"true\"])": {
           "backgroundColor": "var(--color-background-muted)",
           "boxShadow": "inset 0 0 0 1px var(--color-border-emphasized)"

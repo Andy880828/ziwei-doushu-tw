@@ -61,6 +61,10 @@ const PAIRS: readonly Pair[] = [
   {fg: 'onFill', bg: 'sihuaKe', min: GRAPHIC, use: '科圓點裡的字'},
   {fg: 'onFill', bg: 'sihuaJi', min: GRAPHIC, use: '忌圓點裡的字'},
   {fg: 'onFill', bg: 'huaqing', min: TEXT, use: 'AI 註記編號圓點裡的字'},
+  // P6-W9b 控制件（base.css、chart-page.css）：沒有底色塊之後，狀態全靠字色、墨線、墨點與底線
+  {fg: 'secondary', bg: 'paper', min: TEXT, use: '開關（關）、分段控制未選中的字'},
+  {fg: 'ink1', bg: 'paper', min: GRAPHIC, use: '開關（開）的墨線、分段控制的選中墨點、聚焦的輸入框底線'},
+  {fg: 'ink4', bg: 'paper', min: GRAPHIC, use: '輸入框底線、文字鈕底線'},
 ];
 
 describe('水墨主題對比守門', () => {

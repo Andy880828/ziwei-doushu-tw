@@ -74,6 +74,31 @@
 .board-tools > :last-child:not(.legend) {
   margin-inline-start: auto;
 }
+/* 開關＝文字：關著是次要字色，開著轉焦墨、字下一條墨線（同導覽列「目前頁」）。不只靠顏色：線本身就是狀態。 */
+.ink-switch {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  border-radius: 0 0 3px 1px;
+  padding: var(--spacing-1) 0 var(--spacing-0-5);
+  font: inherit;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-base);
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.ink-switch:hover {
+  color: var(--ziwei-ink-1);
+}
+.ink-switch[aria-checked='true'] {
+  color: var(--ziwei-ink-1);
+  border-block-end-color: var(--ziwei-ink-1);
+}
 .legend {
   margin: 0;
   padding: 0;
@@ -289,7 +314,7 @@
 @media (max-width: 60rem) {
   .chart-page {
     --board-size: 100%;
-    /* 讓最低一格的 sheet 露出時，時間軸不被蓋住 */
-    padding-block-end: 9rem;
+    /* 收起的 sheet 有多高，頁底就留多高（值由 ChartViewScreen 的 SHEET_PEEK 給）：時間軸捲得到 sheet 上方 */
+    padding-block-end: calc(var(--sheet-peek) + var(--spacing-4));
   }
 }

@@ -66,6 +66,13 @@ export const INK_UNKNOWN: InkStep = 3;
 /** 輔煞星、雜曜、借星不依亮度（v4 只有十四主星有亮度），固定墨階 */
 export const INK_BY_TIER = {aux: 2, misc: 4, borrowed: 4} as const satisfies Readonly<Record<string, InkStep>>;
 
+/**
+ * 暗色（墨底）時改用的墨階：只列與亮色不同的層級。
+ * 墨底上的淺字比紙上的深字更「跳」（P6-W5 記下：暗色下輔星比落陷主星醒目），輔煞星在暗色降一階（濃 → 重）；
+ * 主星依亮度的對應不分亮暗，亮度的層次不會因為換模式而改變。
+ */
+export const INK_DARK_BY_TIER: Readonly<Partial<Record<keyof typeof INK_BY_TIER, InkStep>>> = {aux: 3};
+
 /** 主星依亮度取墨階（照 DISPLAYED_BRIGHTNESS_TABLE 讀同一套表，與畫面上的亮度字一致） */
 export function majorInk(star: Pick<ChartStarDto, 'brightnessUpstream' | 'brightnessV4'>, source: BrightnessSource = DISPLAYED_BRIGHTNESS_TABLE): InkStep {
   if (source === 'upstream') return star.brightnessUpstream === null ? INK_UNKNOWN : INK_BY_LEVEL[star.brightnessUpstream];
@@ -80,4 +87,10 @@ export function starInk(star: ChartStarDto, tier: 'major' | 'aux' | 'misc', isBo
   if (isBorrowed) return INK_BY_TIER.borrowed;
   if (tier === 'major') return majorInk(star);
   return INK_BY_TIER[tier];
+}
+
+/** 暗色時的墨階；與亮色相同就回 null（畫面上不加 data-ink-dark） */
+export function starInkDark(tier: 'major' | 'aux' | 'misc', isBorrowed: boolean): InkStep | null {
+  if (isBorrowed || tier === 'major') return null;
+  return INK_DARK_BY_TIER[tier] ?? null;
 }

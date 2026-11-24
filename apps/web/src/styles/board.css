@@ -167,6 +167,10 @@
 .star[data-ink='4'] {
   color: var(--ziwei-ink-4);
 }
+/* 暗色另一階（data-ink-dark，對應表 INK_DARK_BY_TIER 也在 brightness.ts）：亮色仍取 data-ink 那一階 */
+.star[data-ink='2'][data-ink-dark='3'] {
+  color: light-dark(var(--ziwei-ink-2), var(--ziwei-ink-3));
+}
 /* 淡墨只過「大字 3:1」：雜曜是小字，淡墨換成內文等級的次要字色（仍比輔星淡） */
 .star-misc[data-ink='4'] {
   color: var(--color-text-secondary);
@@ -384,7 +388,12 @@
   place-items: center;
 }
 
+/* 中宮的字比照草圖只留四行加一行小字。乾筆三方四正線會從中宮穿過（線的路徑不改），
+   所以字帶一圈紙色的暈（text-shadow 疊幾層同色、不偏移），線經過時字仍讀得出來。 */
 .center {
+  --center-halo:
+    0 0 var(--spacing-0-5) var(--ziwei-paper), 0 0 var(--spacing-1) var(--ziwei-paper), 0 0 var(--spacing-1-5) var(--ziwei-paper),
+    0 0 var(--spacing-2) var(--ziwei-paper);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -392,16 +401,11 @@
   gap: var(--spacing-3);
   font-size: var(--text-supporting-size);
   color: var(--ziwei-ink-3);
+  text-shadow: var(--center-halo);
 }
 .center p,
 .center dl {
   margin: 0;
-}
-.center-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-1);
 }
 .center-title {
   font-family: var(--ziwei-font-kai);
@@ -413,52 +417,66 @@
   font-family: var(--ziwei-font-kai);
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--ziwei-ink-1);
-}
-.center-facts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--spacing-1) var(--spacing-4);
-}
-.center-facts div,
-.center-birth div {
-  display: flex;
-  justify-content: center;
-  gap: var(--spacing-2);
-}
-.center dt {
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.center dd {
-  margin: 0;
-  min-width: 0;
 }
 .center-pillars {
   border-collapse: collapse;
-  inline-size: 100%;
-  max-inline-size: 16rem;
   text-align: center;
 }
-.center-pillars th {
-  font-weight: var(--font-weight-normal);
-  color: var(--color-text-secondary);
-}
 .center-pillars td {
+  padding-inline: var(--spacing-2);
   font-family: var(--ziwei-font-kai);
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
   letter-spacing: 0.06em;
-  color: var(--ziwei-ink-1);
+  color: var(--ziwei-ink-2);
+}
+/* 出生一行、命主身主一行、小字一行：每項是一組 dt／dd，排成一行；出生與小字的項與項之間用中點隔開 */
+.center-birth,
+.center-facts,
+.center-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: var(--spacing-1);
+  font-variant-numeric: tabular-nums;
+}
+.center-item {
+  display: inline-flex;
+  gap: var(--spacing-1);
+  white-space: nowrap;
+}
+/* 出生那一行用中點隔開（草圖「…辰時・農曆五月廿三」）；小字行會折行，中點會落在行首，所以只用間距 */
+.center-birth {
+  column-gap: 0;
+}
+.center-birth .center-item + .center-item::before {
+  content: '・';
+  color: var(--color-text-secondary);
+}
+.center-facts {
+  column-gap: var(--spacing-4);
+}
+.center-meta {
+  column-gap: var(--spacing-3);
+}
+.center dt {
+  color: var(--color-text-secondary);
+}
+.center dd {
+  margin: 0;
 }
 .center-birth {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
-  font-variant-numeric: tabular-nums;
+  color: var(--ziwei-ink-2);
+}
+/* 換算細節：最小的一行；次要字色是內文等級（≥ 4.5），字小也讀得到 */
+.center-meta {
+  font-size: var(--font-size-2xs);
   color: var(--color-text-secondary);
+}
+.center-meta + .center-meta {
+  margin-block-start: calc(var(--spacing-2) * -1);
 }
 
 /* 中等寬度（盤寬小於 48rem）：主星降一級 */
@@ -526,6 +544,19 @@
   .center-title,
   .center-pillars td {
     font-size: var(--font-size-sm);
+  }
+  .center-pillars td {
+    padding-inline: var(--spacing-1);
+  }
+  .center-meta {
+    font-size: var(--font-size-3xs);
+  }
+  /* 窄盤的出生行一定會折：改用間距，不讓中點落在行首 */
+  .center-birth {
+    column-gap: var(--spacing-2);
+  }
+  .center-birth .center-item + .center-item::before {
+    content: none;
   }
   .center-ju {
     font-size: var(--font-size-base);

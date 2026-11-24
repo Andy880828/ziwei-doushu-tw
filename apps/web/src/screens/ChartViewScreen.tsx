@@ -1,12 +1,11 @@
 import {useCallback, useEffect, useState} from 'react';
-import type {Dispatch, SetStateAction} from 'react';
+import type {CSSProperties, Dispatch, SetStateAction} from 'react';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Layout, LayoutPanel} from '@astryxdesign/core/Layout';
 import {Link} from '@astryxdesign/core/Link';
 import {useResizable} from '@astryxdesign/core/Resizable';
-import {Switch} from '@astryxdesign/core/Switch';
 import {Text} from '@astryxdesign/core/Text';
 import {SIHUA} from '@ziwei/domain';
 import type {BranchId} from '@ziwei/domain';
@@ -60,10 +59,28 @@ function MarksCaption({chart, view, state}: {chart: ChartDto; view: LayerView; s
 const NARROW_QUERY = '(max-width: 60rem)';
 
 /**
- * 手機 sheet 的三個高度：露出輸入框一行、半高、全高。BottomSheet 的最高一格就是它自己的 height，
+ * 手機 sheet 的三個高度：收起、半高、全高。BottomSheet 的最高一格就是它自己的 height，
  * 所以用「目前這一格」當 height、比它低的當 snapPoints；使用者在範圍內可以拖，要更高時用標題列的按鈕或聚焦輸入框。
+ * 收起＝把手（sheet 內容上緣的留白）加「AI 解讀／展開」那一列，不露出半截內容；頁面底部留同樣高度（--sheet-peek），
+ * 時間軸捲得到 sheet 上方。全高＝視窗扣掉頁首，頂端停在導覽列下方。
  */
-const SHEET_STOPS = ['120px', '50%', '92%'] as const;
+const SHEET_PEEK = '64px';
+const SHEET_HALF = '50%';
+const sheetFull = (navHeight: number): string => `calc(100dvh - ${navHeight}px)`;
+
+/** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變 */
+function useBannerHeight(enabled: boolean): number {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const el = document.querySelector('header');
+    if (el === null) return;
+    const ro = new ResizeObserver(() => setH(el.getBoundingClientRect().height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled]);
+  return h;
+}
 
 function useIsNarrow(): boolean {
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
@@ -83,13 +100,25 @@ interface BoardToolsProps {
   reveal: ReturnType<typeof useReveal>;
 }
 
+/**
+ * 盤上的開關：文字本身就是開關，開著時字下一條墨線（與導覽列「目前頁」同一個文法），不畫 iOS 式的藥丸。
+ * 原生 button 加 role=switch：空白鍵與 Enter 都會切換，名稱就是字本身。
+ */
+function InkSwitch({label, on, onToggle}: {label: string; on: boolean; onToggle: () => void}) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="ink-switch" onClick={onToggle}>
+      {label}
+    </button>
+  );
+}
+
 /** 盤上方一列：兩個開關、四化圖例（四個色點加字）、安星順序的兩個動作。安星進度只給報讀器 */
 function BoardTools({board, setBoard, chart, reveal}: BoardToolsProps) {
   const current = reveal.steps[Math.max(reveal.state.step, 0)]!;
   return (
     <div className="board-tools">
-      <Switch label="三方四正" size="sm" value={board.sanfang !== null} onChange={() => setBoard((s) => toggleSanfang(s, chart))} />
-      <Switch label="四化路徑" size="sm" value={board.sihuaPath !== null} onChange={() => setBoard((s) => toggleSihuaPath(s, chart))} />
+      <InkSwitch label="三方四正" on={board.sanfang !== null} onToggle={() => setBoard((s) => toggleSanfang(s, chart))} />
+      <InkSwitch label="四化路徑" on={board.sihuaPath !== null} onToggle={() => setBoard((s) => toggleSihuaPath(s, chart))} />
       <ul className="legend" aria-label="四化圖例">
         {SIHUA.map((h) => (
           <li key={h.id}>
@@ -152,6 +181,9 @@ function ChartView({session}: {session: ChartSession}) {
   const rz = useResizable({defaultSize: 440, minSize: 320, maxSize: 640, collapsible: true});
   const [sheetOpen, setSheetOpen] = useState(true);
   const [stop, setStop] = useState(0);
+  const bannerHeight = useBannerHeight(narrow);
+  const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
+  const fullStop = sheetStops.length - 1;
 
   const onSelectLayer = (layer: BoardTimeLayer) => setBoard((s) => selectTimeLayer(s, layer, chart, timeLayers));
 
@@ -177,7 +209,7 @@ function ChartView({session}: {session: ChartSession}) {
   );
 
   return (
-    <div className="page chart-page" data-narrow={narrow || undefined}>
+    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK} as CSSProperties}>
       <h1 className="visually-hidden">命盤與解讀</h1>
       {narrow ? (
         <>
@@ -187,19 +219,19 @@ function ChartView({session}: {session: ChartSession}) {
               isOpen
               onOpenChange={setSheetOpen}
               label="AI 解讀"
-              height={SHEET_STOPS[stop]!}
+              height={sheetStops[stop]!}
               hasScrim={false}
-              {...(stop > 0 ? {snapPoints: SHEET_STOPS.slice(0, stop)} : {})}
+              {...(stop > 0 ? {snapPoints: sheetStops.slice(0, stop)} : {})}
               padding={4}
             >
-              <div onFocusCapture={(e) => (e.target as HTMLElement).closest('[contenteditable], input, textarea') && setStop(SHEET_STOPS.length - 1)}>
+              <div onFocusCapture={(e) => (e.target as HTMLElement).closest('[contenteditable], input, textarea') && setStop(fullStop)}>
                 <TalkColumn
                   session={session}
                   board={board}
                   setBoard={setBoard}
                   view={view}
                   detailBranch={detailBranch}
-                  action={{label: stop === SHEET_STOPS.length - 1 ? '縮小' : '展開', onClick: () => setStop((i) => (i === SHEET_STOPS.length - 1 ? 0 : i + 1))}}
+                  action={{label: stop === fullStop ? '縮小' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
                 />
               </div>
             </BottomSheet>

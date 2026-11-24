@@ -738,6 +738,12 @@
     color: var(--color-text-disabled);
   }
 
+  .astryx-button[data-variant="primary"] {
+    border-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
+    padding-inline: var(--spacing-5);
+    --_button-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
+  }
+
   .astryx-button[data-variant="primary"]:is([aria-disabled="true"]):not([aria-busy="true"]) {
     background-color: var(--color-background-muted);
     box-shadow: inset 0 0 0 1px var(--color-border-emphasized);

@@ -17,7 +17,9 @@ import {
 } from '../src/chart/board-state';
 import {toWire} from '../src/agent/ui-state';
 import {ALL_BRIGHTNESSES, BRIGHTNESSES, BRIGHTNESS_TONES} from '@ziwei/domain';
-import {INK_BY_LEVEL, INK_BY_TIER, INK_BY_TONE, INK_UNKNOWN, majorInk, starInk} from '../src/chart/brightness';
+import {INK_BY_LEVEL, INK_BY_TIER, INK_BY_TONE, INK_DARK_BY_TIER, INK_UNKNOWN, majorInk, starInk, starInkDark} from '../src/chart/brightness';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import type {BoardState} from '../src/chart/board-state';
 import {sanfangOf} from '../src/chart/relations';
 import {chartRevealKey, isPending, revealAdvance, revealDone, revealStart, revealSteps, starStep} from '../src/chart/reveal';
@@ -281,5 +283,34 @@ describe('墨分五色：亮度 → 墨階對應表', () => {
     }
     const aux = CHART.palaces.flatMap((p) => p.auxStars)[0]!;
     expect(starInk(aux, 'aux', false)).toBe(INK_BY_TIER.aux);
+  });
+});
+
+describe('暗色墨階（P6-W9b：墨底上輔煞星降一階）', () => {
+  // 這個檔在 jsdom 環境，import.meta.url 不是 file:，改用 vitest 提供的 __dirname
+  const css = readFileSync(resolve(__dirname, '../src/styles/board.css'), 'utf8');
+
+  it('空跑防護：暗色對應表不是空的，而且只比亮色淡（數字大），不會反過來變搶眼', () => {
+    const entries = Object.entries(INK_DARK_BY_TIER) as [keyof typeof INK_BY_TIER, number][];
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [tier, dark] of entries) expect(dark, tier).toBeGreaterThan(INK_BY_TIER[tier]);
+    expect(Object.values(INK_DARK_BY_TIER)).not.toContain(5);
+  });
+
+  it('每一組（亮色階, 暗色階）在 board.css 都有對應的規則：表改了、樣式沒跟上會紅', () => {
+    for (const [tier, dark] of Object.entries(INK_DARK_BY_TIER) as [keyof typeof INK_BY_TIER, number][]) {
+      const light = INK_BY_TIER[tier];
+      const rule = new RegExp(
+        String.raw`\.star\[data-ink='${light}'\]\[data-ink-dark='${dark}'\]\s*\{\s*color:\s*light-dark\(var\(--ziwei-ink-${light}\),\s*var\(--ziwei-ink-${dark}\)\)`,
+      );
+      expect(css, `${tier} ${light}→${dark}`).toMatch(rule);
+    }
+  });
+
+  it('starInkDark：輔煞星有暗色階；主星、雜曜、借星與亮色相同（null）', () => {
+    expect(starInkDark('aux', false)).toBe(INK_DARK_BY_TIER.aux);
+    expect(starInkDark('major', false)).toBeNull();
+    expect(starInkDark('misc', false)).toBeNull();
+    expect(starInkDark('aux', true)).toBeNull();
   });
 });

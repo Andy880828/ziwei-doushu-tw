@@ -11,7 +11,7 @@ import {useId, useMemo, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import type {ChartDto, ChartPalaceDto, ChartStarDto} from '@ziwei/contracts';
 import type {BranchId, PalaceId, SihuaId, StarId} from '@ziwei/domain';
-import {displayedBrightness, starInk} from './brightness';
+import {displayedBrightness, starInk, starInkDark} from './brightness';
 import {branchName, ganzhiName, palaceFullName, palaceName, sihuaFullName, sihuaName, starName} from './labels';
 import type {LayerView} from './time-layers';
 import {BoardOverlay} from './BoardOverlay';
@@ -83,6 +83,7 @@ function StarItem({star, tier, layerSihua, layerPrefix, isBorrowed = false, isPe
       data-star={star.id}
       data-borrowed={isBorrowed || undefined}
       data-ink={starInk(star, tier, isBorrowed)}
+      data-ink-dark={starInkDark(tier, isBorrowed) ?? undefined}
       data-reveal={isPending(starStep(tier, star.id)) ? 'pending' : undefined}
       style={{'--reveal-order': order} as React.CSSProperties}
     >

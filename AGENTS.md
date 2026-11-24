@@ -112,6 +112,8 @@
 - pnpm 預設會擋下 `@astryxdesign/core` 的安裝腳本。不放行也能建置與執行。
 - 主題指定的字型 Figtree 只有名稱、沒有載入，也不含中文。繁體中文字型要自己設定。
 - **不用 npm 的 `shaders` 套件（shaders.com）。** 2026-11-24 實測 4.0.7：只用一個效果也有約 300 KB gzip 的固定底座（每多一個效果只加 1–5 KB），只支援 WebGPU，沒有 WebGPU 時靜默不畫，而且預設取樣向 shaders.com 回報遙測。畫面特效一律是 `apps/web/src/fx/` 裡自己寫的 WebGL2 小 shader（使用者決定），以延遲載入的 chunk 提供，並由能力閘門把關（WebGL2 可用、沒有開「減少動態效果」與省流量）；閘門不成立時不可下載那個 chunk，畫面要以靜態的 SVG／CSS 完整呈現。
+- **測試不可用 CSS class 當選擇器**（含 `.astryx-*` 與 `[class*=…]`）。順序是 ARIA role 加名稱優先，其次 `data-testid`；識別字串只有一個決定點 `apps/web/src/testids.ts`（元件、vitest、e2e 共用），元素的狀態用語意 `data-*`。`apps/web/test/selector-contract.test.ts` 會擋。視覺翻修可以改 class 與 DOM 結構，不可改 testid 的值與那些 `data-*`。
+- 手寫樣式依責任分檔，放 `apps/web/src/styles/`，`index.css` 只負責 import；改哪個畫面就動哪個檔，不要把規則加回 `index.css`。
 - **語義在 SVG，裝飾在 shader。** 四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西不可只存在於 canvas 裡。
 
 ## 帳號與個資

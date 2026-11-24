@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-24T15:23:37.832Z",
+  "generatedAt": "2026-11-24T20:26:52.113Z",
   "title": "Design System: 紫微斗數台灣版",
   "extensions": {
     "colorMeta": {
@@ -463,6 +463,16 @@
         "role": "secondary",
         "displayName": "花青暈（墨底）",
         "canonical": "#6FA3D640"
+      },
+      "error-text": {
+        "role": "tertiary",
+        "displayName": "錯誤字・胭脂",
+        "canonical": "#A1313E"
+      },
+      "error-text-dark": {
+        "role": "tertiary",
+        "displayName": "錯誤字・胭脂（墨底）",
+        "canonical": "#E5BBBB"
       }
     },
     "typographyMeta": {
@@ -472,11 +482,11 @@
       },
       "headline": {
         "displayName": "Headline 楷",
-        "purpose": "中宮五行局、頁面 h1。"
+        "purpose": "中宮五行局、總覽段標、頁面 h1。"
       },
       "title": {
         "displayName": "Title 楷",
-        "purpose": "盤上主星、宮位詳情標題。"
+        "purpose": "「AI 解讀」「逐項看盤」、宮位詳情標題。"
       },
       "quote": {
         "displayName": "Quote 楷",
@@ -484,64 +494,88 @@
       },
       "body": {
         "displayName": "Body 黑",
-        "purpose": "AI 解讀內文與介面本文，行長 ≤ 38em。"
+        "purpose": "AI 解讀、總覽白話、盤邊一行；行長 ≤ 38em。"
       },
       "label": {
         "displayName": "Label 黑",
-        "purpose": "supporting 文字、圖例、時間軸、出處行。"
+        "purpose": "supporting、圖例、出處行、「你問」、時間軸歲數。"
       },
       "caption": {
         "displayName": "Caption 黑",
         "purpose": "亮度字、四化字、宮的歲數與干支、雜曜。"
+      },
+      "board-scale": {
+        "displayName": "盤上字級（寬盤）",
+        "purpose": "盤寬 > 48rem 時以 --board-u 放大：主星 clamp(1.375rem, 2.6u, 2.5rem)、宮名 clamp(1rem, 1.75u, 1.625rem)、輔星 clamp(0.875rem, 1.65u, 1.5rem)、雜曜 clamp(0.75rem, 1.3u, 1.125rem)、小字 clamp(0.6875rem, 1.15u, 1rem)。"
       }
     },
     "shadows": [
       {
         "name": "focus-inset",
         "value": "inset 0 0 0 1px var(--ziwei-ink-2)",
-        "purpose": "使用者聚焦的宮格（濃墨細框，不用花青）。"
+        "purpose": "使用者聚焦的宮格（濃墨細框，不用花青）；AI 指盤時讓開。"
       },
       {
         "name": "underline-focus",
         "value": "0 1px 0 0 var(--ziwei-ink-1)",
-        "purpose": "輸入框聚焦時底線加粗一倍。"
+        "purpose": "輸入框與年份選單聚焦時底線加粗一倍。"
       },
       {
-        "name": "center-halo",
-        "value": "0 0 var(--spacing-0-5) var(--ziwei-paper), 0 0 var(--spacing-1) var(--ziwei-paper), 0 0 var(--spacing-1-5) var(--ziwei-paper), 0 0 var(--spacing-2) var(--ziwei-paper)",
-        "purpose": "中宮文字的紙色暈，讓穿過的三方四正線不打斷閱讀。"
+        "name": "danger-hairline",
+        "value": "inset 0 0 0 1px var(--color-error)",
+        "purpose": "破壞性按鈕的胭脂細框。"
+      },
+      {
+        "name": "popover",
+        "value": "none",
+        "purpose": "彈出層取消 Astryx 陰影，改 1px 清墨（--ziwei-ink-5）細框。"
+      },
+      {
+        "name": "paper-halo",
+        "value": "var(--paper-halo)",
+        "purpose": "有連線經過時宮格文字的紙色暈；另加 3px 紙色 -webkit-text-stroke（paint-order: stroke fill）。"
       }
     ],
     "motion": [
       {
         "name": "duration-fast",
-        "value": "125ms",
-        "purpose": "hover、顏色、可中斷的小狀態。"
+        "value": "var(--duration-fast)",
+        "purpose": "hover、顏色、可中斷的小狀態、換頁舊畫面退場。"
       },
       {
         "name": "duration-medium",
-        "value": "300ms",
-        "purpose": "落墨編號、淡入、四化線位移、時間層命宮框滑動。"
+        "value": "var(--duration-medium)",
+        "purpose": "落墨編號、盤邊一行落墨、淡入、換頁新畫面收清楚、AI 外框淡入。"
       },
       {
         "name": "duration-slow",
-        "value": "700ms",
-        "purpose": "四化線畫出；暈開 ×1.4、乾掉 ×2、呼吸墨點 ×5。"
+        "value": "var(--duration-slow)",
+        "purpose": "四化線畫出、AI 外框滑動、亮暗化開；暈開 ×1.4、乾掉 ×2、呼吸墨點 ×5、安星每步 ×0.6。"
       },
       {
         "name": "ease-standard",
-        "value": "cubic-bezier(0.24, 1, 0.4, 1)",
+        "value": "var(--ease-standard)",
         "purpose": "一般狀態過渡。"
       },
       {
         "name": "ease-entrance",
         "value": "cubic-bezier(0.24, 1, 0.4, 1)",
-        "purpose": "落下與暈開。"
+        "purpose": "落下、暈開、換頁新畫面、亮暗化開。"
       },
       {
         "name": "ease-move",
         "value": "cubic-bezier(0.24, 1, 0.4, 1)",
-        "purpose": "起落點改變時的位移。"
+        "purpose": "時間層命宮框、AI 外框、四化起落點的位移。"
+      },
+      {
+        "name": "reveal-total",
+        "value": "約 2.8–3.4s（+ fx 約 0.8s）",
+        "purpose": "安星落墨從掛上到落定；同分頁只自動播第一次，減少動態時不播。"
+      },
+      {
+        "name": "view-transition",
+        "value": "page: fade-out fast + blur(2px)→clear medium；theme: radial ink spread slow",
+        "purpose": "換頁與亮暗過場；不支援或減少動態時直接切換。"
       }
     ],
     "breakpoints": [
@@ -552,6 +586,14 @@
       {
         "name": "chart-sheet",
         "value": "60rem"
+      },
+      {
+        "name": "chart-desktop-landscape",
+        "value": "width > 60rem"
+      },
+      {
+        "name": "chart-desktop-short",
+        "value": "width > 60rem and height <= 56rem"
       },
       {
         "name": "board-medium-container",
@@ -585,12 +627,28 @@
       "css": ".ds-btn-text{background:transparent;border:0;padding:4px 0;color:var(--ziwei-ink-1, #0C0C0C);font:600 14px/1.4 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;cursor:pointer}.ds-btn-text span{box-shadow:inset 0 -1px 0 var(--ziwei-ink-4, #7C7C75);transition:box-shadow 125ms cubic-bezier(0.24,1,0.4,1)}.ds-btn-text:hover span{box-shadow:inset 0 -2px 0 var(--ziwei-ink-1, #0C0C0C)}.ds-btn-text:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
     },
     {
-      "name": "底線輸入框",
+      "name": "破壞性按鈕（胭脂）",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "刪除單張、清空、刪除帳號：胭脂字加 1px 胭脂細框，hover 透一層淡胭脂。",
+      "html": "<button class=\"ds-btn-danger\">刪除帳號</button>",
+      "css": ".ds-btn-danger{background:transparent;color:var(--color-text-error, #A1313E);border:0;box-shadow:inset 0 0 0 1px var(--color-error, #B23A48);border-radius:2px;padding:6px 14px;font:600 14px/1.4 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;cursor:pointer;transition:background-color 125ms}.ds-btn-danger:hover{background:color-mix(in srgb, var(--color-error, #B23A48) 8%, transparent)}.ds-btn-danger:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+    },
+    {
+      "name": "底線輸入框（含錯誤）",
       "kind": "input",
       "refersTo": "input-underline",
-      "description": "文字、數字、時間、下拉欄位：一條淡墨底線，聚焦轉焦墨加粗。",
-      "html": "<label class=\"ds-field\"><span>民國幾年</span><input class=\"ds-input\" placeholder=\"例如 79\"></label>",
-      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font:600 14px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-input{background:transparent;border:0;border-bottom:1px solid var(--ziwei-ink-4, #7C7C75);border-radius:0;padding:6px 0;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:inherit;outline:none}.ds-input:focus-visible{border-bottom-color:var(--ziwei-ink-1, #0C0C0C);box-shadow:0 1px 0 0 var(--ziwei-ink-1, #0C0C0C)}.ds-input[aria-invalid=\"true\"]{border-bottom-color:var(--color-text-error, #A1313E)}"
+      "description": "一條淡墨底線，聚焦轉焦墨加粗；錯誤時底線與欄下訊息換錯誤色。",
+      "html": "<div class=\"ds-form\"><p class=\"ds-sum\">有 1 欄要補</p><label class=\"ds-field\"><span>民國幾年</span><input class=\"ds-input\" aria-invalid=\"true\" placeholder=\"例如 79\"><small>請填出生年</small></label></div>",
+      "css": ".ds-form{display:flex;flex-direction:column;gap:12px}.ds-sum{margin:0;color:var(--color-text-error, #A1313E);font:600 14px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif}.ds-field{display:flex;flex-direction:column;gap:6px;font:600 14px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-field small{font:400 13px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-error, #A1313E)}.ds-input{background:transparent;border:0;border-bottom:1px solid var(--ziwei-ink-4, #7C7C75);border-radius:0;padding:6px 0;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:inherit;outline:none}.ds-input:focus-visible{border-bottom-color:var(--ziwei-ink-1, #0C0C0C);box-shadow:0 1px 0 0 var(--ziwei-ink-1, #0C0C0C)}.ds-input[aria-invalid=\"true\"]{border-bottom-color:var(--color-text-error, #A1313E)}"
+    },
+    {
+      "name": "分段控制（選中底線）",
+      "kind": "chip",
+      "refersTo": "segmented-on",
+      "description": "民國／民前／西元、國曆／農曆、男／女；選中的字下一條 3px 墨線。",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\"><span>民國</span></button><button role=\"radio\" aria-checked=\"false\"><span>民前</span></button><button role=\"radio\" aria-checked=\"false\"><span>西元</span></button></div>",
+      "css": ".ds-seg{display:flex;gap:16px}.ds-seg button{background:none;border:0;padding:0;font:400 14px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);cursor:pointer}.ds-seg button span{display:inline-block;border-bottom:3px solid transparent;border-radius:0 0 3px 1px}.ds-seg button:hover{color:var(--ziwei-ink-1, #0C0C0C)}.ds-seg button[aria-checked=\"true\"]{color:var(--ziwei-ink-1, #0C0C0C);font-weight:600}.ds-seg button[aria-checked=\"true\"] span{border-bottom-color:var(--ziwei-ink-1, #0C0C0C)}.ds-seg button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
     },
     {
       "name": "墨線開關",
@@ -601,12 +659,20 @@
       "css": ".ds-switch{appearance:none;background:none;border:0;border-bottom:3px solid transparent;border-radius:0 0 3px 1px;padding:4px 0 2px;margin-right:16px;font:400 16px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;letter-spacing:.04em;color:var(--color-text-secondary, #6C6C65);cursor:pointer;transition:color 125ms,border-color 125ms}.ds-switch:hover{color:var(--ziwei-ink-1, #0C0C0C)}.ds-switch[aria-checked=\"true\"]{color:var(--ziwei-ink-1, #0C0C0C);border-bottom-color:var(--ziwei-ink-1, #0C0C0C)}.ds-switch:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
     },
     {
-      "name": "分段控制（著重墨點）",
-      "kind": "chip",
-      "refersTo": "segmented-dot",
-      "description": "民國／西元、國曆／農曆；選中的字下落一顆墨點。",
-      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">民國</button><button role=\"radio\" aria-checked=\"false\">西元</button></div>",
-      "css": ".ds-seg{display:flex;gap:16px}.ds-seg button{position:relative;background:none;border:0;padding:0;font:400 14px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);cursor:pointer}.ds-seg button:hover{color:var(--ziwei-ink-1, #0C0C0C)}.ds-seg button[aria-checked=\"true\"]{color:var(--ziwei-ink-1, #0C0C0C);font-weight:600}.ds-seg button[aria-checked=\"true\"]::after{content:\"\";position:absolute;left:50%;bottom:-6px;width:6px;height:6px;translate:-50% 0;border-radius:46% 54% 50% 50%;background:var(--ziwei-ink-1, #0C0C0C)}.ds-seg button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+      "name": "頁首導覽",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "LOGO 北辰＋排盤・命盤・我的命盤；目前頁焦墨加 3px 底線，右端關於、亮暗、帳號。",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-brand\" href=\"#\" aria-label=\"紫微斗數台灣版\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 32 32\"><path d=\"M16 9.2c3.9-.4 7.2 2.7 6.9 6.6-.3 4-3.4 6.9-7.2 6.5-3.7-.4-6.4-3.6-5.7-7.3.6-3.2 3.1-5.5 6-5.8z\" fill=\"currentColor\"/><path d=\"M26.4 11.2A12.2 12.2 0 1 1 9.2 5.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\"/></svg></a><a href=\"#\">排盤</a><a href=\"#\" aria-current=\"page\">命盤</a><a href=\"#\">我的命盤</a><span class=\"ds-end\"><a href=\"#\">關於</a><button class=\"ds-who\"><i></i>simuser</button></span></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:16px;padding:8px 16px;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif}.ds-nav a{color:var(--color-text-secondary, #6C6C65);text-decoration:none;padding:6px 0;border-bottom:3px solid transparent;transition:color 125ms}.ds-nav a:hover{color:var(--ziwei-ink-1, #0C0C0C)}.ds-nav a[aria-current=\"page\"]{color:var(--ziwei-ink-1, #0C0C0C);border-bottom-color:var(--ziwei-ink-1, #0C0C0C)}.ds-nav a:focus-visible,.ds-who:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}.ds-nav .ds-brand{display:inline-flex;color:var(--ziwei-ink-1, #0C0C0C);border:0;padding:6px}.ds-end{margin-left:auto;display:flex;align-items:center;gap:12px}.ds-who{display:inline-flex;align-items:center;gap:8px;background:none;border:0;font:inherit;color:var(--ziwei-ink-1, #0C0C0C);cursor:pointer}.ds-who i{width:8px;height:8px;background:currentColor;border-radius:46% 54% 50% 50% / 52% 46% 54% 48%}"
+    },
+    {
+      "name": "時間軸",
+      "kind": "nav",
+      "refersTo": "time-segment-selected",
+      "description": "本命／大限／流年直排；十二段頂端 3px 濃墨線，目前大限一顆墨點，被選的段整段落墨。",
+      "html": "<div class=\"ds-axis\"><div class=\"ds-tabs\"><button aria-checked=\"false\">本命</button><button aria-checked=\"true\">大限</button><button aria-checked=\"false\">流年</button></div><div class=\"ds-segs\"><button><b>1–4</b><i>童限</i></button><button data-current><b>5–14</b><i>命宮</i></button><button aria-checked=\"true\"><b>15–24</b><i>父母宮</i></button><button><b>25–34</b><i>福德宮</i></button></div></div>",
+      "css": ".ds-axis{display:flex;gap:12px}.ds-tabs{display:flex;flex-direction:column;justify-content:space-between}.ds-tabs button,.ds-segs button{appearance:none;background:none;border:0;color:var(--ziwei-ink-3, #3E3E3C);cursor:pointer;font:400 13px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif}.ds-tabs button{padding:2px 8px;text-align:start;border-radius:40% 60% 55% 45% / 60% 50% 50% 40%}.ds-tabs button[aria-checked=\"true\"]{background:var(--ziwei-ink-1, #0C0C0C);color:var(--ziwei-paper, #F1F1EC)}.ds-segs{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(3rem,1fr);border-top:3px solid var(--ziwei-ink-2, #2B2B2B)}.ds-segs button{position:relative;display:flex;flex-direction:column;align-items:center;padding:4px 0}.ds-segs b{font:500 13px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;font-variant-numeric:tabular-nums}.ds-segs i{font:normal 400 16px/1.3 \"LXGW WenKai TC\",\"Noto Serif TC\",serif}.ds-segs button[data-current]{color:var(--ziwei-ink-1, #0C0C0C)}.ds-segs button[data-current]::before{content:\"\";position:absolute;top:4px;left:4px;width:4px;height:4px;border-radius:50%;background:currentColor}.ds-segs button[aria-checked=\"true\"]{background:var(--ziwei-ink-1, #0C0C0C);color:var(--ziwei-paper, #F1F1EC)}.ds-tabs button:focus-visible,.ds-segs button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
     },
     {
       "name": "宮格",
@@ -617,20 +683,20 @@
       "css": ".ds-palace{width:170px;min-height:150px;display:grid;grid-template-rows:auto 1fr auto;gap:4px;padding:8px 10px 6px;border-right:1.5px solid var(--ziwei-ink-5, #8A8A82);border-bottom:1.5px solid var(--ziwei-ink-5, #8A8A82);background:var(--ziwei-paper, #F1F1EC);cursor:pointer;outline-offset:-3px}.ds-palace:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C)}.ds-palace[aria-current=\"true\"]{box-shadow:inset 0 0 0 1px var(--ziwei-ink-2, #2B2B2B)}.ds-ph{display:flex;align-items:center}.ds-pn{font:700 16px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C);border-bottom:3px solid var(--ziwei-ink-1, #0C0C0C);border-radius:0 0 3px 1px}.ds-anno{margin-left:auto;width:1.4em;height:1.4em;display:grid;place-items:center;font:700 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-on-fill, #FFFFFF);background:var(--ziwei-huaqing, #2F5D8A);border-radius:46% 54% 50% 50% / 52% 46% 54% 48%}.ds-major{font:700 23px/1.2 \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-major small{font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);margin-left:1px}.ds-sihua{font:700 9px/1.35 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;padding:0 .32em;margin-left:2px;border-radius:42% 58% 52% 48% / 55% 50% 50% 45%;background:var(--ziwei-sihua-lu, #4F8F6B);color:var(--ziwei-on-fill, #FFFFFF);vertical-align:middle}.ds-aux{font:500 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-2, #2B2B2B)}.ds-pf{display:flex;justify-content:space-between;font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);font-variant-numeric:tabular-nums}"
     },
     {
-      "name": "時間層選擇",
-      "kind": "nav",
-      "refersTo": "time-tab-selected",
-      "description": "本命／大限／流年；選中是焦墨不規則墨點底。",
-      "html": "<div class=\"ds-tabs\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">本命</button><button role=\"radio\" aria-checked=\"false\">大限</button><button role=\"radio\" aria-checked=\"false\">流年</button></div>",
-      "css": ".ds-tabs{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.ds-tabs button{appearance:none;background:none;border:0;padding:2px 8px;font:400 13px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-3, #3E3E3C);border-radius:40% 60% 55% 45% / 60% 50% 50% 40%;cursor:pointer;transition:color 125ms}.ds-tabs button:hover:not([aria-checked=\"true\"]){color:var(--ziwei-ink-1, #0C0C0C)}.ds-tabs button[aria-checked=\"true\"]{background:var(--ziwei-ink-1, #0C0C0C);color:var(--ziwei-paper, #F1F1EC)}.ds-tabs button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+      "name": "盤邊一行（AI／你）",
+      "kind": "custom",
+      "refersTo": "board-pointer-ai",
+      "description": "工具列中段：最近一次盤面變化是誰動的、在看什麼；AI 是花青，使用者是濃墨。",
+      "html": "<p class=\"ds-ptr\" data-by=\"ai\"><span class=\"ds-who\">AI</span>正在看疾厄宮的太陰</p><p class=\"ds-ptr\" data-by=\"user\"><span class=\"ds-who\">你</span>打開了三方四正</p>",
+      "css": ".ds-ptr{margin:0 0 6px;font:400 16px/1.5 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-2, #2B2B2B);display:flex;gap:8px;align-items:baseline}.ds-ptr[data-by=\"ai\"]{color:var(--ziwei-huaqing, #2F5D8A)}.ds-ptr .ds-who{display:inline-flex;align-items:center;gap:4px;font-weight:600}.ds-ptr .ds-who::before{content:\"\";width:8px;height:8px;border-radius:46% 54% 50% 50% / 52% 46% 54% 48%;background:currentColor}"
     },
     {
-      "name": "頁首導覽",
-      "kind": "nav",
-      "refersTo": "nav",
-      "description": "一條細導覽，目前頁焦墨加 3px 底線，沒有色帶。",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-brand\" href=\"#\">紫微斗數台灣版</a><a href=\"#\" aria-current=\"page\">命盤</a><a href=\"#\">排盤</a><a href=\"#\">我的命盤</a></nav>",
-      "css": ".ds-nav{display:flex;align-items:center;gap:16px;padding:8px 16px;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif}.ds-nav a{color:var(--color-text-secondary, #6C6C65);text-decoration:none;padding:6px 0;border-bottom:3px solid transparent;transition:color 125ms}.ds-nav a:hover{color:var(--ziwei-ink-1, #0C0C0C)}.ds-nav a[aria-current=\"page\"]{color:var(--ziwei-ink-1, #0C0C0C);border-bottom-color:var(--ziwei-ink-1, #0C0C0C)}.ds-nav a:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}.ds-nav .ds-brand{font:700 23px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;letter-spacing:.08em;color:var(--ziwei-ink-1, #0C0C0C);border:0;margin-right:8px}"
+      "name": "總覽段落",
+      "kind": "card",
+      "refersTo": "overview-section",
+      "description": "逐項看盤的一段：楷體段標（聚焦時前一顆墨點）、楷體盤面事實、黑體白話、墨點關鍵詞；無框。",
+      "html": "<section class=\"ds-ov\"><button class=\"ds-ov-t\" data-focused>命格總覽</button><ul class=\"ds-ov-f\"><li>命宮</li><li>七殺（廟）</li><li>土五局</li></ul><p class=\"ds-ov-p\">命宮七殺坐廟，做事直接、要自己作主。</p><ul class=\"ds-ov-k\"><li><i></i>果斷</li><li><i></i>獨立</li></ul></section>",
+      "css": ".ds-ov{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid #D4D4D3}.ds-ov-t{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:none;border:0;padding:0;font:700 28px/1.2 \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C);cursor:pointer;text-decoration:underline 1px transparent;text-underline-offset:.25em}.ds-ov-t:hover{text-decoration-color:var(--ziwei-ink-4, #7C7C75)}.ds-ov-t[data-focused]::before{content:\"\";width:8px;height:8px;border-radius:46% 54% 50% 50% / 52% 46% 54% 48%;background:var(--ziwei-ink-1, #0C0C0C)}.ds-ov-t:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}.ds-ov-f,.ds-ov-k{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px}.ds-ov-f{font:400 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-3, #3E3E3C)}.ds-ov-p{margin:0;max-width:38em;font:400 16px/1.75 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-2, #2B2B2B)}.ds-ov-k li{display:inline-flex;align-items:center;gap:4px;font:700 16px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-ov-k i{width:.5em;height:.5em;border-radius:46% 54% 50% 50% / 52% 46% 54% 48%;background:var(--ziwei-ink-1, #0C0C0C)}"
     },
     {
       "name": "引文",
@@ -639,70 +705,79 @@
       "description": "小結卡裡的出處引文：楷體、左側一道花青筆觸、下方出處與授權短標；不是框。",
       "html": "<blockquote class=\"ds-quote\"><p>破軍入官祿——主技術、先鋒、開創、變動型職業。</p><cite>紫微斗數開源解讀數據集 v4.0・授權 CC BY 4.0</cite></blockquote>",
       "css": ".ds-quote{margin:0;padding-left:12px;border-left:3px solid var(--ziwei-huaqing, #2F5D8A)}.ds-quote p{margin:0;max-width:38em;font:400 19px/1.7 \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-2, #2B2B2B)}.ds-quote cite{display:block;margin-top:4px;font:normal 400 13px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65)}"
+    },
+    {
+      "name": "追問與使用者訊息",
+      "kind": "custom",
+      "refersTo": "followup-ai",
+      "description": "「你問」不是泡泡：短濃墨線＋次要字色標籤，下接清墨線；AI 追問是花青底線字鈕。",
+      "html": "<p class=\"ds-user\"><span class=\"ds-you\">你問</span>我的健康要注意什麼？</p><button class=\"ds-fu\">這和財運有關嗎？</button>",
+      "css": ".ds-user{margin:0 0 12px;padding:8px 0 12px;border-bottom:1px solid var(--ziwei-ink-5, #8A8A82);max-width:38em;font:400 16px/1.75 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-you{display:inline-flex;align-items:center;gap:8px;margin-right:8px;font-size:13px;color:var(--color-text-secondary, #6C6C65)}.ds-you::before{content:\"\";width:16px;height:2px;border-radius:0 0 3px 1px;background:var(--ziwei-ink-2, #2B2B2B)}.ds-fu{background:transparent;border:0;border-bottom:1.5px solid var(--ziwei-huaqing, #2F5D8A);border-radius:0 0 3px 1px;padding:4px 0;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-huaqing, #2F5D8A);cursor:pointer}.ds-fu:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
     }
   ],
   "narrative": {
     "northStar": "墨畫在紙上的界格圖",
-    "overview": "命盤是主角：一張冷白宣紙上的 4×4 界格，外框濃墨、界格清墨細線、格子不填色。星曜的亮度用墨分五色表達，看一眼墨的深淺就知道哪些星有力。AI 講到哪一宮，一滴花青就在那一宮暈開，並標上與解讀欄相同的編號；這是整個系統唯一的彩色強調。四化是資料系列，用設色四色（石綠、赭石、藤黃、胭脂）。\n\n版面上沒有任何卡片框：解讀欄直接寫在紙上，與盤之間只有一條清墨分隔；分組靠字體、留白與淡墨細線。控制件也去掉底色塊——輸入框是一條底線，開關是一行字加墨線，主要按鈕是一顆不規則的墨點。暗色模式是墨底（自己定的色票），不是把紙反相。\n\n動效只有三種文法：**落下、暈開、乾掉**。沒有彈跳、沒有滑入。裝飾層（紙紋、花青擴散、乾筆筆毛）是延遲載入的 WebGL2；沒有它時靜態的 SVG／CSS 畫面完整。",
+    "overview": "命盤是主角：一張冷白宣紙上的 4×4 界格，外框濃墨、界格清墨細線、格子不填色。桌機上盤是橫向長方形，一屏看完；字級跟著盤放大，但有下限。星曜的亮度用墨分五色表達。AI 講到哪一宮，一滴花青就在那一宮暈開、圈上花青外框、標上與解讀欄相同的編號，盤邊同時寫出「AI 在看什麼」；花青是整個系統唯一屬於 AI 的顏色。四化是資料系列，用設色四色。\n\n整頁沒有卡片框，也沒有陰影：解讀欄直接寫在紙上，分組靠楷黑兩種字、留白與一條清墨線。控制件去掉底色塊——輸入框是一條底線，開關與分段選項是一行字加墨線，主要按鈕是一顆不規則的墨點。全站底下鋪一層冷白長纖維紙紋，fx 與靜態後備是同一張。頁首左端是 LOGO「北辰」（一顆墨點加一道缺口的繞行弧，單色 currentColor），不放站名文字。暗色是墨底（自己定的色票），不是把紙反相。\n\n動效只有三種文法：**落下、暈開、乾掉**。換頁是舊畫面淡出、新畫面從微糊收成清楚；切亮暗是新配色從按下處像墨一樣化開。沒有彈跳、沒有滑入。裝飾層是延遲載入的 WebGL2；沒有它時靜態的 SVG／CSS 畫面完整。",
     "keyCharacteristics": [
-      "冷白宣紙地＋五階墨；花青只給 AI；四化四色只給四化。",
-      "有出處的字用楷體（霞鶩文楷：星名、宮名、標題、引文），沒出處的字用黑體（Noto Sans TC：介面、AI 自己的話）。",
-      "整頁沒有卡片框；分隔只用一條清墨線。",
-      "圓角 0–3px 的筆畫收邊；凡是「點」與「鈕」都是不規則墨形。",
-      "語義在 DOM 與 SVG，裝飾在 shader。"
+      "冷白宣紙地＋紙紋＋五階墨；花青只給 AI；四化四色只給四化（胭脂另兼錯誤與破壞性動作，但從不出現在盤上）。",
+      "有出處的字用楷體（霞鶩文楷），沒出處的字用黑體（Noto Sans TC）。",
+      "沒有卡片框、沒有陰影；分隔只用一條清墨線，彈出層也只是一條清墨細框。",
+      "圓角 0–3px 的筆畫收邊；凡是「點」與「鈕」都是不規則墨形；底線類收尾是筆鋒提起。",
+      "粗墨線（3px）只表示「目前／選中／開」；語義在 DOM 與 SVG，裝飾在 shader。"
     ],
     "rules": [
       {
         "name": "The 花青只屬於 AI Rule",
-        "body": "花青只出現在 AI 產生、指向盤面或出處的東西上。使用者自己的聚焦、選取、hover 一律是墨（宮格被使用者聚焦是 1px 濃墨內框）。花青與四化之間不可撞色：「科」改用藤黃，就是因為花青系的藍會與 AI 指盤混淆。",
+        "body": "花青只出現在 AI 產生、指向盤面或出處的東西上。使用者自己的聚焦、選取、hover、鍵盤焦點一律是墨；AI 指盤時使用者的濃墨內框讓開，同一格不會有兩個框。四化與花青不可撞色（「科」改用藤黃就是因此）。",
         "section": "colors"
       },
       {
         "name": "The 墨分五色 Rule",
-        "body": "星曜亮度 → 墨階的對應只有一個決定點（`src/chart/brightness.ts`）：廟旺焦、得利濃、平重、不陷閒淡；查不到亮度是重墨，不是淡墨（查不到不等於落陷）。暗色下輔煞星降一階（濃 → 重）。亮度字永遠留在星名旁，顏色不是唯一訊號。",
+        "body": "亮度 → 墨階只有一個決定點 `src/chart/brightness.ts`：廟旺焦、得利濃、平與陷重、不與閒陷淡；查不到亮度是重墨（查不到不等於落陷）。暗色下輔煞星降一階。亮度字永遠留在星名旁，顏色不是唯一訊號。",
         "section": "colors"
       },
       {
         "name": "The 配對才算數 Rule",
-        "body": "每一組前景／背景用法都要登記在 `test/theme-contrast.test.ts` 的 PAIRS（內文 ≥ 4.5、大字與線條 ≥ 3，亮暗各驗一次）；沒登記的用法不受保護。主題變數寫成 `[亮, 暗]` 陣列時值內不可有逗號（會產生多引數的 `light-dark()`，整個宣告靜默失效）；亮暗相同的值寫成單一字串。",
+        "body": "每一組前景／背景都登記在 `test/theme-contrast.test.ts`（內文 ≥ 4.5、大字與線條 ≥ 3，亮暗各驗；紙紋三組濃度都驗）。主題變數的 `[亮, 暗]` 值內不可有逗號；亮暗相同寫成單一字串。",
         "section": "colors"
       },
       {
         "name": "The 有出處用楷 Rule",
-        "body": "星名、宮名、引文、標題用楷體；AI 自己的話、介面標籤、數字說明用黑體。不可把 AI 生成的句子設成楷體。",
+        "body": "星名、宮名、引文、標題、盤面事實用楷體；AI 生成的句子、介面標籤、數字說明用黑體。不可把 AI 的話設成楷體。",
         "section": "typography"
       },
       {
         "name": "The 字級下限 Rule",
-        "body": "中文本文 16px；淡墨（`ink-4-dan`）只能用在大字，小字的「淡」一律換成次要字色。",
+        "body": "中文本文 16px；淡墨只能用在大字，小字的「淡」換成次要字色；盤放大時有下限，盤縮小時不低於下限。時間軸是主要操作，宮名桌機用 base，不當註腳。",
         "section": "typography"
       },
       {
         "name": "The 線在字下 Rule",
-        "body": "任何連線、暈染、shader 紋理都在宮格文字之下；文字層的 z-index 永遠高於註記層。",
+        "body": "任何連線、暈染、外框、shader 紋理都在宮格文字之下。",
         "section": "elevation"
       },
       {
         "name": "The 語義在 SVG Rule",
-        "body": "四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西在 DOM／SVG；shader 只畫紙紋、花青擴散、乾筆筆毛。fx 能力閘門（WebGL2 可用、沒有減少動態、沒有省流量）不成立時不下載 fx chunk，靜態畫面要完整。不用 `shaders` 套件。",
+        "body": "四化線、三方四正、AI 外框與編號在 DOM／SVG；shader 只畫紙紋、花青擴散、乾筆、落墨。fx 能力閘門（WebGL2、沒有減少動態、沒有省流量）不成立時不下載 fx chunk，靜態紙紋貼圖照樣在。",
         "section": "elevation"
       }
     ],
     "dos": [
       "**Do** 顏色、間距、動畫時間一律取 `--ziwei-*`、`--color-*`、`--spacing-*`、`--duration-*`、`--ease-*`；新色值加進 `ziweiColors`，並在對比守門登記配對。",
-      "**Do** 用墨的濃淡、字重、底線、墨點表達狀態，顏色永遠不是唯一訊號。",
-      "**Do** 宮格文字永遠是 DOM；語義線在 SVG；裝飾在延遲載入、有能力閘門的 WebGL2。",
-      "**Do** 用 ARIA role 加名稱或 `src/testids.ts` 的 testid 當測試選擇器，狀態用語意 `data-*`；視覺翻修可改 class 與 DOM，不可改 testid 與那些 `data-*`。",
-      "**Do** 手寫樣式依畫面分檔放在 `src/styles/`，`index.css` 只負責 import。"
+      "**Do** 用墨的濃淡、字重、底線、墨點表達狀態，顏色永遠不是唯一訊號；3px 墨線只留給「目前／選中／開」。",
+      "**Do** 宮格文字永遠是 DOM；語義線在 SVG；裝飾在延遲載入、有能力閘門的 WebGL2，且靜態後備與 fx 畫同一張。",
+      "**Do** 錯誤寫在欄位下方，表單頂端說有幾欄要補；破壞性動作用胭脂並與日常操作拉開距離。",
+      "**Do** 用 ARIA role 加名稱或 `src/testids.ts` 的 testid 當測試選擇器，狀態用語意 `data-*`。",
+      "**Do** 手寫樣式依畫面分檔放在 `src/styles/`，`index.css` 只負責 import；捲動容器一律是定位元素。"
     ],
     "donts": [
-      "**Don't** 加卡片框、面板框、大圓角、漸層按鈕或儀表板式排版（科技 SaaS 後台感）。",
-      "**Don't** 用花青表示使用者自己的聚焦或選取；也不可讓四化的顏色靠近花青。",
-      "**Don't** 改命盤 4×4 的地支位置與宮內資訊種類；不可在 390 寬的格內塞回雜曜。",
-      "**Don't** 把聲明與警語放在操作畫面上；健康聲明、資料集標註、倪師非商用聲明、MIT 聲明都只在 `/about`。",
+      "**Don't** 加卡片框、面板框、陰影、大圓角、漸層按鈕、對話泡泡或儀表板式排版。",
+      "**Don't** 用花青表示使用者自己的聚焦或選取；不可讓四化的顏色靠近花青；不可把胭脂的錯誤色放進盤裡。",
+      "**Don't** 改命盤 4×4 的地支位置與宮內資訊種類；不可在 390 寬的格內塞回雜曜；不可為了放大字而縮盤。",
+      "**Don't** 把聲明與警語放在操作畫面上；全部只在 `/about`。",
       "**Don't** 做仿古文創：做舊紙、滿版毛筆字、亂蓋印章；也不寫 AI 自述的文字。",
-      "**Don't** 用 `shaders`（shaders.com）或 `@a2ui/react`；也不可在能力閘門不成立時下載 fx chunk。",
-      "**Don't** 用 CSS class 當測試選擇器（含 `.astryx-*`）。"
+      "**Don't** 用 `shaders`（shaders.com）或 `@a2ui/react`；不可在能力閘門不成立時下載 fx chunk。",
+      "**Don't** 替 `.astryx-*` 寫 `::before／::after`（觸控熱區用掉了）；不用 CSS class 當測試選擇器。"
     ]
   }
 }

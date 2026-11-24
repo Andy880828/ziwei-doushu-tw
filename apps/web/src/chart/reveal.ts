@@ -10,6 +10,7 @@ import {STARS} from '@ziwei/domain';
 import type {StarId} from '@ziwei/domain';
 import type {ChartDto, ChartPalaceDto} from '@ziwei/contracts';
 import {branchName, palaceFullName, starName} from './labels';
+import {noteRevealSkipped} from '../fx/bus';
 
 export const REVEAL_STEP_IDS = ['frame', 'major', 'aux', 'sha', 'misc'] as const;
 export type RevealStepId = (typeof REVEAL_STEP_IDS)[number];
@@ -93,9 +94,13 @@ export const isPending = (s: RevealState, steps: readonly RevealStep[], id: Reve
 
 /**
  * 每一步停留多久：Astryx 的 --duration-slow 乘上這個倍數。
- * 一步要讓人讀完說明列（約 20–40 字）並看到星落下，實測 4 倍（約 2.8 秒）剛好讀得完；時間本身仍來自主題變數。
+ * A0 審計 O6：原本 4 倍（主題 tempo 1.4 下 slow 是 975ms，每步約 3.9 秒），整段要約 15 秒才落定，右欄早就能讀了、盤還在一步一步來。
+ * 現在 0.6 倍（約 585ms）：五步從掛上到最後一顆星落定約 3.4 秒（fast 175ms＋4×585ms＋淡入 medium 410ms＋宮序錯開最多 11×fast/4≈481ms），
+ * fx 的落墨再晚約 0.8 秒收完；加上排盤請求與換頁，送出到全部落定 ≤ 5 秒。
+ * 說明列只給報讀器（畫面上看的是星落下的順序），所以不必停到讀完。
+ * 重評觸發：步驟數變多（例如紫微系、天府系拆成兩步）或主題 tempo 變慢，讓總長超過 5 秒；或報讀器使用者反映步驟說明被下一步蓋掉。
  */
-export const REVEAL_DWELL_FACTOR = 4;
+export const REVEAL_DWELL_FACTOR = 0.6;
 
 /** 讀主題的時間變數（毫秒）；讀不到就回 null，呼叫端直接跳到完成，不猜數值 */
 export function readDurationMs(name: string): number | null {
@@ -105,12 +110,50 @@ export function readDurationMs(name: string): number | null {
   return m[2] === 's' ? Number(m[1]) * 1000 : Number(m[1]);
 }
 
-/** 安星順序的播放：第一次看這張盤自動播，看過的直接顯示完成狀態；可跳過、可重播。 */
+/**
+ * 「這個分頁已經自動播過一次安星順序」（A0 審計 O6：同一分頁第二次起不播）。
+ * 只存一個旗標、不含任何命盤資料，所以可以放 sessionStorage（重新整理後仍在同一分頁就不再播；開新分頁會再播一次）。
+ * 讀寫失敗（私密視窗、封鎖網站資料）退回記憶體，這次瀏覽仍然只播一次。
+ */
+const TAB_PLAYED_KEY = 'ziwei.reveal-played';
+let tabPlayedMemory = false;
+export function revealPlayedInTab(): boolean {
+  if (tabPlayedMemory) return true;
+  try {
+    return window.sessionStorage.getItem(TAB_PLAYED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function markRevealPlayedInTab(): void {
+  tabPlayedMemory = true;
+  try {
+    window.sessionStorage.setItem(TAB_PLAYED_KEY, '1');
+  } catch {
+    // 寫不進去只是重新整理後會再播一次
+  }
+}
+/** 測試用：清掉旗標 */
+export function resetRevealPlayedInTab(): void {
+  tabPlayedMemory = false;
+  try {
+    window.sessionStorage.removeItem(TAB_PLAYED_KEY);
+  } catch {
+    // 同上
+  }
+}
+
+const prefersReducedMotion = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * 安星順序的播放：這個分頁第一次看盤時自動播；看過這張盤、這個分頁播過、或開了「減少動態效果」就直接顯示完成狀態。
+ * 可跳過、可重播（重播是使用者自己要的說明，減少動態時也照步驟走，只是每一步直接出現）。
+ */
 export function useReveal(chart: ChartDto, alreadySeen: boolean, markSeen: () => void) {
   const steps = useRef<RevealStep[]>([]);
   steps.current = revealSteps(chart);
   const total = steps.current.length;
-  const [state, setState] = useState<RevealState>(() => (alreadySeen ? revealDone(total) : revealStart()));
+  const [state, setState] = useState<RevealState>(() => (alreadySeen || revealPlayedInTab() || prefersReducedMotion() ? revealDone(total) : revealStart()));
 
   useEffect(() => {
     if (!state.playing) return;
@@ -126,10 +169,16 @@ export function useReveal(chart: ChartDto, alreadySeen: boolean, markSeen: () =>
   }, [state, total]);
 
   useEffect(() => {
-    if (!state.playing) markSeen();
+    if (state.playing) return;
+    markSeen();
+    markRevealPlayedInTab();
   }, [state.playing, markSeen]);
 
-  const skip = useCallback(() => setState(revealDone(total)), [total]);
+  const skip = useCallback(() => {
+    // 跳過是一次把剩下的星全部放出來：通知 fx 這一批不要每顆都落一滴墨
+    noteRevealSkipped();
+    setState(revealDone(total));
+  }, [total]);
   const replay = useCallback(() => setState(revealStart()), []);
   return {steps: steps.current, state, skip, replay};
 }

@@ -6,7 +6,7 @@
 // 「畫完就停」：只有在有東西在動（暈開、乾掉、筆鋒、漣漪）時才排 requestAnimationFrame；
 // 分頁隱藏或畫布捲出視窗時不排；靜止時畫布保留最後一張（preserveDrawingBuffer），不重畫。
 import type {BranchId, SihuaId} from '@ziwei/domain';
-import {exposedBoards, onBoardsChange} from './bus';
+import {exposedBoards, onBoardsChange, revealSkippedAt} from './bus';
 import type {FxBoardSnapshot, FxRect} from './bus';
 import {BRUSH_FS, PAPER_FS, QUAD_VS, SWEEP_FS, WASH_FS} from './shaders';
 import {TID, tid} from '../testids';
@@ -27,6 +27,14 @@ const SWEEP_BAND = 16;
 const SWEEP_K = 1;
 /** 一次性的暈墨（AI 換聚焦）與掃過，畫完之後收掉的時間相對 --duration-slow 的倍數；整段在 2 秒內停（閒置 rAF 0） */
 const FADE_K = 0.8;
+/**
+ * 安星落墨（P7-W10）：星名淡入的同一個位置、同一個延遲，在字底下落一滴淡墨（暈開 --duration-medium，再用一個 medium 收掉；
+ * 收得比其他效果快，安星整段才壓得進 5 秒）。
+ * 暈開 shader 的濃度是給整格花青調的（上限 0.35、顆粒只有 2–9%），一行字那麼小的一滴要乘上這個倍數才看得出來。
+ */
+const DROP_INK = 1.3;
+/** 跳過動畫之後這麼久以內放出來的星不落墨（同一批 commit 的 MutationObserver 回呼一定在這之內） */
+const SKIP_WINDOW_MS = 250;
 
 // ---------- 主題 → 顏色與時間 ----------
 
@@ -199,7 +207,17 @@ interface Stroke {
  */
 type Transient =
   | {kind: 'focus'; branch: BranchId; seed: number; age: number}
-  | {kind: 'sweep'; from: BranchId; to: BranchId; ink: RGBA; seed: number; age: number};
+  | {kind: 'sweep'; from: BranchId; to: BranchId; ink: RGBA; seed: number; age: number}
+  /** 安星落墨：rect 是那顆星（或宮名、借星標）相對命盤的位置；delay 是它 CSS 淡入的 transition-delay */
+  | {kind: 'drop'; rect: FxRect; delay: number; seed: number; age: number};
+
+/** 一個元素算出來的 transition-delay（只取第一個值，單位 ms） */
+function transitionDelayMs(el: Element): number {
+  const raw = getComputedStyle(el).transitionDelay.split(',')[0]?.trim() ?? '';
+  const m = /^(-?[\d.]+)(ms|s)$/.exec(raw);
+  if (!m) return 0;
+  return Math.max(0, m[2] === 's' ? Number(m[1]) * 1000 : Number(m[1]));
+}
 
 interface Pointer {
   x: number;
@@ -235,8 +253,10 @@ class BoardFx {
   private readonly pointer: Pointer = {x: 0, y: 0, strength: 0};
   private readonly io: IntersectionObserver | null = null;
   private snapshot: FxBoardSnapshot;
-  private colors = {huaqing: [0, 0, 0, 0] as RGBA, paper: [0, 0, 0, 0] as RGBA, ink: [0, 0, 0, 0] as RGBA};
-  private timing = {slow: 700, fast: 125};
+  private readonly revealMo: MutationObserver;
+  private dropSeq = 0;
+  private colors = {huaqing: [0, 0, 0, 0] as RGBA, paper: [0, 0, 0, 0] as RGBA, ink: [0, 0, 0, 0] as RGBA, drop: [0, 0, 0, 0] as RGBA};
+  private timing = {slow: 700, medium: 300, fast: 125};
   private size = {w: 0, h: 0, dpr: 1};
   private raf = 0;
   private last = 0;
@@ -281,6 +301,9 @@ class BoardFx {
       });
       this.io.observe(this.canvas);
     }
+    // 安星順序：data-reveal 從 pending 被拿掉＝這顆星正要淡入（reveal.ts、ChartBoard 不必知道 fx 在不在）
+    this.revealMo = new MutationObserver(this.revealed);
+    this.revealMo.observe(grid, {subtree: true, attributes: true, attributeFilter: ['data-reveal'], attributeOldValue: true});
 
     this.retheme(false);
     this.update(snapshot, animateExisting);
@@ -333,15 +356,42 @@ class BoardFx {
   }
 
   private transientMs(t: Transient): number {
+    if (t.kind === 'drop') return t.delay + 2 * this.timing.medium;
     return (t.kind === 'focus' ? this.washMs() : this.timing.slow * SWEEP_K) + this.timing.slow * FADE_K;
   }
+
+  /** 一批 data-reveal 的變化：每顆剛放出來的星在星名底下落一滴淡墨；跳過動畫放出來的那一批不落 */
+  private readonly revealed = (records: MutationRecord[]): void => {
+    if (this.dead || performance.now() - revealSkippedAt() < SKIP_WINDOW_MS) return;
+    const box = this.svg.getBoundingClientRect();
+    for (const r of records) {
+      const el = r.target as Element;
+      // 只有星落墨：宮名（frame 那一步）是一整條橫幅，落下去會像一道污痕；借星標也不是星
+      if (r.oldValue !== 'pending' || el.hasAttribute('data-reveal') || !el.matches(tid(TID.star))) continue;
+      // 墨落在星名的字底下（不含亮度與四化小字）
+      const e = (el.querySelector(tid(TID.starName)) ?? el).getBoundingClientRect();
+      if (e.width <= 0 || e.height <= 0) continue;
+      // 暈開 shader 在方形邊緣 8px 內淡掉、中心偏左上：方形要比字大一圈，墨才落在字底下
+      const pad = Math.max(e.height * 0.7, 10);
+      const rect = {x: e.left - box.left - pad, y: e.top - box.top - pad, w: e.width + 2 * pad, h: e.height + 2 * pad};
+      const id = ++this.dropSeq;
+      this.transients.set(`drop:${id}`, {kind: 'drop', rect, delay: transitionDelayMs(el), seed: seedOf(`drop:${id}`), age: 0});
+    }
+    this.kick();
+  };
 
   /** 主題（亮／暗）換了：重讀顏色並重畫目前的樣子 */
   retheme(redraw = true): void {
     if (this.dead) return;
     const grid = this.svg.parentElement!;
-    this.colors = {huaqing: themeColor(grid, 'var(--ziwei-huaqing)'), paper: themeColor(grid, 'var(--ziwei-paper)'), ink: themeColor(grid, 'var(--ziwei-ink-1)')};
-    this.timing = {slow: durationMs(grid, '--duration-slow', 700), fast: durationMs(grid, '--duration-fast', 125)};
+    this.colors = {
+      huaqing: themeColor(grid, 'var(--ziwei-huaqing)'),
+      paper: themeColor(grid, 'var(--ziwei-paper)'),
+      ink: themeColor(grid, 'var(--ziwei-ink-1)'),
+      // 安星落墨是淡墨（墨分五色的「重」一階）：花青只給 AI，不可借來當安星的墨
+      drop: themeColor(grid, 'var(--ziwei-ink-3)'),
+    };
+    this.timing = {slow: durationMs(grid, '--duration-slow', 700), medium: durationMs(grid, '--duration-medium', 300), fast: durationMs(grid, '--duration-fast', 125)};
     if (!redraw) return;
     // 線色跟著主題換：重讀 SVG 線的 computed stroke
     const lines = this.readLines();
@@ -502,6 +552,25 @@ class BoardFx {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
+    // 安星落墨：同一支暈開 shader、淡墨，延遲跟字的淡入對齊；暈開之後整滴收掉（落定的盤上不留墨）
+    const [dr, dg, db, da] = this.colors.drop;
+    for (const t of this.transients.values()) {
+      if (t.kind !== 'drop' || t.age < t.delay) continue;
+      const local = t.age - t.delay;
+      const fade = 1 - clamp01((local - this.timing.medium) / this.timing.medium);
+      const {x, y, w: rw, h: rh} = t.rect;
+      gl.uniform4f(wu.u_color!, dr, dg, db, da * DROP_INK * fade);
+      gl.uniform2f(wu.u_origin!, x, y);
+      gl.uniform2f(wu.u_ax!, rw, 0);
+      gl.uniform2f(wu.u_ay!, 0, rh);
+      gl.uniform2f(wu.u_size!, rw, rh);
+      gl.uniform1f(wu.u_spread!, easeOut(clamp01(local / this.timing.medium)));
+      gl.uniform1f(wu.u_wet!, 1);
+      gl.uniform1f(wu.u_seed!, t.seed);
+      gl.uniform3f(wu.u_pointer!, 0, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
     gl.useProgram(this.sweep.prog);
     const su = this.sweep.u;
     gl.uniform2f(su.u_res!, w, h);
@@ -567,6 +636,7 @@ class BoardFx {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.io?.disconnect();
+    this.revealMo.disconnect();
     document.removeEventListener('visibilitychange', this.kick);
     const grid = this.svg.parentElement;
     grid?.removeEventListener('pointermove', this.move);
@@ -575,6 +645,173 @@ class BoardFx {
     if (!this.gl.isContextLost()) loseContext(this.gl);
     this.canvas.remove();
   }
+}
+
+// ---------- ④ 總覽段落落定：標題底線往右帶出一筆淡墨（P7-W10） ----------
+
+/**
+ * 那一筆：從標題字尾往右、貼著標題的墨線（ov-title 本來就有底線）帶出去。
+ * 起筆離字尾多遠、帶寬、最長多長（px）；標題下一行就是事實清單，筆不可以壓到字，所以畫在標題那一行的右邊空白。
+ */
+const SETTLE_GAP = 8;
+const SETTLE_BAND = 10;
+const SETTLE_MAX = 200;
+
+/**
+ * 一個總覽區（.ov-sections 那一層）共用一張畫布，疊在它正上方（兄弟元素、absolute，不佔版面、不改語義 DOM）。
+ * 段落從 pending 變成 ready 時，從那段標題的字尾往右畫一筆淡墨，畫完就收掉；全部收完畫布就拆掉。
+ * 白話寫進來會把下面的段落往下推，所以每一格都重量位置（只量幾個元素，不是整頁）。
+ */
+class SettleInk {
+  private readonly canvas = document.createElement('canvas');
+  private readonly gl: WebGL2RenderingContext;
+  private readonly sweep: Program;
+  private readonly strokes = new Map<HTMLElement, {seed: number; age: number}>();
+  private ink: RGBA;
+  private timing: {slow: number};
+  private raf = 0;
+  private last = 0;
+  private dead = false;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly onIdle: () => void,
+  ) {
+    const gl = this.canvas.getContext('webgl2', {premultipliedAlpha: true, antialias: true});
+    if (!gl) throw new Error('fx：總覽畫布取不到 WebGL2 context');
+    this.gl = gl;
+    this.sweep = compile(gl, SWEEP_FS, ['u_len', 'u_band', 'u_pad', 'u_progress', 'u_fade', 'u_seed', 'u_color']);
+    unitQuad(gl);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.canvas.className = 'fx-settle';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.canvas.dataset.fx = 'settle';
+    this.canvas.addEventListener('webglcontextlost', this.dispose);
+    host.after(this.canvas);
+    this.ink = themeColor(host, 'var(--ziwei-ink-4)');
+    this.timing = {slow: durationMs(host, '--duration-slow', 700)};
+  }
+
+  add(section: HTMLElement): void {
+    if (this.dead) return;
+    this.strokes.set(section, {seed: seedOf(section.getAttribute('data-section') ?? 'ov'), age: 0});
+    if (this.raf === 0) {
+      this.last = performance.now();
+      this.raf = requestAnimationFrame(this.frame);
+    }
+  }
+
+  private readonly frame = (now: number): void => {
+    this.raf = 0;
+    if (this.dead) return;
+    const dt = Math.min(now - this.last, 50);
+    this.last = now;
+    const travel = this.timing.slow;
+    const total = travel + this.timing.slow * FADE_K;
+    for (const [el, s] of this.strokes) {
+      s.age += dt;
+      if (s.age >= total || !el.isConnected) this.strokes.delete(el);
+    }
+    if (this.strokes.size === 0 || !this.host.isConnected) {
+      this.dispose();
+      return;
+    }
+    this.draw(travel);
+    this.raf = requestAnimationFrame(this.frame);
+  };
+
+  private draw(travel: number): void {
+    const {gl, canvas, host} = this;
+    if (gl.isContextLost()) return;
+    // 畫布貼齊 host：同一個 offsetParent 底下，用 offset 系列對齊（跟著同一個捲動容器走）
+    const w = host.offsetWidth;
+    const h = host.offsetHeight;
+    const d = dpr();
+    canvas.style.left = `${host.offsetLeft}px`;
+    canvas.style.top = `${host.offsetTop}px`;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+      canvas.width = Math.max(1, Math.round(w * d));
+      canvas.height = Math.max(1, Math.round(h * d));
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(this.sweep.prog);
+    const u = this.sweep.u;
+    gl.uniform2f(u.u_res!, w, h);
+    gl.uniform4f(u.u_color!, ...this.ink);
+    const box = host.getBoundingClientRect();
+    const range = document.createRange();
+    for (const [el, s] of this.strokes) {
+      const title = el.querySelector('h1, h2, h3, h4, h5, h6');
+      if (!title) continue;
+      // 標題是整行寬的區塊：量的是字本身的範圍
+      range.selectNodeContents(title);
+      const r = range.getBoundingClientRect();
+      const right = el.getBoundingClientRect().right;
+      const len = Math.min(SETTLE_MAX, right - r.right - 2 * SETTLE_GAP);
+      if (len < 1) continue;
+      const pad = SETTLE_BAND / 2;
+      const sx = r.right - box.left + SETTLE_GAP;
+      const sy = r.bottom - box.top - pad;
+      gl.uniform2f(u.u_origin!, sx - pad, sy - pad);
+      gl.uniform2f(u.u_ax!, len + 2 * pad, 0);
+      gl.uniform2f(u.u_ay!, 0, SETTLE_BAND);
+      gl.uniform1f(u.u_len!, len);
+      gl.uniform1f(u.u_band!, SETTLE_BAND);
+      gl.uniform1f(u.u_pad!, pad);
+      gl.uniform1f(u.u_progress!, easeOut(clamp01(s.age / travel)));
+      gl.uniform1f(u.u_fade!, 1 - clamp01((s.age - travel) / (this.timing.slow * FADE_K)));
+      gl.uniform1f(u.u_seed!, s.seed);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  readonly dispose = (): void => {
+    if (this.dead) return;
+    this.dead = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.strokes.clear();
+    this.canvas.removeEventListener('webglcontextlost', this.dispose);
+    if (!this.gl.isContextLost()) loseContext(this.gl);
+    this.canvas.remove();
+    this.onIdle();
+  };
+}
+
+/** 看全站的總覽段落：data-state 從 pending 變成 ready 就畫一筆。回傳卸下的函式 */
+function watchOverviewSettle(): () => void {
+  const inks = new Map<HTMLElement, SettleInk>();
+  const sectionSel = tid(TID.overviewSection);
+  const mo = new MutationObserver((records) => {
+    for (const r of records) {
+      const el = r.target as HTMLElement;
+      if (r.oldValue !== 'pending' || el.getAttribute('data-state') !== 'ready' || !el.matches(sectionSel)) continue;
+      const host = el.parentElement;
+      if (!host) continue;
+      let ink = inks.get(host);
+      if (!ink) {
+        try {
+          ink = new SettleInk(host, () => inks.delete(host));
+        } catch (err) {
+          console.warn('fx：總覽落墨畫布初始化失敗，這一筆不畫', err);
+          continue;
+        }
+        inks.set(host, ink);
+      }
+      ink.add(el);
+    }
+  });
+  mo.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['data-state'], attributeOldValue: true});
+  return () => {
+    mo.disconnect();
+    for (const ink of [...inks.values()]) ink.dispose();
+    inks.clear();
+  };
 }
 
 // ---------- 掛載 ----------
@@ -643,11 +880,13 @@ export function mountFx(): () => void {
   rm.addEventListener('change', onRm);
 
   const off = onBoardsChange(sync);
+  const offSettle = watchOverviewSettle();
   let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;
     off();
+    offSettle();
     mo.disconnect();
     window.clearTimeout(themeTimer);
     rm.removeEventListener('change', onRm);

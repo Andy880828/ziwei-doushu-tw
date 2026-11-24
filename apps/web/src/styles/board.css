@@ -428,6 +428,19 @@
   display: grid;
   place-items: center;
 }
+/* 安星順序播放中的「跳過動畫」（P7-W10，A0 審計 O6）：貼在中宮下緣、眼睛正在看的盤上。
+   絕對定位：出現與消失都不推動中宮的字。按鈕本身是 Astryx secondary（有自己的底，蓋得住穿過的連線）。 */
+.reveal-skip {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--spacing-1);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.reveal-skip > * {
+  pointer-events: auto;
+}
 
 /* 中宮的字比照草圖只留四行加一行小字。乾筆三方四正線會從中宮穿過（線的路徑不改），
    所以字帶一圈紙色的暈（text-shadow 疊幾層同色、不偏移），線經過時字仍讀得出來。 */

@@ -194,3 +194,63 @@
   block-size: 100%;
   pointer-events: none;
 }
+/* 總覽段落落定的那一筆淡墨（P7-W10）：畫布由 fx 放在總覽區旁邊、以 offset 對齊，畫完就拆掉 */
+.fx-settle {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* ---------- 換頁與亮暗的墨色過場（src/fx/transition.ts，P7-W10） ----------
+   View Transitions：不支援或開了減少動態效果時 transition.ts 根本不啟動過場，直接切換。
+   換頁（data-ink-vt=page）：舊畫面先退（快），新畫面像安星的字一樣從透明、微微化開收成清楚，不位移。
+   亮暗（data-ink-vt=theme）：舊配色不動，新配色從按下的地方像墨一樣化開（邊緣是一段柔的暈，不是硬邊的圓）。 */
+@property --ink-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+:root[data-ink-vt='page']::view-transition-old(root) {
+  animation: ziwei-vt-out var(--duration-fast) var(--ease-standard) both;
+}
+:root[data-ink-vt='page']::view-transition-new(root) {
+  animation: ziwei-vt-in var(--duration-medium) var(--ease-entrance) both;
+}
+@keyframes ziwei-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ziwei-vt-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+:root[data-ink-vt='theme']::view-transition-old(root),
+:root[data-ink-vt='theme']::view-transition-new(root) {
+  /* 預設的交叉淡化用 plus-lighter 疊色；這裡是新的蓋在舊的上面，要一般疊法 */
+  mix-blend-mode: normal;
+}
+:root[data-ink-vt='theme']::view-transition-old(root) {
+  animation: none;
+}
+:root[data-ink-vt='theme']::view-transition-new(root) {
+  mask-image: radial-gradient(circle at var(--ink-x, 100%) var(--ink-y, 0%), black calc(var(--ink-r) - var(--spacing-12)), transparent var(--ink-r));
+  animation: ziwei-vt-ink-spread var(--duration-slow) var(--ease-entrance) both;
+}
+@keyframes ziwei-vt-ink-spread {
+  from {
+    --ink-r: 0px;
+  }
+  to {
+    /* 加上暈邊的寬度，結束時整個畫面都已經是新配色 */
+    --ink-r: calc(var(--ink-r-end, 150vmax) + var(--spacing-12));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

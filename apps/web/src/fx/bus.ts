@@ -50,3 +50,18 @@ export function onBoardsChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+// ---- 安星順序的「跳過動畫」（P7-W10） ----
+// fx 看 data-reveal 的變化，在星落下的位置落一滴淡墨；跳過是一次把剩下的星全部放出來，那一批不該每顆都落一滴。
+// reveal.ts 在跳過時呼叫；fx 沒載入時沒人看，只是記一個時間。
+
+let skippedAt = -Infinity;
+
+export function noteRevealSkipped(): void {
+  skippedAt = performance.now();
+}
+
+/** 最近一次跳過的時間（performance.now()；沒跳過過是 -Infinity） */
+export function revealSkippedAt(): number {
+  return skippedAt;
+}

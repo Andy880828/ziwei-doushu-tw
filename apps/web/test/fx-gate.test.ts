@@ -240,3 +240,143 @@ describe('靜態後備紙紋（閘門不成立仍有紙紋）', () => {
     expect([w, h]).toEqual([Number(size![1]), Number(size![1])]);
   });
 });
+
+// ---- P7-W10：安星順序的播放條件與總長（A0 審計 O6）、換頁與亮暗的墨色過場 ----
+
+describe('安星順序：總長、同一分頁只播一次、減少動態', () => {
+  const FAST = 175;
+  const MEDIUM = 410;
+  const SLOW = 975;
+  beforeEach(() => {
+    // jsdom 沒有 Astryx 的主題變數：照 tempo 1.4 下實際的值設上
+    document.documentElement.style.setProperty('--duration-fast', `${FAST}ms`);
+    document.documentElement.style.setProperty('--duration-medium', `${MEDIUM}ms`);
+    document.documentElement.style.setProperty('--duration-slow', `${SLOW}ms`);
+  });
+  afterEach(() => {
+    for (const n of ['--duration-fast', '--duration-medium', '--duration-slow']) document.documentElement.style.removeProperty(n);
+    window.sessionStorage.clear();
+  });
+
+  async function loadReveal() {
+    const reveal = await import('../src/chart/reveal');
+    const {CHART} = await import('./fixture');
+    const {renderHook} = await import('@testing-library/react');
+    reveal.resetRevealPlayedInTab();
+    return {reveal, CHART, renderHook};
+  }
+
+  it('第一次自動播放；最後一顆星淡入完（含宮序錯開）在 4 秒內，留 1 秒給排盤請求與換頁', async () => {
+    setup({});
+    const {reveal, CHART, renderHook} = await loadReveal();
+    vi.useFakeTimers();
+    const h = renderHook(() => reveal.useReveal(CHART, false, () => undefined));
+    expect(h.result.current.state.playing).toBe(true);
+    let elapsed = 0;
+    while (h.result.current.state.playing && elapsed < 30_000) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(25);
+      });
+      elapsed += 25;
+    }
+    expect(h.result.current.state.playing, '空跑防護：要真的播完').toBe(false);
+    expect(h.result.current.steps.length, '空跑防護：夾具要有五步').toBe(5);
+    // 最後一步出現的時間＝結束前一個 dwell；之後還有淡入（medium）與宮序錯開（最多 11 × fast / 4）
+    const lastStepShown = elapsed - SLOW * reveal.REVEAL_DWELL_FACTOR;
+    const settled = lastStepShown + MEDIUM + (11 * FAST) / 4;
+    expect(settled).toBeLessThanOrEqual(4000);
+    h.unmount();
+  });
+
+  it('同一分頁第二次起不播（換一張盤也一樣）；重播仍可以', async () => {
+    setup({});
+    const {reveal, CHART, renderHook} = await loadReveal();
+    const first = renderHook(() => reveal.useReveal(CHART, false, () => undefined));
+    expect(first.result.current.state.playing).toBe(true);
+    act(() => first.result.current.skip());
+    expect(first.result.current.state.playing).toBe(false);
+    first.unmount();
+    expect(window.sessionStorage.getItem('ziwei.reveal-played')).toBe('1');
+    const other = {...CHART, birth: {...CHART.birth, hourBranch: 'zi' as const}};
+    const second = renderHook(() => reveal.useReveal(other, false, () => undefined));
+    expect(second.result.current.state.playing).toBe(false);
+    act(() => second.result.current.replay());
+    expect(second.result.current.state.playing).toBe(true);
+    second.unmount();
+  });
+
+  it('減少動態效果：第一次也直接是完成狀態', async () => {
+    setup({reducedMotion: true});
+    const {reveal, CHART, renderHook} = await loadReveal();
+    const h = renderHook(() => reveal.useReveal(CHART, false, () => undefined));
+    expect(h.result.current.state.playing).toBe(false);
+    h.unmount();
+  });
+
+  it('跳過動畫會通知 fx（那一批放出來的星不落墨）', async () => {
+    setup({});
+    const {reveal, CHART, renderHook} = await loadReveal();
+    const bus = await import('../src/fx/bus');
+    const before = bus.revealSkippedAt();
+    const h = renderHook(() => reveal.useReveal(CHART, false, () => undefined));
+    act(() => h.result.current.skip());
+    expect(bus.revealSkippedAt()).toBeGreaterThan(before);
+    h.unmount();
+  });
+});
+
+describe('換頁與亮暗的墨色過場（View Transitions）', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'startViewTransition');
+    delete document.documentElement.dataset.inkVt;
+  });
+
+  function stubViewTransition() {
+    let finish: () => void = () => undefined;
+    const finished = new Promise<void>((r) => {
+      finish = r;
+    });
+    const start = vi.fn((update: () => void) => {
+      update();
+      return {ready: Promise.resolve(), updateCallbackDone: Promise.resolve(), finished};
+    });
+    Object.defineProperty(document, 'startViewTransition', {value: start, configurable: true, writable: true});
+    return {start, finish: () => finish()};
+  }
+
+  it('瀏覽器不支援：直接更新，不留標記', async () => {
+    setup({});
+    const {inkTransition} = await import('../src/fx/transition');
+    const update = vi.fn();
+    inkTransition('page', update);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.inkVt).toBeUndefined();
+  });
+
+  it('減少動態效果：支援也不啟動過場，直接更新', async () => {
+    setup({reducedMotion: true});
+    const vt = stubViewTransition();
+    const {inkTransition} = await import('../src/fx/transition');
+    const update = vi.fn();
+    inkTransition('theme', update);
+    expect(vt.start).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('對照組：支援時在過場裡更新，期間 <html> 帶著種類與化開的半徑，結束後清掉', async () => {
+    setup({});
+    const vt = stubViewTransition();
+    const {inkTransition} = await import('../src/fx/transition');
+    const update = vi.fn();
+    inkTransition('theme', update);
+    expect(vt.start).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    const root = document.documentElement;
+    expect(root.dataset.inkVt).toBe('theme');
+    expect(root.style.getPropertyValue('--ink-r-end')).toMatch(/^\d+px$/);
+    vt.finish();
+    await flush();
+    expect(root.dataset.inkVt).toBeUndefined();
+    expect(root.style.getPropertyValue('--ink-r-end')).toBe('');
+  });
+});

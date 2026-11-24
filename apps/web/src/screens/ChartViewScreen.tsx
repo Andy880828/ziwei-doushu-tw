@@ -173,11 +173,8 @@ function BoardTools({board, setBoard, chart, timeLayers, view, reveal}: BoardToo
       <p className="visually-hidden" aria-live="polite">
         {reveal.state.playing ? `第 ${Math.max(reveal.state.step, 0) + 1}／${reveal.steps.length} 步　${current.title}：${current.detail}` : ''}
       </p>
-      {reveal.state.playing ? (
-        <Button label="跳過" size="sm" variant="ghost" onClick={reveal.skip} />
-      ) : (
-        <Button label="重播安星順序" size="sm" variant="ghost" onClick={reveal.replay} />
-      )}
+      {/* 播放中的「跳過動畫」在盤上（中宮下緣，A0 審計 O6：原本在這一列右端不顯眼） */}
+      {!reveal.state.playing && <Button label="重播安星順序" size="sm" variant="ghost" onClick={reveal.replay} />}
     </div>
   );
 }
@@ -243,7 +240,16 @@ function ChartView({session}: {session: ChartSession}) {
           state={board}
           onFocusPalace={(p) => setBoard((s) => focusPalace(s, p))}
           isPending={(id) => pendingIds.has(id)}
-          center={<BoardCenter chart={chart} timeLayers={timeLayers} request={request} nickname={nickname} />}
+          center={
+            <>
+              <BoardCenter chart={chart} timeLayers={timeLayers} request={request} nickname={nickname} />
+              {reveal.state.playing && (
+                <div className="reveal-skip">
+                  <Button label="跳過動畫" size="lg" variant="secondary" onClick={reveal.skip} />
+                </div>
+              )}
+            </>
+          }
         />
       </div>
       <TimeAxis chart={chart} timeLayers={timeLayers} layer={board.timeLayer} onSelect={onSelectLayer} />

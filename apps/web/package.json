@@ -9,7 +9,7 @@
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p . && tsc -p e2e",
-    "theme:build": "astryx theme build",
+    "theme:build": "astryx theme build src/themes/shuimo/shuimoTheme.ts",
     "test": "vitest run",
     "e2e": "playwright test"
   },
@@ -19,6 +19,7 @@
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
     "@fontsource-variable/noto-sans-tc": "5.3.1",
+    "@fontsource/lxgw-wenkai-tc": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
     "@ziwei/contracts": "workspace:*",
     "@ziwei/domain": "workspace:*",

@@ -2,7 +2,7 @@
 
 /*
  * 自己畫的部分（外框、命盤、佔位）。顏色、間距、圓角、動畫時間一律取 Astryx 的變數
- * 或主題 yubao 的 --ziwei-* 變數（定義在 src/themes/yubao/yubaoTheme.ts），不寫死數值。
+ * 或主題 shuimo 的 --ziwei-* 變數（定義在 src/themes/shuimo/shuimoTheme.ts），不寫死數值。
  * 版面寬度（rem、ch、百分比）屬於版面結構，不是設計 token。
  */
 
@@ -17,7 +17,7 @@
  * 只補到「Astryx 沒有自己畫焦點」的原生元素（跳到主要內容、命盤宮格）；Astryx 元件自己畫焦點
  * （按鈕、連結是 outline，輸入框是外框變色、取消 outline），在 astryx-base 圖層，會蓋過這裡。
  * 不可以寫在圖層外：圖層外的規則永遠贏過圖層內，輸入框就會多一層焦點框（P4-4 記下的瑕疵）。
- * 也不可以另開新圖層：圖層順序由第一份宣告它的樣式表決定，主題的 yubao.css 比本檔先載入，
+ * 也不可以另開新圖層：圖層順序由第一份宣告它的樣式表決定，主題的 shuimo.css 比本檔先載入，
  * 新圖層會排在 Astryx 之後、優先權反而最高（P4-5 實測）。
  */
 @layer reset {

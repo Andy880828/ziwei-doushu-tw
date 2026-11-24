@@ -26,7 +26,7 @@
   - 實驗資料庫：PostgreSQL 17.12、pgvector 0.8.7，`127.0.0.1:54329`。
   - LiteLLM（`@anthropic-ai/sdk` 1.12.0）：9 項通過、0 失敗。
   - Astryx 0.7.17（React 19.3、Vite 8.3、pnpm）：型別檢查與正式建置通過，一整輪互動的 console 是 0 筆錯誤與警告。
-- **下一步**：① 照「P6 工作包」的派工單往下派：W1c ✅ → W2 → W3a → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② e2e 的管理員是 `e2eadmin2`，密碼檔在 `data/derived/e2e/admin-password.txt`（使用者 2026-11-24 授權自建，上線前會全部清掉）。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
+- **下一步**：① 照「P6 工作包」的派工單往下派：W1c ✅、W2 ✅ → W3a → W3b／W4／W5（可平行）→ W8；W6 → W7 連著做；最後 W9。② e2e 的管理員是 `e2eadmin2`，密碼檔在 `data/derived/e2e/admin-password.txt`（使用者 2026-11-24 授權自建，上線前會全部清掉）。③ P0–P5 留下的待決事項不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出要使用者在閘道端查；上 homelab 正式服由使用者決定。
 - **待審（2026-11-24 使用者已審）**：① 亮度改顯示 v4 表（畫面與 AI 讀盤共用 contracts 的 `DISPLAYED_BRIGHTNESS_TABLE`；代價是只有十四主星標亮度）；②–⑭ 照預設：168 矩陣整段算 NC、507 份草稿維持 pending（關閉倪師層時 mixed 單元整句移除）、不匯入維基文庫、歸納門檻不動、「預報圖」設計方向保留、選句上限在過濾前算、倪師層預設 off、頁尾倪師聲明照常顯示、出處卡最多 8 則、圖譜不可用時停用 AI、出處字串已收斂、重整不恢復出處卡、`/auth/session` 與 `/me` 並存。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md 的「引擎」一節與 `packages/engine/baseline/cli.ts` 的檔頭；做 AG-UI 加讀「AI 互動」一節。
 
@@ -130,7 +130,7 @@
 7. **主線收包**：重跑驗收指令、親自看一兩張截圖、commit（格式照舊、不加署名），把該列改成 ✅ 並刪掉那張派工單（判斷理由寫進 commit message）。
 8. **順序**：W1c 與 W2 可同時 → W3a → W3b／W4／W5 三包檔案不重疊可平行 → W8。後端 W6 隨時可做，W6 → W7 要連著做（中間畫面沒有出處，不部署）；W7 還要等 W4、W5。最後 W9。
 
-**目前基準（HEAD `cf12d41`）**：根目錄 `pnpm exec vitest run` 956 過 9 跳過；`pnpm --filter @ziwei/web test` 98/98；`pnpm typecheck` 0 錯；web 建置 gzip：入口 115.74 KB、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41、CSS 107.44。
+**目前基準（W2 之後）**：`pnpm --filter @ziwei/web test` 142/142；`pnpm typecheck` 0 錯；web 建置 gzip：入口 115.89 KB、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41、CSS 216.03（W2 之前 107.44）。
 
 | 編號 | 狀態 | 範圍 | 可改的檔案 | 驗收（預期結果） |
 |---|---|---|---|---|
@@ -142,7 +142,7 @@
 | P6-P4 | ✅ 完成並驗證 | `shaders` 4.0.7 的探針（子 agent，丟棄式專案）。**結論：不用這個套件**；使用者 2026-11-24 決定改成自己寫 WebGL2 小 shader（紙的纖維、花青暈開、乾筆） | 不進版控 | fx lazy chunk gzip：單一效果 299–301 KB、五個效果 315 KB（固定底座約 300 KB）；只有 WebGPU；沒有 WebGPU 時靜默不畫、不丟例外；預設向 shaders.com 送遙測。能力閘門（無 GPU、減少動態、省流量、沒有 adapter）四種情況 fx 請求數都是 0。**未驗**：真機、手機、Firefox 與 Safari |
 | P6-W1 | ✅ 完成並驗證 | 選擇器契約 `apps/web/src/testids.ts`（元件、vitest、e2e 共用；role＋名稱優先，其次 `data-testid`，狀態沿用語意 `data-*`）與守門測試；`index.css` 拆成 `src/styles/` 九個檔（`responsive.css` 是原檔尾的斷點規則，暫時要最後載入） | `apps/web/src/{testids.ts,styles/**}`、`apps/web/{test,e2e}/**` | 主線：web 98/98（92 加 6 項守門）、typecheck 0；建置後 CSS 位元組數相同（634,681）、3,909 條規則的集合相同、只有區塊先後不同。探針：元件端改一個 testid → 7 項紅；測試加回 class 選擇器 → 守門紅在那一行。**未驗**：沒有逐頁截圖比對；e2e 的新選擇器沒在瀏覽器跑過（→ W1c） |
 | P6-W1c | ✅ 完成並驗證 | e2e 基準（舊 UI）與手機專案 `mobile`（390×844、觸控，只跑 `anonymous.e2e.ts`）。管理員 `e2eadmin2`（`e2eadmin` 已存在、密碼不明），密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）；跑 e2e 要設 `E2E_ADMIN_USER=e2eadmin2` 與 `E2E_ADMIN_PASSWORD_FILE` | `apps/web/playwright.config.ts` | agent：桌機 8/8（1.7 分），W1 的選擇器全部對上、e2e 檔沒改；註冊 2 次；`/health` knowledge ready。主線重跑手機專案 2/3：**a1 在舊 UI 本來就紅**——`forms.ts` 對「出生時間」click 後 `keyboard.type`，390 觸控下輸入不進去，排盤送不出；畫面與斷言都沒改，留給 W3b（重做表單）與 W9。**未驗**：花費沒查帳本；a1 之後的步驟沒在 390 驗到；手機只跑匿名 |
-| P6-W2 | ⬜ 未開始 | 新主題 `shuimo` 取代 `yubao`、楷體字型、墨階與設色變數（見派工單） | `apps/web/src/themes/**` 等 | `theme:build` 通過；對比守門測試綠 |
+| P6-W2 | ✅ 完成並驗證 | 主題 `shuimo` 取代 `yubao`（圓角 2px、motion standard＋tempo 1.4）；楷體 `@fontsource/lxgw-wenkai-tc` 5.3.1（400／700）。色值的決定點是 `shuimoTheme.ts` 的 `ziweiColors`（亮／暗成對），變數 `--ziwei-paper`、`-ink-1…5`、`-huaqing`／`-wash`、`-sihua-*`、`-on-fill`、`-font-kai`；舊四個變數暫時對應到新值。為了過對比，亮色淡墨、清墨、次要字、科（藤黃）比草圖深（代價：亮色淡、清兩階靠近）。暗色是墨底 `#131412`、灰白五階、花青提亮 `#6FA3D6` | `apps/web/src/themes/**`、`main.tsx`、`package.json`、`test/theme-contrast.test.ts` | 主線：web 142/142（98＋對比 44）、typecheck 0、`yubao` 0 筆；gzip 入口 115.89、命盤頁 41.92、排盤頁 81.66、帳號頁 9.41，**CSS 107.44 → 216.03**（楷體兩個字重各 115 個 unicode-range 宣告；字型檔按需載入）。探針：焦墨改成紙色 → 紅 4 項（對紙、對 surface、對 popover、五階單調）。看了排盤頁亮色截圖。**未驗**：沒起 API，盤面四化與墨五階的實際觀感沒看；Astryx 衍生 token 沒逐一驗對比；390 寬沒截 |
 | P6-W3a | ⬜ 未開始 | 外殼、`/about`、聲明搬遷、解散 `responsive.css`（見派工單） | `apps/web/src/{App.tsx,router.tsx,shell/**}` 等 | `/about` 守門測試綠；操作畫面查無聲明 |
 | P6-W3b | ⬜ 未開始 | 排盤頁與帳號頁（見派工單） | `apps/web/src/screens/{ChartInput,Account}Screen.tsx` 等 | 兩頁在 1440 與 390 走完流程 |
 | P6-W4 | ⬜ 未開始 | 命盤頁 layout 與時間軸（見派工單） | `apps/web/src/screens/ChartViewScreen.tsx` 等 | 收合、bottom sheet、時間軸鍵盤操作 |
@@ -155,17 +155,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P6-W2　主題與字型
-
-- **做什麼**：新主題 `src/themes/shuimo/shuimoTheme.ts`（`defineTheme({extends: neutralTheme, ...})` → `pnpm --filter @ziwei/web theme:build` → `pnpm exec astryx theme add shuimo`），`main.tsx` 換過去，刪掉 `yubao`。加 `@fontsource/lxgw-wenkai-tc`（OFL，只載 400 與 700）；Noto Sans TC 留著。
-- **色票起點（亮色，取自草圖）**：紙 `#F1F1EC`（冷白，不可偏米黃）；墨五階 焦 `#0C0C0C`、濃 `#2B2B2B`、重 `#3E3E3C`、淡 `#93938C`、清 `#A9A9A2`；次要文字 `#77776F`；花青 `#2F5D8A`——**只給 AI 指盤**。四化：祿 `#4F8F6B`、權 `#A5562B`、忌 `#B23A48`；**科不可用花青**（草圖裡撞色了），改藤黃系（例 `#B8892B`）。
-- **暗色是墨底，不是把紙反相**：色票自己定，筆墨改成灰白五階、花青提亮。兩種模式都要：內文對比 ≥ 4.5:1，大字與線條 ≥ 3:1。
-- **變數**：`--ziwei-paper`、`--ziwei-ink-1`…`-5`（焦到清）、`--ziwei-huaqing`／`-wash`、`--ziwei-sihua-{lu,quan,ke,ji}`、`--ziwei-font-kai`。舊的 `--ziwei-shell`、`--ziwei-annotation`、`--ziwei-trine-line`、`--ziwei-grid-line` 先對應到新值讓舊樣式不壞，各包重寫自己的樣式檔時再拿掉。主題的圓角收到 0–2px；動效性格取慢而柔的（查 `pnpm exec astryx docs theme`）。
-- **可改**：`apps/web/src/themes/**`、`apps/web/src/astryx-themes.ts`（產生檔，不手改）、`apps/web/src/main.tsx`、`apps/web/src/styles/base.css`、`apps/web/package.json`、`pnpm-lock.yaml`、新增 `apps/web/test/theme-contrast.test.ts`。
-- **守門**：`theme-contrast.test.ts` 讀主題檔的色值，對宣告好的「前景／背景」配對算 WCAG 對比（亮、暗各一組），不足就紅。探針：把一階墨改成與紙同色，要紅在那一對。
-- **注意**：這包做完是「舊版面套新顏色」，醜是預期的，不要在這包修版面。
-- **驗收**：`theme:build` 通過；`rg -i yubao apps/web/src` 0 筆；web 測試數只多對比測試；排盤頁與命盤頁亮暗各一張截圖。
 
 #### P6-W3a　外殼、關於頁、聲明搬遷
 

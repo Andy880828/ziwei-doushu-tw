@@ -99,6 +99,9 @@ importers:
       '@fontsource-variable/noto-sans-tc':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/lxgw-wenkai-tc':
+        specifier: 5.3.1
+        version: 5.3.1
       '@stylexjs/stylex':
         specifier: 0.19.2
         version: 0.19.2
@@ -689,6 +692,9 @@ packages:
 
   '@fontsource-variable/noto-sans-tc@5.3.1':
     resolution: {integrity: sha512-gueh+AySNkihE+HvizXLHltxt5/xVFSvw6ISnKTlpb/lG5QQm6u/KwuempTJ/jDYMST3xwiERYTTyseoJ/Kxew==}
+
+  '@fontsource/lxgw-wenkai-tc@5.3.1':
+    resolution: {integrity: sha512-oulAMD2B40s+em16ZgcawwoVcBLBackzByuNzOg6D99J4G5Jjf6QyDvQFHWt3lIy3GgzQGGiU9mjIUvx5k7r4A==}
 
   '@formatjs/fast-memoize@3.1.7':
     resolution: {integrity: sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA==}
@@ -2893,6 +2899,8 @@ snapshots:
   '@exodus/bytes@1.16.0': {}
 
   '@fontsource-variable/noto-sans-tc@5.3.1': {}
+
+  '@fontsource/lxgw-wenkai-tc@5.3.1': {}
 
   '@formatjs/fast-memoize@3.1.7': {}
 

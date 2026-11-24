@@ -7,6 +7,9 @@ import {InternationalizationProvider} from '@astryxdesign/core/i18n';
 import zhTW from '@astryxdesign/core/locales/zh-TW.generated.js';
 // 繁體中文字型：Noto Sans TC（SIL Open Font License 1.1，可用於網站），自架、依 unicode-range 分片載入
 import '@fontsource-variable/noto-sans-tc/wght.css';
+// 楷體：霞鶩文楷 TC（SIL OFL 1.1），只載 400 與 700，依 unicode-range 分片
+import '@fontsource/lxgw-wenkai-tc/400.css';
+import '@fontsource/lxgw-wenkai-tc/700.css';
 import {themes, defaultThemeSlug} from './astryx-themes';
 import './index.css';
 import {RouterLink, RouterProvider} from './router';

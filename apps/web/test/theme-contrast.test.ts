@@ -1,0 +1,112 @@
+// @vitest-environment node
+// 守門：水墨主題的色票對比（WCAG 2.x 相對亮度），亮、暗各一組。
+// 色值只有一個決定點：src/themes/shuimo/shuimoTheme.ts 的 ziweiColors；本檔不寫第二份色碼。
+// 門檻：內文 ≥ 4.5；大字、線條、圖形 ≥ 3。
+// 只算「宣告好的前景／背景配對」：新增一個用法就要在 PAIRS 加一列，否則不會被檢查（這是它看不到的地方）。
+// 另外檢查：產生的 shuimo.css 含每個色值（防止改了主題檔卻沒重跑 theme:build）。
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {describe, expect, it} from 'vitest';
+import {ziweiColors} from '../src/themes/shuimo/shuimoTheme';
+
+type ColorKey = keyof typeof ziweiColors;
+type Mode = 'light' | 'dark';
+const MODES: readonly Mode[] = ['light', 'dark'];
+
+function channel(v: number): number {
+  const s = v / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(hex: string): number {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new Error(`不是 #RRGGBB 色碼：${hex}`);
+  const ch = (i: number): number => channel(parseInt(hex.slice(i, i + 2), 16));
+  return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+}
+
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const pick = (key: ColorKey, mode: Mode): string => ziweiColors[key][mode === 'light' ? 0 : 1];
+
+interface Pair {
+  fg: ColorKey;
+  bg: ColorKey;
+  min: number;
+  use: string;
+}
+
+const TEXT = 4.5;
+const GRAPHIC = 3;
+const PAIRS: readonly Pair[] = [
+  {fg: 'ink1', bg: 'paper', min: TEXT, use: '焦墨：內文、亮星'},
+  {fg: 'ink2', bg: 'paper', min: TEXT, use: '濃墨：宮名、盤框'},
+  {fg: 'ink3', bg: 'paper', min: TEXT, use: '重墨：輔星'},
+  {fg: 'ink4', bg: 'paper', min: GRAPHIC, use: '淡墨：暗星、空宮（大字）'},
+  {fg: 'ink5', bg: 'paper', min: GRAPHIC, use: '清墨：格線'},
+  {fg: 'secondary', bg: 'paper', min: TEXT, use: '次要文字'},
+  {fg: 'ink1', bg: 'surface', min: TEXT, use: '卡片面上的內文'},
+  {fg: 'secondary', bg: 'surface', min: TEXT, use: '卡片面上的次要文字'},
+  {fg: 'ink1', bg: 'popover', min: TEXT, use: '彈出層內文'},
+  {fg: 'ink4', bg: 'surface', min: GRAPHIC, use: '停用文字'},
+  {fg: 'huaqing', bg: 'paper', min: TEXT, use: '花青：AI 指盤的文字與線'},
+  {fg: 'sihuaLu', bg: 'paper', min: GRAPHIC, use: '祿（大字／圖形）'},
+  {fg: 'sihuaQuan', bg: 'paper', min: GRAPHIC, use: '權（大字／圖形）'},
+  {fg: 'sihuaKe', bg: 'paper', min: GRAPHIC, use: '科（大字／圖形）'},
+  {fg: 'sihuaJi', bg: 'paper', min: GRAPHIC, use: '忌（大字／圖形）'},
+  {fg: 'onFill', bg: 'sihuaLu', min: GRAPHIC, use: '祿圓點裡的字'},
+  {fg: 'onFill', bg: 'sihuaQuan', min: GRAPHIC, use: '權圓點裡的字'},
+  {fg: 'onFill', bg: 'sihuaKe', min: GRAPHIC, use: '科圓點裡的字'},
+  {fg: 'onFill', bg: 'sihuaJi', min: GRAPHIC, use: '忌圓點裡的字'},
+  {fg: 'onFill', bg: 'huaqing', min: TEXT, use: 'AI 註記編號圓點裡的字'},
+];
+
+describe('水墨主題對比守門', () => {
+  it('空跑防護：配對表不是空的，且對比函式算得對（黑白 21:1、同色 1:1）', () => {
+    expect(PAIRS.length).toBeGreaterThan(10);
+    expect(contrast('#000000', '#FFFFFF')).toBeCloseTo(21, 5);
+    expect(contrast('#F1F1EC', '#F1F1EC')).toBe(1);
+  });
+
+  it('PAIRS 引用的色名都存在於 ziweiColors', () => {
+    for (const p of PAIRS) {
+      expect(ziweiColors, p.fg).toHaveProperty(p.fg);
+      expect(ziweiColors, p.bg).toHaveProperty(p.bg);
+    }
+  });
+
+  for (const mode of MODES) {
+    describe(mode === 'light' ? '亮色（宣紙）' : '暗色（墨底）', () => {
+      for (const p of PAIRS) {
+        it(`${p.use}：${p.fg} 對 ${p.bg} ≥ ${p.min}`, () => {
+          const fg = pick(p.fg, mode);
+          const bg = pick(p.bg, mode);
+          const ratio = contrast(fg, bg);
+          expect(ratio, `${p.fg} ${fg} 對 ${p.bg} ${bg} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(p.min);
+        });
+      }
+    });
+  }
+
+  it('墨五階由深到淺單調（亮色越來越亮、暗色越來越暗），不會有兩階糊成一階', () => {
+    const keys: ColorKey[] = ['ink1', 'ink2', 'ink3', 'ink4', 'ink5'];
+    for (const mode of MODES) {
+      const l = keys.map((k) => luminance(pick(k, mode)));
+      for (let i = 1; i < l.length; i += 1) {
+        const [cur, prev] = [l[i] ?? NaN, l[i - 1] ?? NaN];
+        if (mode === 'light') expect(cur, `${keys[i]} 亮色`).toBeGreaterThan(prev);
+        else expect(cur, `${keys[i]} 暗色`).toBeLessThan(prev);
+      }
+    }
+  });
+
+  it('產生的 shuimo.css 含每個色值（改了主題檔卻沒重跑 theme:build 會紅）', () => {
+    const css = readFileSync(fileURLToPath(new URL('../src/themes/shuimo/shuimo.css', import.meta.url)), 'utf8').toLowerCase();
+    for (const [name, [light, dark]] of Object.entries(ziweiColors)) {
+      expect(css, `${name} 亮色 ${light}`).toContain(light.toLowerCase());
+      expect(css, `${name} 暗色 ${dark}`).toContain(dark.toLowerCase());
+    }
+  });
+});

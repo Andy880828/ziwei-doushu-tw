@@ -8,6 +8,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {SIHUA} from '@ziwei/domain';
 import type {BranchId} from '@ziwei/domain';
 import {BoardCenter} from '../chart/BoardCenter';
+import {BRIGHTNESS_LEGEND} from '../chart/brightness';
 import {ChartBoard} from '../chart/ChartBoard';
 import {PalaceDetail} from '../chart/PalaceDetail';
 import {branchName, palaceFullName, sihuaName, starName, stemName} from '../chart/labels';
@@ -203,7 +204,7 @@ function ChartView({session}: {session: ChartSession}) {
                 {sihuaName(h.id)}
               </span>
             ))}
-            生年四化；帶「限」「年」字的是大限、流年的四化。星名後的單字是亮度（上游亮度表）。
+            生年四化；帶「限」「年」字的是大限、流年的四化。星名後的單字是亮度，{BRIGHTNESS_LEGEND}。
           </p>
           {board.sihuaPath !== null && (
             <Pending what="任一宮的宮干飛化（某宮的宮干使哪顆星化祿權科忌）" until="排盤結果帶上各宮的宮干四化（引擎與契約）" />

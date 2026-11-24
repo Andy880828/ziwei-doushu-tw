@@ -48,7 +48,7 @@ export const chartStarSchema = z.strictObject({
   id: starId,
   /**
    * 上游亮度表（引擎，《斗數全書》派 7 級，按最終落宮的地支查）。null＝上游表對這顆星在這個地支沒有亮度。
-   * **畫面預設顯示這一套。** 要改顯示 v4 那一套，是使用者最後審查時才決定的事，在那之前不要換。
+   * 畫面與 AI 讀盤顯示哪一套由 DISPLAYED_BRIGHTNESS_TABLE 決定（目前是 v4）；這一欄照樣送出，供日後對照。
    */
   brightnessUpstream: z.enum(ids(BRIGHTNESSES)).nullable(),
   /** v4 資料集的亮度（見 v4BrightnessSchema）。null＝v4 表沒有這顆星（目前只有十四主星有） */
@@ -56,6 +56,24 @@ export const chartStarSchema = z.strictObject({
   /** 生年四化；null＝這顆星沒有生年四化 */
   natalSihua: sihuaId.nullable(),
 });
+
+/**
+ * 畫面與 AI 讀盤（read_chart）共用的亮度表：全 repo 只有這一個決定點。
+ * 使用者 2026-11-24 決定用 v4：斷語是用 v4 的亮度寫的（例：「七杀（落陷）」），上游表在主星 168 格中有 34 格粗分不同，
+ * 畫面若顯示上游表，會和出處卡的斷語互相矛盾。代價：v4 只有十四主星有亮度，輔煞星與雜曜不標亮度。
+ */
+export const DISPLAYED_BRIGHTNESS_TABLE: "upstream" | "v4" = "v4";
+
+/** 要顯示的亮度 id（ALL_BRIGHTNESSES 的 id，v4 可能是「閒」）；null＝這一套表對這顆星在這一格沒有亮度（含 v4 的 unmarked／unobserved），不顯示任何字 */
+export function displayedBrightnessId(
+  star: Pick<ChartStarDto, "brightnessUpstream" | "brightnessV4">,
+  table: "upstream" | "v4" = DISPLAYED_BRIGHTNESS_TABLE,
+): (typeof ALL_BRIGHTNESSES)[number]["id"] | null {
+  if (table === "upstream") return star.brightnessUpstream;
+  const v4 = star.brightnessV4;
+  if (v4 === null || v4.level === "unmarked" || v4.level === "unobserved") return null;
+  return v4.level;
+}
 
 export const chartPalaceSchema = z.strictObject({
   branch: branchId,

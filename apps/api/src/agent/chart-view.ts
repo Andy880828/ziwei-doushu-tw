@@ -2,10 +2,12 @@
 //
 // 這裡只「讀」引擎的輸出、換成 domain 的 id 與繁體名稱，不新增任何安星或四化規則：
 //   - 宮名用設定組的慣用語（chartFromBirth 的 palaceNames）
-//   - 星名、四化名、亮度名取自 @ziwei/domain；亮度由引擎的 brightnessOf 查
+//   - 星名、四化名、亮度名取自 @ziwei/domain；亮度與畫面同一套表（@ziwei/contracts 的 displayedBrightnessId，兩套表的值與命盤 DTO 同一個來源）
 //   - 三方四正的宮序位移取自 @ziwei/knowledge 的 SINGLE_ROLES／GROUP_ROLES（全 repo 唯一一份）
 //   - 時間層的天干與四化由引擎的 horoscope 算
+import { displayedBrightnessId } from "@ziwei/contracts";
 import {
+  ALL_BRIGHTNESSES,
   BRANCHES,
   PALACES,
   SIHUA,
@@ -21,8 +23,15 @@ import {
 } from "@ziwei/domain";
 import { CALENDAR_RANGE, brightnessOf, chartFromBirth, horoscope, natalSihua, type BirthInput, type NatalChart, type NatalPalace } from "@ziwei/engine";
 import { GROUP_ROLES, SINGLE_ROLES } from "@ziwei/knowledge";
+import { v4BrightnessOf } from "../charts/chart-dto.ts";
 
 const SIHUA_NAME: Readonly<Record<SihuaId, string>> = Object.fromEntries(SIHUA.map((s) => [s.id, s.name])) as Record<SihuaId, string>;
+const BRIGHTNESS_NAME = new Map<string, string>(ALL_BRIGHTNESSES.map((b) => [b.id, b.name]));
+/** 畫面顯示的那一套亮度的名稱；undefined＝那一套表在這一格沒有亮度 */
+function brightnessNameAt(id: StarId, branchIdx: number): string | undefined {
+  const b = displayedBrightnessId({ brightnessUpstream: brightnessOf(id, branchIdx)?.id ?? null, brightnessV4: v4BrightnessOf(id, branchIdx) });
+  return b === null ? undefined : BRIGHTNESS_NAME.get(b);
+}
 const STEM_NAME = (i: number): string => STEMS[i]!.name;
 const BRANCH_NAME = (i: number): string => BRANCHES[i]!.name;
 
@@ -130,9 +139,9 @@ export function natalView(ctx: ChartContext): unknown {
       ...(p.isEmpty && p.borrowedFromOrder !== undefined ? { 空宮借對宮: ref(ctx, palaceByOrder(ctx, p.borrowedFromOrder)) } : {}),
       大限虛歲: `${p.decadal.startAge}–${p.decadal.endAge}`,
       星曜: p.stars.map((id) => {
-        const b = brightnessOf(id, branchIndex(p.branch.id));
+        const b = brightnessNameAt(id, branchIndex(p.branch.id));
         const h = c.sihua[id];
-        return { id, 名稱: STARS[id].name, 類別: STARS[id].category, ...(b ? { 亮度: b.name } : {}), ...(h ? { 生年四化: SIHUA_NAME[h] } : {}) };
+        return { id, 名稱: STARS[id].name, 類別: STARS[id].category, ...(b ? { 亮度: b } : {}), ...(h ? { 生年四化: SIHUA_NAME[h] } : {}) };
       }),
     })),
   };

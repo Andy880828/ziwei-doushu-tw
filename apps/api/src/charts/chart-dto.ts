@@ -36,7 +36,7 @@ const branchIdAt = (i: number): BranchId => BRANCHES[i]!.id;
 const pillar = (p: Sexagenary): { stem: StemId; branch: BranchId } => ({ stem: p.stem.id, branch: p.branch.id });
 
 /** v4 亮度：沒有這顆星的表回 null；表裡這一格是 null（v4 沒出現過）回 "unobserved" */
-function v4BrightnessOf(star: StarId, branchIdx: number): ChartStarDto["brightnessV4"] {
+export function v4BrightnessOf(star: StarId, branchIdx: number): ChartStarDto["brightnessV4"] {
   const toneRow = V4_TONE_TABLE[star];
   const levelRow = V4_LEVEL_TABLE[star];
   if (toneRow === undefined && levelRow === undefined) return null;

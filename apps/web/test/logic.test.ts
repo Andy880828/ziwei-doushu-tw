@@ -81,11 +81,13 @@ describe('時間層', () => {
 
 describe('亮度來源與顯示文字', () => {
   const star: ChartStarDto = {id: 'ziwei', brightnessUpstream: 'miao', brightnessV4: {tone: 'dim', level: 'xianIdle'}, natalSihua: null};
-  it('預設顯示上游表；v4 分支也能用（切換只改常數）', () => {
-    expect(displayedBrightness(star)).toBe('廟');
-    expect(displayedBrightness(star, 'v4')).toBe('閒');
-    expect(displayedBrightness({...star, brightnessV4: {tone: 'unobserved', level: 'unobserved'}}, 'v4')).toBeNull();
-    expect(displayedBrightness({...star, brightnessUpstream: null})).toBeNull();
+  it('預設顯示 v4 表（使用者 2026-11-24 決定）；上游分支也能用（切換只改 contracts 的常數）', () => {
+    expect(displayedBrightness(star)).toBe('閒');
+    expect(displayedBrightness(star, 'upstream')).toBe('廟');
+    expect(displayedBrightness({...star, brightnessV4: {tone: 'unobserved', level: 'unobserved'}})).toBeNull();
+    expect(displayedBrightness({...star, brightnessV4: {tone: 'dim', level: 'unmarked'}})).toBeNull();
+    expect(displayedBrightness({...star, brightnessV4: null})).toBeNull();
+    expect(displayedBrightness({...star, brightnessUpstream: null}, 'upstream')).toBeNull();
   });
   it('農曆日名與宮名全稱', () => {
     expect([1, 10, 11, 20, 21, 30].map(lunarDayName)).toEqual(['初一', '初十', '十一', '二十', '廿一', '三十']);

@@ -6,8 +6,9 @@
 //   - 生年四化：DTO 取 chart.sihua；這裡用 sihuaUpstream（上游原字元）反查，並反向確認每個生年四化都恰好出現一次
 //   - 大限：DTO 取 horoscope；這裡用 natalAsOf（as-of 關卡驗過的另一個函式）的大限宮位比對
 //   - 星的分組：三組合起來必須依序等於引擎的 palace.stars
-import { chartDtoSchema, computeChartResponseSchema, timeLayersSchema, type ChartDto } from "@ziwei/contracts";
+import { chartDtoSchema, computeChartResponseSchema, displayedBrightnessId, timeLayersSchema, type ChartDto } from "@ziwei/contracts";
 import {
+  ALL_BRIGHTNESSES,
   BRANCHES,
   GENDERS,
   LATE_ZISHI_RULES,
@@ -25,6 +26,7 @@ import {
 import { brightnessUpstream, chartFromBirth, horoscope, natalAsOf, sihuaUpstream, solarToLunar, type BirthInput, type Ymd } from "@ziwei/engine";
 import { V4_LEVEL_TABLE, V4_TONE_TABLE } from "@ziwei/knowledge";
 import { describe, expect, it } from "vitest";
+import { buildChartContext, natalView } from "../src/agent/chart-view.ts";
 import { computeChart } from "../src/charts/chart-dto.ts";
 
 function mulberry32(seed: number): () => number {
@@ -200,4 +202,32 @@ describe("命盤 DTO 與引擎一致（固定種子）", () => {
     for (const k of ["needs-input-fix", "upstream", "taiwan", "clock", "empty", "withAsOf", "decadal"] as const) expect(counts[k], `${k} ${JSON.stringify(counts)}`).toBeGreaterThan(50);
     console.info(`[chart-dto] 抽了 ${n} 組：${JSON.stringify(counts)}`);
   }, 60_000); // 1,000 張盤，單獨約 1.4 秒；整套平行跑時會超過 vitest 預設的 5 秒
+});
+
+describe("AI 讀盤的亮度與畫面同一套表", () => {
+  // 守的錯：畫面改顯示 v4 表後，read_chart 仍給上游表，AI 說「廟」、盤上寫「陷」
+  it("natalView 每顆星的亮度＝命盤 DTO 經 displayedBrightnessId 的結果；而且兩套表不同的格子真的有被抽到", () => {
+    const names = new Map<string, string>(ALL_BRIGHTNESSES.map((b) => [b.id, b.name]));
+    let compared = 0;
+    let differs = 0;
+    for (const s of samples()) {
+      if (compared >= 3_000) break;
+      const res = computeChart(s);
+      if (res.kind !== "chart") continue;
+      const built = buildChartContext("c", s.birth, s.profile);
+      if (built.kind !== "ok") throw new Error("排得出 DTO 卻建不出 ChartContext");
+      const view = natalView(built.ctx) as { 十二宮: { 星曜: { id: StarId; 亮度?: string }[] }[] };
+      res.chart.palaces.forEach((d, i) => {
+        const byId = new Map(view.十二宮[i]!.星曜.map((x) => [x.id, x.亮度]));
+        for (const x of [...d.majorStars, ...d.auxStars, ...d.miscStars]) {
+          const id = displayedBrightnessId(x);
+          expect(byId.get(x.id), `${x.id}`).toBe(id === null ? undefined : names.get(id));
+          if (id !== displayedBrightnessId(x, "upstream")) differs++;
+          compared++;
+        }
+      });
+    }
+    expect(compared).toBeGreaterThan(1_000);
+    expect(differs, "兩套表不同的格子一個都沒抽到，這個測試分不出用的是哪一套").toBeGreaterThan(0);
+  });
 });

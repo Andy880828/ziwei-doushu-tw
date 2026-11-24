@@ -1,5 +1,4 @@
-# 決策輪的草圖與審查截圖是工作材料，不進版控；只留使用者選中的那一張（實作要對照它）。
-# surfaces/ 底下的 surface brief（含方向契約）要進版控。questions/ 有它自己的 .gitignore。
-mocks/decision/*
-!mocks/decision/r2-pick.html
+# 審查截圖是工作材料，不進版控。surfaces/ 底下的 surface brief（含方向契約）要進版控。
+# mocks/ 與 questions/ 各有 Impeccable 自己寫的 .gitignore（整個忽略）；
+# 唯一的例外是使用者選中的首屏草圖 mocks/decision/r2-pick.html，用 git add -f 強制納入（實作要對照它）。
 review/

@@ -42,7 +42,7 @@ PostgreSQL 17
 （掛掉：無法登入與存取已存命盤；匿名排盤與圖譜內容仍可用）
 ```
 
-瀏覽器與 NestJS 之間是 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝（`deploy/`）。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與 NVIDIA auto-ontology 自己的儲存。
+瀏覽器與 NestJS 之間是 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與 NVIDIA auto-ontology 自己的儲存。
 
 ## 分層
 

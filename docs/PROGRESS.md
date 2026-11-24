@@ -9,7 +9,7 @@
 
 - **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W5（補貼圖產生器與漂移守門）與 W7a 在子 agent 的 worktree 進行中（🔄）；W4 等 W5 合進來再開（兩者都改 `base.css`）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.41，W7a 上限 0.8）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 220/220；`pnpm exec vitest run packages apps/api` 825 過 9 跳過（P7-W6 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 230/230；`pnpm exec vitest run packages apps/api` 825 過 9 跳過（P7-W6 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
   - web 建置 gzip：入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、About 1.56、fx 7.35（延遲載入）、CSS 217.74。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W6 後）**：web 220/220；`pnpm exec vitest run packages apps/api` 825 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.35、CSS 218.01。
+7. **基準（P7-W6 後）**：web 230/230；`pnpm exec vitest run packages apps/api` 825 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.57（W5 後）、CSS 218.17；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -98,7 +98,7 @@
 | P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
 | P7-A0 | ✅ 完成並驗證 | 用詞 28、操作 14 條，主線抽 5 條核對成立；已分派到 W2／W3／W4／W9／W10 | — |
 | P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
-| P7-W5 | 🔄 進行中 | 宣紙底紋（shader 與靜態後備） | — |
+| P7-W5 | ✅ 完成並驗證 | 亮度遮罩紙紋（雲龍長纖維、冷白）＋靜態後備 `public/paper-grain.webp`（21 KB），強度「中」；產生器 `fx:paper-tile` 與 sha 漂移守門；web 220 → 230 | — |
 | P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
 | P7-W3 | ✅ 完成並驗證 | `src/shell/`：北辰 LOGO、導覽「排盤・命盤・我的命盤」、主題圖示鈕、帳號入口（選單延遲載入）；web 215 → 220、入口 gzip 117.20 KB | M1 |
 | P7-W6 | ✅ 完成並驗證 | `contracts/overview.ts`（7 段、overview catalog、`OVERVIEW_LIMITS`、year 只有事實）＋ `api/overview/skeleton.ts`；`/charts/compute` 多 `overview`（gzip 3.4 → 4.1 KB）；api 814 → 825 | W1、P1 |
@@ -115,13 +115,6 @@
 ### 派工單
 
 做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-W5　宣紙底紋
-
-- **做**：改 `PAPER_FS`（`src/fx/shaders.ts`）：長纖維、雲龍紋、低頻的厚薄不均；冷白（不可偏米黃、不做舊、不加污漬）；暗色是墨底上的淡纖維。閘門不成立時的靜態後備要有同等質感（同參數預先產生的可平鋪貼圖，或 CSS／SVG `feTurbulence`），不可退回純色。
-- **可改**：`src/fx/{shaders,engine}.ts`（只限紙紋）、`src/styles/base.css`、`apps/web/public/`、`test/{fx-gate,theme-contrast}.test.ts`。**不可改**：花青與乾筆 shader、`fx/bus.ts`。
-- **驗收**：弱／中／強三種強度 × 亮暗的排盤頁與命盤頁截圖，主線用問答讓使用者挑；紙面最暗處對 `ink-4` ≥ 3:1、對內文 ≥ 4.5:1；fx chunk ≤ 15 KB gzip；閒置 2 秒 rAF 0；減少動態時 fx 請求 0 且後備紙紋看得見。
-- **探針**：拿掉後備 → 「閘門不成立仍有紙紋」的檢查紅。**回報**：截圖、chunk 大小、對比數字。
 
 #### P7-W4　桌機橫式盤面
 

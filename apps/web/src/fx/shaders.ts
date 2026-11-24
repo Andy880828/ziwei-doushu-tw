@@ -48,51 +48,84 @@ float fbm(vec2 p, float seed) {
 }`;
 
 /**
- * ① 紙的纖維：一張可鋪排的貼圖，只畫一次。每個格子放一根隨機方向、長短不一的纖維（看鄰近 3×3 格），
- * 兩種尺度疊起來，再加細顆粒與大片的濃淡。輸出是預乘 alpha 的墨色，紙色由底下的背景色透出來。
+ * ① 宣紙（P7-W5）：一張可無縫鋪排的「遮罩」貼圖，只畫一次。輸出是亮度（白＝有纖維），不是顏色：
+ * 墨色與濃度都在 CSS（base.css 的 .site::before／.board::before），所以亮暗共用同一張、換主題不必重畫。
+ *
+ * 四層，全部以貼圖邊長為週期（格數是整數），鋪排看不出接縫：
+ *   雲龍纖維：稀疏、很長（約 60–200 px）、帶弧度，沿長度忽濃忽淡，芯外有一圈沉在紙裡的柔邊；
+ *   短纖維：密、短、細，跟著厚薄走（厚的地方多）；
+ *   紙料細點：零星的小黑點；
+ *   厚薄不均：低頻的雲狀濃淡（約 100–250 px 一片）。
+ * 數值 0..1，峰值（雲龍纖維的芯）約 1：CSS 的濃度常數就是紙面最暗處的墨 alpha，對比守門照這個算。
+ *
+ * 能力閘門不成立時的靜態後備（public/paper-grain.webp）就是這支 shader 以同一組參數預先畫好的：
+ * 改了這裡要跑 `pnpm --filter @ziwei/web fx:paper-tile` 重產（scripts/gen-paper-tile.mjs），
+ * 它也會更新下面的 PAPER_TILE_SOURCE_SHA256；fx-gate.test.ts 比對兩者，忘了重產會紅。
  */
 export const PAPER_FS = `#version 300 es
 precision highp float;
 uniform vec2 u_res;
-uniform vec4 u_ink;
-uniform float u_strength;
+uniform float u_tile;
 out vec4 o;
 ${NOISE}
 vec2 hash2(vec2 c, float P, float s) { c = wrap(c, P); return vec2(hash(c + s), hash(c + s + 19.19)); }
-float fibers(vec2 uv, float P, float lenK, float thick, float s) {
+float pnoise(vec2 uv, float P, float s) { return vnoise(uv * P, P, s); }
+// 線的覆蓋率：寬度不到一個像素時畫成一個像素寬、濃度按比例打折（細纖維不會整根消失或鋸齒）
+float cover(float d, float w, float pix) {
+  float half_ = 0.5 * max(w, pix);
+  return (1.0 - smoothstep(half_ - 0.5 * pix, half_ + 0.5 * pix, d)) * min(w / pix, 1.0);
+}
+// 一層纖維：每邊 P 格，每格最多一根（keep 機率），看鄰近 (2R+1)² 格。長度、寬度以 CSS px 計
+float fibers(vec2 uv, float P, int R, float keep, vec2 lenPx, vec2 widthPx, float curl, float soft, float s, float pix) {
+  float cell = u_tile / P;
   vec2 p = uv * P;
   vec2 ip = floor(p);
   float m = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      if (abs(x) > R || abs(y) > R) continue;
       vec2 c = ip + vec2(float(x), float(y));
       vec2 h = hash2(c, P, s);
       vec2 g = hash2(c + 31.7, P, s);
+      vec2 k = hash2(c + 63.1, P, s);
+      if (k.x > keep) continue;
       vec2 dir = vec2(cos(g.x * 6.2831), sin(g.x * 6.2831));
-      float L = (0.5 + 0.9 * g.y) * lenK;
-      vec2 q = p - (c + h);
-      float t = clamp(dot(q, dir), -L, L);
-      // 纖維微彎：沿著長度方向把垂直距離推一點
       vec2 nrm = vec2(-dir.y, dir.x);
-      float bend = 0.12 * sin(t * 2.2 + h.x * 6.0);
-      float d = length(q - dir * t - nrm * bend);
-      float w = thick * (1.0 - 0.7 * abs(t) / L);
-      m = max(m, (1.0 - smoothstep(0.0, w, d)) * (0.35 + 0.65 * h.x));
+      float L = 0.5 * mix(lenPx.x, lenPx.y, g.y);
+      vec2 q = (p - (c + h)) * cell;
+      float t = clamp(dot(q, dir), -L, L);
+      float tn = t / L;
+      // 弧度：整根一道弧（雲龍紋的捲）加一點細波
+      float bend = curl * L * (tn * tn - 0.33) * (k.y - 0.5) * 2.0 + 0.6 * sin(tn * 5.0 + h.x * 6.2831);
+      float d = abs(dot(q, nrm) - bend);
+      d = max(d, abs(dot(q, dir)) - L);
+      float w = mix(widthPx.x, widthPx.y, h.y) * (1.0 - 0.6 * tn * tn);
+      // 沿長度忽濃忽淡：纖維有一段一段沉進紙裡
+      float along = smoothstep(0.15, 0.6, vnoise(vec2(t / 9.0 + h.x * 40.0, k.y * 17.0), 0.0, s));
+      float ends = 1.0 - smoothstep(0.75, 1.0, abs(tn));
+      float core = cover(d, w, pix);
+      float halo = soft * (1.0 - smoothstep(0.0, 2.5 + w, d));
+      m = max(m, max(core, halo) * (0.45 + 0.55 * along) * ends * (0.6 + 0.4 * h.x));
     }
   }
   return m;
 }
 void main() {
   vec2 uv = gl_FragCoord.xy / u_res;
-  float f1 = fibers(uv, 14.0, 0.6, 0.028, 3.1);
-  float f2 = fibers(uv + 0.37, 32.0, 0.5, 0.04, 7.7);
-  float grain = vnoise(uv * 128.0, 128.0, 1.3);
-  float cloud = 0.6 * vnoise(uv * 5.0, 5.0, 4.2) + 0.4 * vnoise(uv * 11.0, 11.0, 9.4);
-  float a = f1 * 0.55 + f2 * 0.35 + grain * 0.22 + cloud * 0.3;
-  // 扣掉平均的底色，紙色本身不變暗，只多出纖維與顆粒
-  a = clamp(a - 0.3, 0.0, 1.0) * u_strength;
-  o = vec4(u_ink.rgb * a, a);
+  float pix = u_tile / u_res.x;
+  float form = 0.5 * pnoise(uv, 3.0, 4.2) + 0.3 * pnoise(uv, 5.0, 9.4) + 0.2 * pnoise(uv, 9.0, 2.7);
+  float thick = smoothstep(0.3, 0.75, form);
+  float longF = fibers(uv, 8.0, 2, 0.55, vec2(60.0, 200.0), vec2(0.7, 1.4), 0.35, 0.22, 3.1, pix);
+  float midF = fibers(uv + 0.37, 32.0, 1, 0.7, vec2(12.0, 30.0), vec2(0.45, 0.8), 0.2, 0.0, 7.7, pix) * 0.45;
+  float fineF = fibers(uv + 0.71, 64.0, 1, 0.8, vec2(5.0, 12.0), vec2(0.35, 0.55), 0.1, 0.0, 5.3, pix) * 0.3 * (0.3 + thick);
+  float speck = smoothstep(0.86, 0.97, pnoise(uv, u_tile / 2.0, 1.3)) * 0.5 * smoothstep(0.4, 0.9, pnoise(uv, 16.0, 8.8));
+  float cloud = thick * 0.28;
+  float a = 1.0 - (1.0 - longF) * (1.0 - midF) * (1.0 - fineF) * (1.0 - speck) * (1.0 - cloud);
+  o = vec4(vec3(clamp(a, 0.0, 1.0)), 1.0);
 }`;
+
+/** 產生 public/paper-grain.webp 時 PAPER_FS 的 sha256。由 fx:paper-tile 寫回，不要手改 */
+export const PAPER_TILE_SOURCE_SHA256 = 'c33e3a5f62822e076e718095470a63bb5dcaf1603bdd87c14bd76dbb77ad8363';
 
 /**
  * ② 花青暈開：在一個宮格內，從宮中心（偏左上一點，跟 SVG 的暈染同一個中心）以不規則的前緣化開。

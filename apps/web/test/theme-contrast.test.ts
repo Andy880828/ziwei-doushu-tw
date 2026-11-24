@@ -150,3 +150,44 @@ describe('水墨主題對比守門', () => {
     expect(bad, '多引數的 light-dark()').toEqual([]);
   });
 });
+
+// 宣紙底紋（P7-W5）：纖維是疊在紙上的淡墨（ink-3 × 濃度），紙面最暗處就是濃度峰值那一點。
+// 濃度只有一個決定點：base.css 的 --paper-grain-*（三組預設，三組都驗，挑哪組都不會掉到門檻下）。
+// 遮罩峰值以 1 計（shader 輸出夾在 0..1，實測 1 倍貼圖最大 252/255），所以這是上界。
+describe('宣紙底紋：紙面最暗處的對比', () => {
+  const css = readFileSync(fileURLToPath(new URL('../src/styles/base.css', import.meta.url)), 'utf8');
+  const num = (name: string): number => {
+    const m = new RegExp(`${name}\\s*:\\s*([\\d.]+)\\s*;`).exec(css);
+    if (!m) throw new Error(`base.css 找不到 ${name}`);
+    return Number(m[1]);
+  };
+  const PRESETS = ['weak', 'medium', 'strong'] as const;
+
+  const mix = (bg: string, fg: string, a: number): string => {
+    const ch = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+    const out = [1, 3, 5].map((i) => Math.round(ch(bg, i) * (1 - a) + ch(fg, i) * a));
+    return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  };
+
+  it('三組預設由弱到強、--paper-grain 選的是其中一組', () => {
+    const v = PRESETS.map((p) => num(`--paper-grain-${p}`));
+    expect(v[0]).toBeGreaterThan(0);
+    expect(v[0]).toBeLessThan(v[1]!);
+    expect(v[1]).toBeLessThan(v[2]!);
+    expect(css).toMatch(/--paper-grain\s*:\s*var\(--paper-grain-(weak|medium|strong)\)\s*;/);
+    expect(mix('#000000', '#FFFFFF', 0.5), '混色函式自身').toBe('#808080');
+  });
+
+  for (const preset of PRESETS) {
+    for (const mode of MODES) {
+      it(`${preset}／${mode === 'light' ? '亮' : '暗'}：最暗處對 ink-4 ≥ ${GRAPHIC}、對內文 ≥ ${TEXT}`, () => {
+        const a = num(`--paper-grain-${preset}`) * (mode === 'dark' ? num('--paper-grain-dark-ratio') : 1);
+        const darkest = mix(pick('paper', mode), pick('ink3', mode), a);
+        const r4 = contrast(pick('ink4', mode), darkest);
+        const r1 = contrast(pick('ink1', mode), darkest);
+        expect(r4, `ink4 對 ${darkest}（alpha ${a.toFixed(3)}）= ${r4.toFixed(2)}`).toBeGreaterThanOrEqual(GRAPHIC);
+        expect(r1, `ink1 對 ${darkest} = ${r1.toFixed(2)}`).toBeGreaterThanOrEqual(TEXT);
+      });
+    }
+  }
+});

@@ -14,10 +14,6 @@ import {TID, tid} from '../testids';
 type RGBA = readonly [number, number, number, number];
 
 const DPR_MAX = 2;
-/** 紙紋貼圖一格的邊長（CSS px）。也交給 CSS（--fx-paper-size），鋪排的尺寸只在這裡決定 */
-const PAPER_TILE = 256;
-/** 紙紋的濃度（墨色的 alpha 上限）。亮色是紙上的墨纖維；暗色是墨底上的淡纖維，太亮會像灰塵，壓低一點 */
-const PAPER_STRENGTH = {light: 0.07, dark: 0.05} as const;
 /** 乾筆帶寬（線兩側各留給筆毛的範圍，px）與各種線的筆毛濃度（相對線色）。三方四正的 SVG 線本身是淡墨、又有濾鏡打毛，筆毛壓到很淡，否則兩側會像多了兩條邊線 */
 const BRUSH_BAND = 12;
 const BRUSH_INK = {sanfang: 0.15, sihua: 0.6} as const;
@@ -67,7 +63,6 @@ function lengthPx(host: Element, name: string): number {
   return m[2] === 'rem' ? Number(m[1]) * parseFloat(getComputedStyle(document.documentElement).fontSize) : Number(m[1]);
 }
 
-const isDark = (paper: RGBA) => paper[0] + paper[1] + paper[2] < 1.5;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
 const dpr = () => Math.min(window.devicePixelRatio || 1, DPR_MAX);
@@ -111,51 +106,51 @@ function loseContext(gl: WebGL2RenderingContext): void {
   gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
-// ---------- ① 紙紋：畫一次成貼圖就停 ----------
+// ---------- ① 紙紋：畫一次成遮罩貼圖就停 ----------
 
 class PaperGrain {
   private url: string | null = null;
   private generation = 0;
 
-  /** 依目前的主題畫一張貼圖，交給 CSS 當背景（:root[data-fx-paper]）；畫完 context 立刻釋放 */
-  render(host: Element): void {
+  /**
+   * 以裝置像素畫一張遮罩貼圖，換掉 CSS 的靜態後備（public/paper-grain.webp，1 倍像素）：高 DPR 下纖維更利。
+   * 貼圖只有亮度、與主題無關（墨色與濃度在 CSS），所以換主題不必重畫。畫完 context 立刻釋放。
+   */
+  render(): void {
     const gen = ++this.generation;
-    const size = Math.round(PAPER_TILE * dpr());
+    const root = document.documentElement;
+    // 邊長只有一個決定點（--paper-grain-size）；讀不到就不畫，留著靜態後備
+    const tile = lengthPx(root, '--paper-grain-size');
+    const size = Math.round(tile * dpr());
+    // 1 倍像素的螢幕上，靜態後備就是同一支 shader 以同一組參數畫好的同尺寸貼圖，重畫一次沒有差別
+    if (tile <= 0 || size <= tile) return;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const gl = canvas.getContext('webgl2', {premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false});
     if (!gl) return;
     try {
-      const p = compile(gl, PAPER_FS, ['u_ink', 'u_strength']);
+      const p = compile(gl, PAPER_FS, ['u_tile']);
       unitQuad(gl);
       gl.viewport(0, 0, size, size);
       gl.useProgram(p.prog);
-      const paper = themeColor(host, 'var(--ziwei-paper)');
-      const ink = themeColor(host, 'var(--ziwei-ink-3)');
       gl.uniform2f(p.u.u_res!, size, size);
       gl.uniform2f(p.u.u_origin!, 0, 0);
       gl.uniform2f(p.u.u_ax!, size, 0);
       gl.uniform2f(p.u.u_ay!, 0, size);
-      gl.uniform4f(p.u.u_ink!, ...ink);
-      gl.uniform1f(p.u.u_strength!, isDark(paper) ? PAPER_STRENGTH.dark : PAPER_STRENGTH.light);
+      gl.uniform1f(p.u.u_tile!, tile);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     } catch (err) {
-      console.warn('fx：紙紋貼圖畫不出來，維持素面', err);
+      console.warn('fx：紙紋貼圖畫不出來，維持靜態後備的紙紋', err);
       loseContext(gl);
       return;
     }
     canvas.toBlob((blob) => {
       loseContext(gl);
       if (!blob || gen !== this.generation) return;
-      const old = this.url;
       this.url = URL.createObjectURL(blob);
-      const root = document.documentElement;
       root.style.setProperty('--fx-paper-grain', `url("${this.url}")`);
-      root.style.setProperty('--fx-paper-size', `${PAPER_TILE}px`);
       root.setAttribute('data-fx-paper', '');
-      // 舊的貼圖等新的那張換上之後才釋放，換主題時不閃一下素面
-      if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1000);
     });
   }
 
@@ -164,7 +159,6 @@ class PaperGrain {
     const root = document.documentElement;
     root.removeAttribute('data-fx-paper');
     root.style.removeProperty('--fx-paper-grain');
-    root.style.removeProperty('--fx-paper-size');
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
   }
@@ -492,7 +486,6 @@ class BoardFx {
 
 /** gate.ts 在閘門成立時呼叫；回傳的函式把 fx 全部卸下，畫面回到靜態 */
 export function mountFx(): () => void {
-  const host = document.getElementById('main') ?? document.body;
   const paper = new PaperGrain();
   const boards = new Map<SVGSVGElement, BoardFx>();
   /** context lost 過的盤不再重建（同一張盤一直丟 context，重建只會一直失敗） */
@@ -531,7 +524,7 @@ export function mountFx(): () => void {
   };
 
   // 主題切換：App 會改 <html> 的 color-scheme；等這一輪樣式套上之後再讀顏色
-  // 紙紋自己也會寫 <html> 的 style（--fx-paper-*），所以只在配色相關的值真的變了才重畫，否則會自己觸發自己
+  // 紙紋會寫 <html> 的 style（--fx-paper-grain），所以只在配色相關的值真的變了才重畫，否則會自己觸發自己；紙紋本身與主題無關
   const root = document.documentElement;
   const schemeOf = () => `${root.style.colorScheme}|${root.className}|${root.dataset.theme ?? ''}`;
   let scheme = schemeOf();
@@ -542,7 +535,6 @@ export function mountFx(): () => void {
     scheme = next;
     window.clearTimeout(themeTimer);
     themeTimer = window.setTimeout(() => {
-      paper.render(host);
       for (const fx of boards.values()) fx.retheme();
     }, 0);
   });
@@ -569,7 +561,7 @@ export function mountFx(): () => void {
     paper.dispose();
   }
 
-  paper.render(host);
+  paper.render();
   sync();
   return dispose;
 }

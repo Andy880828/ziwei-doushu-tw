@@ -140,14 +140,52 @@
 }
 
 
-/* ---------- fx 層（src/fx，P6-W8） ----------
-   只有能力閘門成立時才會出現：紙紋貼圖由 fx 畫好放進 --fx-paper-grain（<html data-fx-paper>）；
-   命盤畫布疊在 SVG 註記層正上方、宮格文字底下。兩者都只是裝飾，不在時畫面完整。 */
-:root[data-fx-paper] .site,
-:root[data-fx-paper] .board {
-  background-image: var(--fx-paper-grain);
-  background-size: var(--fx-paper-size) var(--fx-paper-size);
+/* ---------- 宣紙底紋（P7-W5） ----------
+ * 紙紋是一張只有亮度的遮罩貼圖（白＝纖維），墨色與濃度在這裡上：遮罩 × 淡墨 = 紙上的纖維；
+ * 暗色時同一張遮罩配暗色的 ink-3（淺灰），就是墨底上的淡纖維。顏色只取 --ziwei-ink-3。
+ * 貼圖平時是靜態後備 public/paper-grain.webp（fx 的 PAPER_FS 以同一組參數預先畫好、1 倍像素），
+ * 能力閘門不成立（減少動態、省流量、沒有 WebGL2）時也一樣有紙紋；fx 載入後在高 DPR 螢幕換成
+ * 以裝置像素現畫的同一張（--fx-paper-grain）。
+ */
+:root {
+  /* 貼圖邊長。shader 的週期跟著它，靜態後備的像素邊長必須等於它（fx-gate.test.ts 守著） */
+  --paper-grain-size: 512px;
+  /* 濃度：紙面最暗處（纖維芯）的墨 alpha。三組預設，只改 --paper-grain 那一行選一組。
+     上限由對比守門決定：最暗處對 ink-4 ≥ 3:1、對內文 ≥ 4.5:1（theme-contrast.test.ts 三組都驗） */
+  --paper-grain-weak: 0.05;
+  --paper-grain-medium: 0.08;
+  --paper-grain-strong: 0.115;
+  --paper-grain: var(--paper-grain-medium);
+  /* 中等強度下，次要文字（secondary #6C6C65 那一階）落在纖維芯上最低 4.11:1，平均紙面 ≥ 4.6:1。
+     重評觸發：有人反映次要文字讀不清，或次要文字改用更淡的墨階。 */
+  /* 暗色相對亮色的濃度：墨底上的淺色纖維太亮會像灰塵 */
+  --paper-grain-dark-ratio: 0.75;
 }
+.site,
+.board {
+  position: relative;
+  isolation: isolate;
+}
+/* 疊在自己的背景色之上、所有內容之下（z-index -1，在 isolation 建的層疊環境內） */
+.site::before,
+.board::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-color: light-dark(
+    color-mix(in srgb, var(--ziwei-ink-3) calc(var(--paper-grain) * 100%), transparent),
+    color-mix(in srgb, var(--ziwei-ink-3) calc(var(--paper-grain) * var(--paper-grain-dark-ratio) * 100%), transparent)
+  );
+  mask-image: var(--fx-paper-grain, url('/paper-grain.webp'));
+  mask-mode: luminance;
+  mask-size: var(--paper-grain-size) var(--paper-grain-size);
+  mask-repeat: repeat;
+}
+
+/* ---------- fx 層（src/fx，P6-W8） ----------
+   命盤畫布疊在 SVG 註記層正上方、宮格文字底下。只是裝飾，不在時畫面完整。 */
 .fx-board {
   position: absolute;
   z-index: 0;

@@ -68,18 +68,25 @@ const SHEET_PEEK = '64px';
 const SHEET_HALF = '50%';
 const sheetFull = (navHeight: number): string => `calc(100dvh - ${navHeight}px)`;
 
-/** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變 */
-function useBannerHeight(enabled: boolean): number {
+/** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變。桌機用它算左欄高度（--banner-h），手機用它算 sheet 全高 */
+function useBannerHeight(): number {
   const [h, setH] = useState(0);
   useEffect(() => {
-    if (!enabled) return;
     const el = document.querySelector('header');
     if (el === null) return;
     const ro = new ResizeObserver(() => setH(el.getBoundingClientRect().height));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [enabled]);
+  }, []);
   return h;
+}
+
+/**
+ * 桌機解讀欄的預設寬度：視窗寬的 27%，夾在 340–480px（P7-W4）。盤要橫向占滿左欄，固定 440 在 1280 寬時盤只剩一半；
+ * 340 仍放得下約 20 個中文字一行。
+ */
+function talkDefaultWidth(): number {
+  return Math.round(Math.min(480, Math.max(340, window.innerWidth * 0.27)));
 }
 
 function useIsNarrow(): boolean {
@@ -178,10 +185,10 @@ function ChartView({session}: {session: ChartSession}) {
   const pendingIds = new Set(reveal.steps.filter((_, i) => i > reveal.state.step).map((s) => s.id));
   const detailBranch = board.focusPalace === null ? chart.palaces.find((p) => p.isMing)!.branch : branchOf(chart, board.focusPalace);
   const narrow = useIsNarrow();
-  const rz = useResizable({defaultSize: 440, minSize: 320, maxSize: 640, collapsible: true});
+  const rz = useResizable({defaultSize: talkDefaultWidth(), minSize: 320, maxSize: 640, collapsible: true});
   const [sheetOpen, setSheetOpen] = useState(true);
   const [stop, setStop] = useState(0);
-  const bannerHeight = useBannerHeight(narrow);
+  const bannerHeight = useBannerHeight();
   const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
   const fullStop = sheetStops.length - 1;
 
@@ -209,7 +216,7 @@ function ChartView({session}: {session: ChartSession}) {
   );
 
   return (
-    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK} as CSSProperties}>
+    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
       <h1 className="visually-hidden">命盤與解讀</h1>
       {narrow ? (
         <>

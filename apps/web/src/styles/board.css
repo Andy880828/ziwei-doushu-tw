@@ -15,6 +15,10 @@
   background: var(--ziwei-paper);
   border: var(--ziwei-board-frame) solid var(--ziwei-ink-2);
   border-radius: var(--radius-inner);
+  /* 紙色的暈：線從字底下穿過時讓字斷得開（中宮常駐；宮格只在有連線時） */
+  --paper-halo:
+    0 0 var(--spacing-0-5) var(--ziwei-paper), 0 0 var(--spacing-1) var(--ziwei-paper), 0 0 var(--spacing-1-5) var(--ziwei-paper),
+    0 0 var(--spacing-2) var(--ziwei-paper);
   /* 最右欄、最下列的界格被外框蓋掉（.board-grid 往外推一條線寬） */
   overflow: hidden;
 }
@@ -241,12 +245,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 三方四正打開時，其餘八宮的內容淡下去（線本身在註記層） */
-.palace > * {
-  transition: opacity var(--duration-fast) var(--ease-standard);
+/* 三方四正打開時，其餘八宮的字退成次要字色（線本身在註記層）。
+   不用半透明：opacity 0.55 會讓小字掉到 AA 以下（A0 審計 O7）；次要字色本身是內文等級（≥ 4.5）。
+   四化墨點不動（它是資料系列，顏色就是內容）。顏色直接切換：.star 的 transition 屬於安星順序，這裡不可覆寫。 */
+.board[data-sanfang-on] .palace:not([data-sanfang]) :is(.palace-name, .star, .borrowed-tag, .palace-foot) {
+  color: var(--color-text-secondary);
 }
-.board[data-sanfang-on] .palace:not([data-sanfang]) > * {
-  opacity: 0.55;
+
+/* 有連線經過時（三方四正或四化路徑），宮格文字帶一圈紙色的暈（同中宮）：線在字下，但穿過字時仍斷得開 */
+.board:has(.sanfang-line, .sihua-line) .palace {
+  text-shadow: var(--paper-halo);
+}
+/* 自己有底色的小件（四化墨點、時間層命宮標籤、AI 編號）：暈會蓋掉自己的底色，不帶 */
+.board .palace :is(.star-sihua, .palace-tag, .palace-anno) {
+  text-shadow: none;
 }
 
 /* 安星順序（落墨式淡入）：還沒輪到的步驟是「還沒落下的墨」——透明、微微化開；輪到時收成清楚的字。
@@ -285,6 +297,9 @@
   pointer-events: none;
   overflow: hidden;
   fill: none;
+  /* 避開中宮資訊（A0 審計 O7）：線的路徑不改（從宮心連到宮心），經過中宮文字區時以遮罩退到三成五，
+     邊緣漸變、不留斷口。遮罩只看 alpha，黑色在這裡只是「不透明」，不是顏色。中宮外（十二宮）完全不受影響。 */
+  mask-image: radial-gradient(ellipse 23% 21% at 50% 50%, rgb(0 0 0 / 0.35) 55%, black 100%);
 }
 
 /* AI 註記的花青暈染：暈開（從宮中心化開）→ 看過之後乾下來 */
@@ -391,9 +406,6 @@
 /* 中宮的字比照草圖只留四行加一行小字。乾筆三方四正線會從中宮穿過（線的路徑不改），
    所以字帶一圈紙色的暈（text-shadow 疊幾層同色、不偏移），線經過時字仍讀得出來。 */
 .center {
-  --center-halo:
-    0 0 var(--spacing-0-5) var(--ziwei-paper), 0 0 var(--spacing-1) var(--ziwei-paper), 0 0 var(--spacing-1-5) var(--ziwei-paper),
-    0 0 var(--spacing-2) var(--ziwei-paper);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -401,7 +413,7 @@
   gap: var(--spacing-3);
   font-size: var(--text-supporting-size);
   color: var(--ziwei-ink-3);
-  text-shadow: var(--center-halo);
+  text-shadow: var(--paper-halo);
 }
 .center p,
 .center dl {
@@ -477,6 +489,82 @@
 }
 .center-meta + .center-meta {
   margin-block-start: calc(var(--spacing-2) * -1);
+}
+
+/*
+ * 寬盤（盤寬大於 48rem，桌機橫式，P7-W4）：字級跟著盤放大，並有下限（A0 審計 O8：主星 ≥ 22px、輔星 ≥ 14px、
+ * 雜曜 ≥ 12px、歲數干支與亮度／四化小字 ≥ 11px）。--board-u 是盤寬的 1%，桌機另受視窗高度限制
+ * （chart-page.css 的 --board-fit-h；沒有時只看盤寬）。下限與倍率只在這裡寫一次。
+ * 48rem 以下沿用原本的兩個門檻，不受這段影響。
+ */
+@container (width > 48rem) {
+  .board-grid {
+    --board-u: min(1cqi, var(--board-fit-h, 1cqi));
+    --fs-major: clamp(1.375rem, calc(var(--board-u) * 2.6), 2.5rem);
+    --fs-name: clamp(1rem, calc(var(--board-u) * 1.75), 1.625rem);
+    --fs-aux: clamp(0.875rem, calc(var(--board-u) * 1.65), 1.5rem);
+    --fs-misc: clamp(0.75rem, calc(var(--board-u) * 1.3), 1.125rem);
+    --fs-small: clamp(0.6875rem, calc(var(--board-u) * 1.15), 1rem);
+  }
+  .palace-name {
+    font-size: var(--fs-name);
+  }
+  .star-major {
+    font-size: var(--fs-major);
+  }
+  .star-aux,
+  .borrowed-tag {
+    font-size: var(--fs-aux);
+  }
+  .star-misc {
+    font-size: var(--fs-misc);
+  }
+  .palace-foot,
+  .palace-tag,
+  .star-brightness,
+  .star-sihua {
+    font-size: var(--fs-small);
+  }
+  .palace-foot {
+    line-height: 1.3;
+  }
+  /* 中宮跟著放大：以同一個單位換算，最小一行也不低於小字下限 */
+  .center {
+    font-size: clamp(var(--text-supporting-size), calc(var(--board-u) * 1.45), 1.25rem);
+  }
+  .center-ju {
+    font-size: clamp(var(--font-size-2xl), calc(var(--board-u) * 3.4), 3rem);
+  }
+  .center-title,
+  .center-pillars td {
+    font-size: clamp(var(--font-size-lg), calc(var(--board-u) * 2.2), 2rem);
+  }
+  .center-meta {
+    font-size: var(--fs-small);
+  }
+}
+
+/* 矮的桌機視窗（與 chart-page.css 同一個門檻）：格內留白與行高收緊，字級不動（下限照舊） */
+@media (width > 60rem) and (height <= 56rem) {
+  .palace {
+    padding-block: var(--spacing-1);
+    gap: var(--spacing-0-5);
+  }
+  .palace-stars {
+    gap: var(--spacing-0-5);
+  }
+  .palace-name,
+  .star-major {
+    line-height: 1.15;
+  }
+  .star-aux,
+  .borrowed-tag,
+  .star-misc {
+    line-height: 1.3;
+  }
+  .palace-foot {
+    line-height: 1.15;
+  }
 }
 
 /* 中等寬度（盤寬小於 48rem）：主星降一級 */

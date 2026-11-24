@@ -121,7 +121,7 @@
 
 /* ---------- 頁面版心 ---------- */
 .page {
-  max-width: 88rem;
+  max-width: 120rem;
   margin-inline: auto;
   padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
   display: flex;

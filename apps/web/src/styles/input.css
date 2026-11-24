@@ -1,8 +1,13 @@
 /* 排盤頁：輸入表單、用法說明、欄位群組（.input-*、.field-group…）。 */
 
 /* ---------- 排盤輸入：單欄置中，沒有卡片框，分組靠淡墨細線 ---------- */
+/* 內容欄與其他單欄頁（帳號、關於、空狀態的 .page-narrow）同寬同左界：切頁籤時標題不左右跳（A0 審計 O13）。
+   表單本身仍維持 34rem 的欄寬，靠左對齊在這一欄裡。 */
 .input-page {
-  max-width: 34rem;
+  max-width: 40rem;
+}
+.input-page > * {
+  max-inline-size: 34rem;
 }
 .input-page h1 {
   font-family: var(--ziwei-font-kai);

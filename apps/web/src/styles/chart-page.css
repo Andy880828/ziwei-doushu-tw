@@ -2,8 +2,8 @@
    整頁沒有卡片框：解讀欄最多一條淡墨分隔，宮位詳情只靠字體與留白分層。 */
 
 .chart-page {
-  max-width: 96rem;
-  /* 導覽高度加上頁面上下留白，盤的邊長以視窗高度扣掉它與時間軸 */
+  max-width: 120rem;
+  /* 窄螢幕（≤ 60rem）沿用：盤是方的，邊長不超過視窗高度扣掉導覽與時間軸 */
   --chart-chrome: 12.5rem;
   --board-size: min(100%, calc(100dvh - var(--chart-chrome)));
 }
@@ -42,7 +42,6 @@
   border-radius: 0;
   border-inline-start: 1px solid var(--ziwei-ink-5);
   gap: 0;
-  min-block-size: calc(100dvh - var(--chart-chrome));
 }
 .talk-column {
   display: flex;
@@ -341,5 +340,64 @@
     --board-size: 100%;
     /* 收起的 sheet 有多高，頁底就留多高（值由 ChartViewScreen 的 SHEET_PEEK 給）：時間軸捲得到 sheet 上方 */
     padding-block-end: calc(var(--sheet-peek) + var(--spacing-4));
+  }
+}
+
+/*
+ * 桌機（> 60rem）：盤改橫向長方形，一屏看完（P7-W4）。
+ * 左欄（工具列＋盤＋時間軸）的高度＝視窗扣掉頁首（--banner-h，ChartViewScreen 量 header 的實際高度）與上下留白；
+ * 盤吃掉工具列與時間軸以外的全部高度，寬度占滿左欄。格子內容放不下時列會撐高、頁面捲動，不裁字。
+ * --board-fit-h 給盤內字級用（board.css 的 --board-u）：盤高的估計值換算成「寬高比 1.4 時的 1cqi」，
+ * 讓字級同時受盤寬與視窗高度限制；用視窗高度而不是盤的實高，換時間層時（時間軸多一列）字級不跳。
+ */
+@media (width > 60rem) {
+  .chart-page {
+    --chart-stage-h: calc(100dvh - var(--banner-h, 3.5rem) - var(--spacing-5) - var(--spacing-4));
+    --board-fit-h: calc((var(--chart-stage-h) - 9rem) * 0.014);
+    padding-block: var(--spacing-5) var(--spacing-4);
+  }
+  .chart-stage {
+    min-block-size: var(--chart-stage-h);
+    align-items: stretch;
+  }
+  .chart-stage > * {
+    inline-size: auto;
+    max-inline-size: none;
+  }
+  .chart-board {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .chart-board > .board {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .chart-board .board-grid {
+    flex: 1 0 auto;
+    grid-template-rows: repeat(4, minmax(auto, 1fr));
+  }
+  .chart-page .chart-talk {
+    min-block-size: var(--chart-stage-h);
+    max-block-size: var(--chart-stage-h);
+    overflow-y: auto;
+  }
+}
+
+/* 矮的桌機視窗（例如 1280×720）：盤的每一列只剩約 125px，收緊盤外的留白，把高度讓給盤（格內的收緊在 board.css 同一個門檻） */
+@media (width > 60rem) and (height <= 56rem) {
+  .chart-page {
+    --chart-stage-h: calc(100dvh - var(--banner-h, 3.5rem) - var(--spacing-1) - var(--spacing-1));
+    padding-block: var(--spacing-1);
+  }
+  .chart-stage {
+    gap: var(--spacing-2);
+  }
+  .time-tab {
+    padding-block: 0;
+  }
+  .time-segment {
+    padding-block: var(--spacing-1);
   }
 }

@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {act, cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
 import {PALACE_NAMES, PALACES, SIHUA, STARS} from '@ziwei/domain';
@@ -228,6 +230,37 @@ describe('十二宮命盤：註記層（SVG）', () => {
     }
     const inks = new Set([...container.querySelectorAll<HTMLElement>(`${tid(TID.star)}[data-tier="major"]`)].map((e) => e.dataset.ink));
     expect(inks.size).toBeGreaterThan(1); // 這張盤的主星有亮有暗，墨色不只一階
+  });
+});
+
+// 寬盤字級下限（P7-W4，A0 審計 O8）：jsdom 不排版、量不到 px，所以守 board.css 裡 clamp() 的下限。
+// 下限是 rem，以 16px 換算；改倍率沒關係，下限掉到規格以下會紅。
+describe('十二宮命盤：寬盤字級下限', () => {
+  const css = readFileSync(resolve(__dirname, '../src/styles/board.css'), 'utf8');
+  const FLOOR_PX = {major: 22, aux: 14, misc: 12, small: 11} as const;
+  const floorPx = (name: string): number | null => {
+    const m = new RegExp(String.raw`--fs-${name}:\s*clamp\(\s*([\d.]+)rem`).exec(css);
+    return m ? Number(m[1]) * 16 : null;
+  };
+
+  it('空跑防護：四個字級變數都找得到，而且宮格真的用了它們', () => {
+    for (const name of Object.keys(FLOOR_PX)) {
+      expect(floorPx(name), name).not.toBeNull();
+      expect(css, name).toMatch(new RegExp(String.raw`font-size:\s*var\(--fs-${name}\)`));
+    }
+  });
+
+  for (const [name, min] of Object.entries(FLOOR_PX)) {
+    it(`--fs-${name} 的下限 ≥ ${min}px`, () => {
+      expect(floorPx(name)).toBeGreaterThanOrEqual(min);
+    });
+  }
+
+  it('三方四正淡化不用半透明（小字會掉到 AA 以下），改用次要字色', () => {
+    const rule = /\.board\[data-sanfang-on\][^{]*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).not.toMatch(/opacity/);
+    expect(rule![1]).toMatch(/color:\s*var\(--color-text-secondary\)/);
   });
 });
 

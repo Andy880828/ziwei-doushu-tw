@@ -62,3 +62,21 @@
     gap: var(--spacing-4);
   }
 }
+
+
+/* ---------- fx 層（src/fx，P6-W8） ----------
+   只有能力閘門成立時才會出現：紙紋貼圖由 fx 畫好放進 --fx-paper-grain（<html data-fx-paper>）；
+   命盤畫布疊在 SVG 註記層正上方、宮格文字底下。兩者都只是裝飾，不在時畫面完整。 */
+:root[data-fx-paper] .site,
+:root[data-fx-paper] .board {
+  background-image: var(--fx-paper-grain);
+  background-size: var(--fx-paper-size) var(--fx-paper-size);
+}
+.fx-board {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}

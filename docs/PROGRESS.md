@@ -3,18 +3,18 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-25**
+**最後更新：2026-11-25（P7 結案）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；W11a（部署＋e2e 15/15）已收，W11b 收尾審查與 W11c 修正已收；DESIGN.md 已改寫；剩最終部署 e2e 與結案摘要。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計約 US$3.64（W11a 的 e2e 有一部分是估計））。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
-- **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
-  - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7-W11a 後 15/15（桌機 10、手機 5）；axe 21 個畫面違規 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
-  - web 建置 gzip（P7-W11c 後）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.1 KB／zstd 108.4，入口 JS br 97.7（P7-W11a 實量）。
-  - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
-  - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：W11（總驗收、e2e、DESIGN.md、部署）。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
+- **交接狀態**：P0–P7 完成並在主線驗收。**P7 等使用者統一審**：先看「結案摘要 → P7」裡「主線代使用者做的決定」那幾條。本機部署（`deploy/compose.yml`）是 P7 最終版（HEAD 之後重建過），`/api/health` knowledge ready。上 homelab 正式服由使用者決定時間，不可自己推遠端。
+- **目前驗證基準（P7 結案）**：
+  - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
+  - web 建置 gzip（P7 結案）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.5 KB／zstd 108.7，入口 JS br 97.7（P7 最終部署實量）。
+  - 引擎（P7 沒動引擎，數字沿用 P6）：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
+  - 知識圖譜（P7 沒動圖譜，沿用 P6）：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
+- **下一步**：① 使用者審 P7（本機 `http://127.0.0.1:8080`）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。③ 部署庫有兩個 11-24 留下的 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`），上線前清。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -26,6 +26,8 @@
 | 倪師提示的框線色 | 用警告色（亮色 `#836700`），與「科」的藤黃接近 | 倪師層改成預設開啟，或使用者反映分不清 |
 | 暗色輔星 | 已降一階墨，仍比落陷主星醒目；再降要改用次要字色 | 使用者審畫面時指出 |
 | WebGL 的 ReadPixels 警告 | e2e 窄放行「GPU stall due to ReadPixels」（headless＋本機 NVIDIA 才看過） | 在有真 GPU 的瀏覽器 console 看到同一則，就查 fx 是否有回讀 |
+| 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
+| e2e ni-layer 偶發 401 | P7 最終一輪 f 出現一筆 401 `GET /api/charts`（console 與 network），單獨重跑過、無法重現 | 再出現一次就查 f 重起 api（換倪師層設定）與前端請求的先後 |
 | 解讀欄重掛 | 視窗跨過 60rem 時桌機欄與手機抽屜互換，總覽與對話整個重掛、GET 重抓（自動生成已改成每分頁一次，不會重送 run） | 使用者反映旋轉平板或縮放視窗時對話閃一下、或 network 看到重複的 GET 影響額度 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；總覽等待墨點寫死 1.6s；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
@@ -66,69 +68,26 @@
 - 收尾審查（`impeccable-finish-reviewer`）採用的修正已做完；主線駁回：手機盤格隱藏雜曜（既有決定）、手機排盤鈕不在首屏（長表單）、改寫資料集引文的引號（CC BY 原文不可改字）。
 - **未驗**：只測 Chromium；真機與手機的 fx 流暢度；倪師層開啟時的小結卡真畫面；反問的真畫面（只有 vitest）；減少動態時墨點靜止只寫了 CSS；live region 沒用真報讀器驗；帳號頁暗色與手機只看過未登入；模型出小結卡是機率（各輪都出了，但樣本小、同一張盤）。
 
-## P7 工作包（第二輪前端改版）
+### P7 第二輪前端改版（2026-11-25，等使用者統一審）
 
-使用者 2026-11-25 審完 P6 提出 8 點：① LOGO、桌機盤太小 ② 導覽混亂 ③ 用詞太像 AI、操作不直覺 ④ 流年要可調 ⑤ 初次就給固定結構的總覽、更多推薦提問 ⑥ 水墨多用 ⑦ 看不出 AG-UI ⑧ 底紙要更像宣紙。**全部由 Opus 主線派工**；架構理由在 ARCHITECTURE 決策表。派工單讓本檔超過 30 KB 的上限（本節約 24 KB）：做完一張刪一張，W11 收成結案摘要。
+使用者審完 P6 提的 8 點（LOGO 與導覽、桌機盤太小、用詞與操作、流年可調、固定結構的總覽與推薦提問、水墨多用、看不出 AG-UI、底紙像宣紙）拆成 18 包，由 Opus 主線派工、子 agent 在 worktree 實作、主線逐包重跑驗收與探針後 commit。每包的範圍、探針與判斷理由在各自的 commit message（`git log --grep "P7-"`）。真閘道花費合計約 US$4.12（P1 1.61、P2 0.80、W7a 0.23、W7b 0.19、W8 0.26、schema 驗證 0.07、e2e 約 1.0；部分 e2e 是估計）。
 
-### 已定案（使用者 2026-11-25）
+**主線代使用者做的決定（使用者授權「期間有問題照主線建議、最後統一審」）**：
+- LOGO 選 A「北辰」（B、C 在 16px 糊掉）；頁首用配置 1，帳號入口借配置 2 的已登入選單；導覽順序改「排盤・命盤・我的命盤」（A0 審計：沒排盤前點命盤只有空狀態）。草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`。
+- 宣紙紋強度選「中」（強在 ink-4 對比只剩 3.04:1）。
+- 總覽：每段一次獨立呼叫、平行 6（一次產六段只省 35% 但要等 15–24 秒）；**今年運勢段不做白話、只列盤面事實**（P2 核對到事實講錯的句子；重評觸發：schema 改成每句帶依據單元、讀本依年份取）；白話過期只在「換了大限」「倪師層開 → 關」「引文不在讀本」時，不是每跨一年。
+- 提示詞收緊：健康段不點名臟腑或器官、不勸檢查就醫；伴侶一律「對方／另一半」；AI 指盤改成「必做：先指盤再寫」。
+- 減少動態效果時安星不自動播（DESIGN.md 已改）；設定組畫面名稱改「台灣慣用／古籍原樣」（domain 的 name）。
+- 審查與 A0 不採用的：重複鐘點不加「不確定就選第一次」（沒有依據的預設）；關於頁作者署名不改字（授權標註）。
 
-- LOGO 畫 3 個候選給使用者挑；桌機盤面改橫向長方形、一屏看完、字放大。
-- **總覽**：骨架立即出現（零 LLM、匿名也有）；已登入且額度可用者第一次打開已保存的盤時自動生成白話，每張盤一次並存起來。「今年運勢」先過 P2 才給白話；跨年標過期、按了才重生。健康段不放聲明文字，改管內容。
-- AI 邊講邊指盤要看得見（盤邊一行當下在看什麼）；底紙加強宣紙質感（冷白、不做舊）。
-- **AG-UI 現在做的事**（回答 ⑦）：`STATE_DELTA` 讓盤面跟著 AI 聚焦、畫三方四正與四化線、切時間層；`ACTIVITY_SNAPSHOT` 送小結卡；interrupt 是反問；另有取消。P6 拿掉步驟清單後可見訊號只剩呼吸墨點，指盤在系統提示裡只是建議——由 W8 補。
-- 同類軟體的做法只當參考（帳號收進選單、主題切換用圖示、流年三分頁加 ◀ ▶、首份報告由命宮總評到流年）；每段字數與結構化元素沒有外部依據，用 P1 調。
+**之後仍適用的規則**（細節已進 AGENTS.md 或程式註解）：
+- 總覽送給模型的 schema 用編號欄位物件擋數量上限（json_schema 不支援 maxItems），收到再轉回陣列；`OVERVIEW_PROMPT_VERSION` 改提示詞要遞增。
+- AI 的 `STATE_DELTA` 同一毫秒到達，前端排隊每步停 1.2 秒；新一輪送給後端的 state 要包含排隊中的指盤（有測試）。
+- 自動生成總覽每分頁每張盤一次（模組層級旗標；桌機欄與手機抽屜互換會重掛）。
+- 兩條 CSS 陷阱由 `apps/web/test/css-contract.test.ts` 擋；紙紋貼圖由 `fx:paper-tile` 產生、sha 守門。
+- 共用開發庫套新 migration 會擋住舊程式的 api；臨時帳號密碼不經 PowerShell 管線（AGENTS.md）。
 
-- **P1 結論（2026-11-25，主線代定，使用者最後審；數字與樣本在 `data/derived/probes/overview/REPORT.md`）**：5 盤 × 6 段，每段 in 7.3–9.1K／out 350–440 token，每盤 US$0.112–0.123；一次產六段只省 35%、要等 15–24 秒且白話變短，不採用。**平行 6**（整盤 5.4–8.4 秒，池 3 要 9–14 秒，429 為 0）；遇 429 退回池 3、不重試同一呼叫。用 `output_config.format`（json_schema）出結構，經閘道實測可用；不開 thinking；`max_tokens` 1500。`OVERVIEW_LIMITS`：prose ≤ 240 字（實測 144–225）、keywords ≤ 3（每個 2–6 字）、points ≤ 3（每點 ≤ 30 字）、quotes 1–2（模型每次都交滿 2）。引文一次通過 60/60、白話夾帶單元鍵 0。**倪師層**：約三成引文是倪師單元，開 → 關後全失效，照 W7a 已寫的「標 stale、按了才重生」處理。**提示詞要收緊的三點**（W7a 寫進提示並加測試）：健康段不點名臟腑或器官、不勸檢查或就醫；稱伴侶一律「對方／另一半」，不用他、她；白話只能說讀本裡有的事。
-
-- **P2 結論（2026-11-25，主線核對）**：5 盤 × 4 年（2025–2028）共 20 段、105 句，US$0.80。主線確認至少一句事實講錯（盤 3 × 2025：流年天機化祿進事業，白話寫成「天機化忌」），另一句與所引單元矛盾，約 24 句引文與事實都撐不住。**W7a、W7b 的 year 段不做白話，只放盤面事實**（流年干支、虛歲、流年命宮、流年四化落宮、所在大限），也不呼叫 LLM。重評觸發：要給 year 段白話時，schema 先改成每句帶自己的依據單元，並讓讀本依年份取（探針的讀本 asOf 固定，2027、2028 年拿到的是 2026 的大限行）。假樣本探針抓得到。P1＋P2 累計花費 US$2.41。
-
-### 派工共同規則
-
-1. **開工前只讀**：自己那張單、上面「已定案」、根 `AGENTS.md` 相關節；動 UI 加讀 `apps/web/DESIGN.md` 與 `C:/Users/Andy/.claude/plugins/cache/impeccable/impeccable/4.10.0/skills/impeccable/reference/craft-floor.md`。Astryx props 用 `pnpm exec astryx component <名> --dense`。
-2. **一律不可**：寫死色碼；測試用 class 選擇器；改 `testids.ts` 既有值（只在檔尾 `// P7-Wx` 段新增）；加 `shaders`、`@a2ui/react`；操作畫面放聲明；改 e2e 或跑完整 `pnpm e2e`（只在 W11；改了可見文案或 role 名稱就在回報列「舊 → 新」）；commit（主線驗收後才 commit）。
-3. **平行**：檔案不重疊的包各開 git worktree。會撞的檔照順序做：`contracts/src/chart.ts` W1 → W6｜`ChartViewScreen.tsx`、`chart-page.css` W2 → W4 → W7b → W8 → W9｜`src/fx/**` W5 → W8 → W10｜`board-state.ts` W2 → W8｜`App.tsx` W3 → W10 → W9｜`base.css` W5 → W4 → W10｜web 測試夾具 W1 → W6。W9 會動到各處的字串，不與任何包平行。
-4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
-5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
-6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7 結案）**：web 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.53 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14、CSS 220.31；另有紙紋貼圖 21 KB。
-
-| 編號 | 狀態 | 範圍 | 相依 |
-|---|---|---|---|
-| P7-P1 | ✅ 完成並驗證 | 每盤 US$0.12、平行 6 整盤 5.4–8.4 秒、引文通過 60/60；結論見「已定案」的 P1 條 | — |
-| P7-P2 | ✅ 完成並驗證 | 20 段至少 2 句對不回 → year 段只留盤面事實、不做白話 | P1 |
-| P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
-| P7-A0 | ✅ 完成並驗證 | 用詞 28、操作 14 條，主線抽 5 條核對成立；已分派到 W2／W3／W4／W9／W10 | — |
-| P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
-| P7-W5 | ✅ 完成並驗證 | 亮度遮罩紙紋（雲龍長纖維、冷白）＋靜態後備 `public/paper-grain.webp`（21 KB），強度「中」；產生器 `fx:paper-tile` 與 sha 漂移守門；web 220 → 230 | — |
-| P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
-| P7-W3 | ✅ 完成並驗證 | `src/shell/`：北辰 LOGO、導覽「排盤・命盤・我的命盤」、主題圖示鈕、帳號入口（選單延遲載入）；web 215 → 220、入口 gzip 117.20 KB | M1 |
-| P7-W6 | ✅ 完成並驗證 | `contracts/overview.ts`（7 段、overview catalog、`OVERVIEW_LIMITS`、year 只有事實）＋ `api/overview/skeleton.ts`；`/charts/compute` 多 `overview`（gzip 3.4 → 4.1 KB）；api 814 → 825 | W1、P1 |
-| P7-W4 | ✅ 完成並驗證 | 1280×720 以上一屏看完；1440 盤 1003×681、主星 24／輔星 15／雜曜 12／歲數 11 px；淡化宮改次要字色、線經過處加紙色暈；內容欄統一；web 230 → 236 | W2 |
-| P7-W7a | ✅ 完成並驗證 | `GET｜POST run（SSE）｜DELETE /charts/:id/overview`、migration 0004、`packages/agent/src/single.ts`；真閘道 2 盤 12/12 段、每盤 US$0.11、末段 7.4–8.3 秒；api 825 → 849 | W6、P1、P2 |
-| P7-W7b | ✅ 完成並驗證 | 總覽渲染器（只認 overview catalog）、首次自動生成、段落點了聚焦宮位、14 個固定追問走對話；輸出 schema 改編號欄位；web 236 → 251、命盤頁 gzip 50.90 → 55.47 | W6、W4 |
-| P7-W8 | ✅ 完成並驗證 | 盤邊一行「AI／你 + 在看什麼」、AI 動的用花青滑框與一次性墨暈、指盤每步停 1.2 秒、四化線從起點宮邊緣起筆、系統提示改「先指盤再寫」；web 251 → 261 | W2、W5、W7b |
-| P7-W10 | ✅ 完成並驗證 | 安星改 fx 落墨、總長約 15 → 2.8 秒且同分頁第二張不自動播、「跳過動畫」移到中宮下緣；換頁與亮暗用 View Transitions；總覽段落落定一筆淡墨；web 261 → 268 | W8 |
-| P7-W9a | ✅ 完成並驗證 | A0 用詞 41 條舊字串清為 0、AI 能不能用的說法收成 `api/account.ts` 一處、設定組名稱改 domain 一處、六類起手問題 `agent/starters.ts`；web 268 → 273 | A0、W3、W7b、W10 |
-| P7-W9b | ✅ 完成並驗證 | 表單錯誤放欄位下並聚焦第一個、出生年「民國／民前／西元」一列、選中用底線、進階附現值、手機選中宮露出、空狀態按鈕、破壞性鈕胭脂色、陷與平同墨；web 273 → 285 | W9a |
-| P7-W11 | 🔄 進行中 | 總驗收、e2e、DESIGN.md、部署 | 全部 |
-
-可平行的波次：**0** P1、M1、A0、W1、W5 → **1** P2、W2、W3、W6 → **2** W4 與 W7a 平行，再 W7b → **3** W8 → W10 → W9（依序，不平行）→ **4** W11。
-
-### 派工單
-
-做完一張就刪一張。每張的「可改」之外一律不可改。
-
-#### P7-W11　總驗收
-
-- **W10 交接**：① e2e `forms.ts` 的 `skipReveal` 找 `{name: '跳過', exact: true}`，按鈕已改名「跳過動畫」並移到中宮下緣；② 同一分頁第二張盤不再自動播安星，期待第二張盤出現「第 n／5 步」的 e2e 會紅；③ 減少動態效果時安星不自動播（主線採用），DESIGN.md 寫的「安星順序仍逐步出現」要依成品改。
-- **W9a 交接**（e2e 要跟著改的名稱，舊 → 新；完整對照 `data/derived/probes/p7-a0/w9a-wording-diff.md`）：button「重播安星順序」→「重看排盤過程」（anonymous:60、109，forms:89）；手機「縮小」→「收起」（anonymous:85、92）、桌機「收合」→「收起」、「展開解讀」→「展開 AI 解讀」；radio「鐘點與縣市」→「知道幾點幾分」、「直接選時辰」→「只知道時辰」（forms:41、67）；label「鐘點」→「幾點幾分」（forms:42）；中宮「排盤口徑／台灣口徑」→「宮名與排法／台灣慣用」（anonymous:50）；未核可說明換成 `QUOTA_STATUS_TEXT['not-approved']`（account-ai:80）；button「清空」→「清空命盤與對話」（account-ai:244）。W9b 若再改名會補在這裡。
-- **W9b 交接**：e2e `forms.ts` 填出生年的新步驟：民國是預設 → spinbutton「民國幾年」（不變）；民前 → 點 radio「民前」→ spinbutton「民前幾年」；西元 → 點 radio「西元」→ spinbutton「西元幾年」（combobox「紀元」已移除、「西元年」→「西元幾年」）；「進階」→「進階（宮名：台灣慣用）」；已登入的空命盤頁多一個 link「我的命盤」。DESIGN.md 與成品不符的兩處：分段選單選中是底線不是墨點；陷的主星與平同墨，不再淡墨。
-- **做**：e2e 依各包的「舊 → 新」更新並完整跑一次（桌機與手機；新增：換流年與大限、匿名的總覽骨架、總覽生成與重整還原、帳號選單）；axe 加總覽與帳號選單。先用截圖腳本把最新畫面放進 `apps/web/.impeccable/review/`（審查 agent 沒有瀏覽器），派 `impeccable:impeccable-finish-reviewer` 並照處置修一輪；`impeccable:impeccable-documenter` 更新 `DESIGN.md`。`pnpm deploy:local:up`、`/api/health` 的 knowledge ready；量首屏 CSS 與 JS 的實際傳輸。本節收成結案摘要。
-- **可改**：`apps/web/e2e/**`、`apps/web/DESIGN.md`、`docs/**`，以及審查要求的修正。**不可改**：已定案的決定。
-- **驗收**：e2e 全綠；瀏覽器在 1920／1440／390、亮暗走完：排盤 → 骨架立即出現 → 登入保存 → 總覽自動生成 → 點段落盤面跟著動 → 換流年與大限 → 問一題看 AI 指盤。
-- **探針**：暫時不渲染總覽骨架 → 新的 e2e 案例紅。**回報**：數字、花費、未覆蓋。
-
-**已知未覆蓋（P7）**：總覽每張盤的花費、延遲、引文通過率要等 P1；今年運勢有沒有白話要等 P2；同類軟體研究抓不到科技紫微網等站的正文；2015 年以後出生的盤後段流年超出曆法表的畫面沒實跑過（W1、W2 用測試守）。
+**未驗**：只測 Chromium（Safari／Firefox 的 View Transitions、`paint-order`、`scrollIntoView` 沒看過）；真機與手機觸控拖抽屜；真報讀器（安星每步約 0.6 秒，polite 播報可能互蓋）；總覽 stale／failed／重試／「更新今年」只用改寫回應看過；已登入畫面的 390 與暗色只有模擬截圖；2015 年後出生的盤後段流年超出曆法表的畫面只有測試；模型仍可能只指一處（提示詞是唯一手段）；W11c 修正後已登入畫面沒有真帳號再拍一次。
 
 ## 阻塞中
 

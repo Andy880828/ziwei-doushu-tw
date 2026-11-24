@@ -41,6 +41,19 @@ export const TID = {
   // 帳號
   quotaStatus: 'quota-status',
   chartRow: 'chart-row',
+  // P6-W4
+  timeAxis: 'time-axis',
+  /** 大限段：data-index 是第幾個大限、data-current 是今天所在的大限 */
+  timeSegment: 'time-segment',
+  /** 時間軸上「不能選」的原因文字 */
+  timeReason: 'time-reason',
+  /** 解讀欄的收合／展開鈕 */
+  talkFold: 'talk-fold',
+  // P6-W5
+  /** AI 註記的編號墨點（宮名旁，文字是編號；data-fresh＝新落、還沒被看過） */
+  annotationMark: 'annotation-mark',
+  /** 註記層 SVG 裡 AI 註記的花青暈染（data-branch 是哪一宮） */
+  annotationWash: 'annotation-wash',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

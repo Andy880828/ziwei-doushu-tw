@@ -3,6 +3,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Link} from '@astryxdesign/core/Link';
+import {List, ListItem} from '@astryxdesign/core/List';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {QUOTA_STATUS_TEXT, clearCharts, deleteAccount, deleteChart, listCharts, login, logout, register, renameChart} from '../api/account';
@@ -56,11 +57,11 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
       <Heading level={2} id="acct-login">
         {mode === 'login' ? '登入' : '註冊'}
       </Heading>
-      <Text color="secondary" display="block">
-        {mode === 'login'
-          ? '用使用者名稱與密碼登入，不需要 email。忘記密碼時請聯絡管理員重設。'
-          : '只需要使用者名稱與密碼，不收 email，所以沒有自助重設密碼。新帳號的 AI 額度是 0，要等管理員核可。'}
-      </Text>
+      {mode === 'register' && (
+        <Text type="supporting" color="secondary" display="block">
+          不收 email，所以忘記密碼要找管理員重設。新帳號的 AI 額度是 0，管理員核可後才開放。
+        </Text>
+      )}
       <form
         className="account-form"
         onSubmit={(e) => {
@@ -73,7 +74,7 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
           value={username}
           onChange={setUsername}
           autoComplete="username"
-          {...(mode === 'register' ? {description: '3–32 個英文字母、數字、底線、連字號或句點，以英文字母或數字開頭'} : {})}
+          {...(mode === 'register' ? {description: '3–32 字：英數、底線、連字號、句點，英數開頭'} : {})}
           {...errorStatus(errors.username)}
         />
         <TextInput
@@ -82,7 +83,7 @@ function SignInForm({onSignedIn}: {onSignedIn: (u: AccountUser) => void}) {
           value={password}
           onChange={setPassword}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          {...(mode === 'register' ? {description: '至少 10 個字元'} : {})}
+          {...(mode === 'register' ? {description: '至少 10 字'} : {})}
           {...errorStatus(errors.password)}
         />
         {errors.general && (
@@ -120,12 +121,8 @@ function QuotaBlock({quota}: {quota: QuotaState}) {
       </Heading>
       <Text display="block" data-testid={TID.quotaStatus}>
         {text}
+        {balance !== null && `　剩餘 US$${Number(balance).toFixed(4)}`}
       </Text>
-      {balance !== null && (
-        <Text type="supporting" color="secondary" display="block">
-          剩餘 US${Number(balance).toFixed(4)}（每次 AI 解讀依實際用量扣除）
-        </Text>
-      )}
     </section>
   );
 }
@@ -157,44 +154,45 @@ function ChartRow({chart, onChanged}: {chart: SavedChart; onChanged: () => void}
   };
 
   return (
-    <li className="chart-row" data-testid={TID.chartRow}>
-      {editing ? (
-        <div className="chart-row-edit">
-          <TextInput label="命盤名稱" size="sm" value={name} onChange={(v) => setName(v.slice(0, 60))} onEnter={() => void saveName()} {...errorStatus(error)} />
-          <Button label="儲存" size="sm" variant="primary" isDisabled={name.trim().length === 0} clickAction={saveName} />
-          <Button label="取消" size="sm" variant="ghost" onClick={() => setEditing(false)} />
-        </div>
-      ) : (
-        <>
-          <div className="chart-row-main">
+    <ListItem
+      data-testid={TID.chartRow}
+      label={
+        editing ? (
+          <div className="chart-row-edit">
+            <TextInput label="命盤名稱" size="sm" value={name} onChange={(v) => setName(v.slice(0, 60))} onEnter={() => void saveName()} {...errorStatus(error)} />
+            <Button label="儲存" size="sm" variant="primary" isDisabled={name.trim().length === 0} clickAction={saveName} />
+            <Button label="取消" size="sm" variant="ghost" onClick={() => setEditing(false)} />
+          </div>
+        ) : (
+          <span className="chart-row-main">
             <Link href={`/chart?id=${chart.id}`}>{chart.name}</Link>
             <Text type="supporting" color="secondary">
               {profileName(chart.profile)}
             </Text>
-          </div>
-          <div className="chart-row-actions">
+          </span>
+        )
+      }
+      description={error && !confirming && !editing ? <p className="form-error" role="alert">{error}</p> : undefined}
+      endContent={
+        editing ? undefined : (
+          <span className="chart-row-actions">
             <Button label="改名" size="sm" variant="ghost" onClick={() => setEditing(true)} />
             <Button label="刪除" size="sm" variant="ghost" onClick={() => setConfirming(true)} />
-          </div>
-          {error && !confirming && (
-            <p className="form-error" role="alert">{error}</p>
-          )}
-        </>
-      )}
-      <Dialog isOpen={confirming} onOpenChange={setConfirming} purpose="form">
-        <DialogHeader title={`刪除「${chart.name}」？`} onOpenChange={setConfirming} />
-        <div className="dialog-body">
-          <Text display="block">這張命盤的出生資料，以及它底下的所有 AI 對話紀錄，會一起永久刪除，無法復原。</Text>
-          {error && (
-            <p className="form-error" role="alert">{error}</p>
-          )}
-          <div className="dialog-actions">
-            <Button label="取消" variant="ghost" onClick={() => setConfirming(false)} />
-            <Button label={`刪除「${chart.name}」`} variant="destructive" clickAction={remove} />
-          </div>
-        </div>
-      </Dialog>
-    </li>
+            <Dialog isOpen={confirming} onOpenChange={setConfirming} purpose="form">
+              <DialogHeader title={`刪除「${chart.name}」？`} onOpenChange={setConfirming} />
+              <div className="dialog-body">
+                <Text display="block">出生資料與底下所有 AI 對話會永久刪除，無法復原。</Text>
+                {error && <p className="form-error" role="alert">{error}</p>}
+                <div className="dialog-actions">
+                  <Button label="取消" variant="ghost" onClick={() => setConfirming(false)} />
+                  <Button label={`刪除「${chart.name}」`} variant="destructive" clickAction={remove} />
+                </div>
+              </div>
+            </Dialog>
+          </span>
+        )
+      }
+    />
   );
 }
 
@@ -219,7 +217,7 @@ function ClearCharts({count, onDone}: {count: number; onDone: () => void}) {
       <Dialog isOpen={open} onOpenChange={setOpen} purpose="form">
         <DialogHeader title="清空所有命盤與對話？" onOpenChange={setOpen} />
         <div className="dialog-body">
-          <Text display="block">會永久刪除你保存的 {count} 張命盤，以及它們底下的所有 AI 對話紀錄。帳號與 AI 額度保留。無法復原。</Text>
+          <Text display="block">永久刪除 {count} 張命盤與底下所有 AI 對話，無法復原。帳號與額度保留。</Text>
           {error && (
             <p className="form-error" role="alert">{error}</p>
           )}
@@ -260,11 +258,10 @@ function DeleteAccount({user, onDeleted}: {user: AccountUser; onDeleted: () => v
       >
         <DialogHeader title={`刪除帳號「${user.username}」？`} onOpenChange={setOpen} />
         <div className="dialog-body">
-          <Text display="block">刪除後會立刻發生：</Text>
           <ul className="dialog-list">
-            <li>帳號、所有保存的命盤（出生資料）與 AI 對話紀錄全部永久刪除，無法復原。</li>
-            <li>AI 額度與用量紀錄一併刪除；之後用同一個名稱重新註冊，是全新的帳號，要重新等管理員核可。</li>
-            <li>所有裝置上的登入都會失效。</li>
+            <li>帳號、所有命盤與 AI 對話永久刪除，無法復原。</li>
+            <li>AI 額度一併刪除；同名重註冊是全新帳號，要再等核可。</li>
+            <li>所有裝置的登入都會失效。</li>
           </ul>
           <TextInput
             label="請再輸入一次密碼以確認"
@@ -307,11 +304,11 @@ function SignedIn({user}: {user: AccountUser}) {
           <Heading level={2} id="acct-me">
             已登入
           </Heading>
-          <Text display="block">
-            使用者名稱：<strong>{user.username}</strong>
-          </Text>
-          <div>
-            <Button label="登出" clickAction={doLogout} />
+          <div className="account-me-row">
+            <Text>
+              <strong>{user.username}</strong>
+            </Text>
+            <Button label="登出" size="sm" variant="ghost" clickAction={doLogout} />
           </div>
           {logoutError && (
             <p className="form-error" role="alert">{logoutError}</p>
@@ -339,11 +336,11 @@ function SignedIn({user}: {user: AccountUser}) {
             </Text>
           )}
           {list.kind === 'ready' && list.charts.length > 0 && (
-            <ul className="chart-list">
+            <List hasDividers>
               {list.charts.map((c) => (
                 <ChartRow key={c.id} chart={c} onChanged={reload} />
               ))}
-            </ul>
+            </List>
           )}
         </section>
       </div>
@@ -352,27 +349,24 @@ function SignedIn({user}: {user: AccountUser}) {
         <Heading level={2} id="acct-danger">
           刪除資料
         </Heading>
-        <Text color="secondary" display="block">
-          出生資料與對話紀錄是你的個人資料。刪除後無法復原。
-        </Text>
         <ul className="danger-list">
           <li>
             <div>
               <Text weight="semibold" display="block">刪除單一命盤</Text>
-              <Text type="supporting" color="secondary" display="block">在上方清單中，每張命盤各自有刪除按鈕。</Text>
+              <Text type="supporting" color="secondary" display="block">在清單中，每張命盤的「刪除」。</Text>
             </div>
           </li>
           <li>
             <div>
               <Text weight="semibold" display="block">清空所有命盤與對話</Text>
-              <Text type="supporting" color="secondary" display="block">帳號保留，資料全部刪除。</Text>
+              <Text type="supporting" color="secondary" display="block">帳號保留，命盤與對話全刪。</Text>
             </div>
             <ClearCharts count={list.kind === 'ready' ? list.charts.length : 0} onDone={reload} />
           </li>
           <li>
             <div>
               <Text weight="semibold" display="block">刪除帳號</Text>
-              <Text type="supporting" color="secondary" display="block">帳號與底下所有命盤、對話一併刪除。</Text>
+              <Text type="supporting" color="secondary" display="block">帳號、命盤與對話全刪。</Text>
             </div>
             <DeleteAccount user={user} onDeleted={signedOut} />
           </li>

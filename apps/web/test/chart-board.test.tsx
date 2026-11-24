@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render} from '@testing-library/react';
+import {act, cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
 import {PALACE_NAMES, PALACES, SIHUA, STARS} from '@ziwei/domain';
 import type {ChartDto} from '@ziwei/contracts';
@@ -121,3 +121,113 @@ describe('十二宮命盤：視覺狀態由同一組 props 驅動', () => {
     expect([...majors].every((e) => e.getAttribute('data-reveal') === 'pending')).toBe(true);
   });
 });
+
+describe('十二宮命盤：註記層（SVG）', () => {
+  const stateWith = async (patch: Record<string, unknown>) => {
+    const {defaultBoardState} = await import('../src/chart/board-state');
+    return {...defaultBoardState(CHART), ...patch};
+  };
+  const renderState = (state: import('../src/chart/board-state').BoardState) =>
+    render(<ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} state={state} />);
+
+  it('三方四正：註記層是一個 aria-hidden 的 svg，畫恰好 4 條線（3 條三合、1 條對宮）；關掉就一條都沒有', async () => {
+    const ming = CHART.palaces.find((p) => p.isMing)!;
+    const {container, rerender} = renderState(await stateWith({sanfang: ming.palace}));
+    const lines = [...container.querySelectorAll<SVGElement>(tid(TID.sanfangLine))];
+    expect(lines).toHaveLength(4);
+    expect(lines.every((l) => l.ownerSVGElement?.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(lines.map((l) => l.dataset.kind).sort()).toEqual(['opposite', 'trine', 'trine', 'trine']);
+    rerender(<ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} state={await stateWith({sanfang: null})} />);
+    expect(container.querySelectorAll(tid(TID.sanfangLine))).toHaveLength(0);
+  });
+
+  it('四化路徑：每一化一條線，畫在 svg 裡', async () => {
+    const ming = CHART.palaces.find((p) => p.isMing)!;
+    const {container} = renderState(await stateWith({sihuaPath: {fromPalace: ming.palace, sihua: SIHUA.map((h) => h.id)}}));
+    const lines = [...container.querySelectorAll<SVGElement>(tid(TID.sihuaLine))];
+    expect(lines).toHaveLength(SIHUA.length);
+    expect(lines.every((l) => l.ownerSVGElement !== null)).toBe(true);
+  });
+
+  it('AI 註記：編號依 annotations 的順序從 1 起，墨點與暈染都在對的宮', async () => {
+    const order = ['guanlu', 'ming', 'caibo'] as const;
+    const {container} = renderState(await stateWith({annotations: order}));
+    const marks = [...container.querySelectorAll<HTMLElement>(tid(TID.annotationMark))];
+    expect(marks).toHaveLength(3);
+    order.forEach((palace, i) => {
+      const branch = CHART.palaces.find((p) => p.palace === palace)!.branch;
+      const cell = cellOf(container, branch);
+      expect(cell.dataset.annotation).toBe(String(i + 1));
+      expect(cell.querySelector(tid(TID.annotationMark))!.textContent).toBe(String(i + 1));
+      // 給輔助技術：aria-label 不動，註記用 aria-describedby 補
+      expect(document.getElementById(cell.getAttribute('aria-describedby')!)!.textContent).toContain(`第 ${i + 1} 處`);
+      expect(container.querySelector(`${tid(TID.annotationWash)}[data-branch="${branch}"]`)).not.toBeNull();
+    });
+    expect(container.querySelectorAll(tid(TID.annotationWash))).toHaveLength(3);
+    // 沒有註記的宮沒有編號、沒有 describedby
+    const plain = CHART.palaces.find((p) => !(order as readonly string[]).includes(p.palace))!;
+    expect(cellOf(container, plain.branch).hasAttribute('data-annotation')).toBe(false);
+    expect(cellOf(container, plain.branch).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('AI 註記與使用者聚焦在 DOM 上分得出來：聚焦是 aria-current，註記是 data-annotation＋編號墨點；同一宮可以兩者都有', async () => {
+    const {container} = renderState(await stateWith({focusPalace: 'fuqi', annotations: ['ming']}));
+    const focused = cellOf(container, CHART.palaces.find((p) => p.palace === 'fuqi')!.branch);
+    const annotated = cellOf(container, CHART.palaces.find((p) => p.palace === 'ming')!.branch);
+    expect(focused.getAttribute('aria-current')).toBe('true');
+    expect(focused.hasAttribute('data-annotation')).toBe(false);
+    expect(focused.querySelector(tid(TID.annotationMark))).toBeNull();
+    expect(annotated.hasAttribute('aria-current')).toBe(false);
+    expect(annotated.dataset.annotation).toBe('1');
+    expect(container.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+  });
+
+  it('新落的註記是濕的（data-fresh），使用者滑過或聚焦那一宮後才乾；換一組註記時，新加入的宮又是濕的', async () => {
+    const {defaultBoardState} = await import('../src/chart/board-state');
+    const base = defaultBoardState(CHART);
+    const branchOf = (palace: string) => CHART.palaces.find((p) => p.palace === palace)!.branch;
+    const {container, rerender} = render(
+      <ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} state={{...base, annotations: ['guanlu', 'caibo']}} />,
+    );
+    const guanlu = () => cellOf(container, branchOf('guanlu'));
+    const caibo = () => cellOf(container, branchOf('caibo'));
+    expect(guanlu().hasAttribute('data-fresh')).toBe(true);
+    expect(container.querySelector(`${tid(TID.annotationWash)}[data-branch="${branchOf('guanlu')}"]`)!.hasAttribute('data-fresh')).toBe(true);
+
+    fireEvent.pointerOver(guanlu()); // React 的 onPointerEnter 由 pointerover 模擬
+    expect(guanlu().hasAttribute('data-fresh')).toBe(false);
+    expect(guanlu().querySelector(tid(TID.annotationMark))!.hasAttribute('data-fresh')).toBe(false);
+    expect(container.querySelector(`${tid(TID.annotationWash)}[data-branch="${branchOf('guanlu')}"]`)!.hasAttribute('data-fresh')).toBe(false);
+    expect(caibo().hasAttribute('data-fresh')).toBe(true);
+    act(() => caibo().focus()); // .focus() 不經 fireEvent，要自己包 act 才會把狀態更新刷出來
+    expect(caibo().hasAttribute('data-fresh')).toBe(false);
+
+    // 換一組：財帛留著（維持乾），命宮新加入（濕）
+    rerender(<ChartBoard chart={CHART} view={layerView('natal', TIME_LAYERS)} center={null} state={{...base, annotations: ['caibo', 'ming']}} />);
+    expect(caibo().dataset.annotation).toBe('1');
+    expect(caibo().hasAttribute('data-fresh')).toBe(false);
+    expect(cellOf(container, branchOf('ming')).hasAttribute('data-fresh')).toBe(true);
+    expect(guanlu().hasAttribute('data-annotation')).toBe(false);
+  });
+
+  it('沒有註記時，盤上沒有任何編號與暈染（也沒有舊的 data-annotated）', () => {
+    const {container} = renderBoard(CHART);
+    expect(container.querySelectorAll(tid(TID.annotationMark))).toHaveLength(0);
+    expect(container.querySelectorAll(tid(TID.annotationWash))).toHaveLength(0);
+    expect(container.querySelectorAll('[data-annotated]')).toHaveLength(0);
+  });
+
+  it('墨分五色：主星的 data-ink 來自 brightness.ts 的對應表', async () => {
+    const {starInk} = await import('../src/chart/brightness');
+    const {container} = renderBoard(CHART);
+    for (const p of CHART.palaces) {
+      for (const s of p.majorStars) {
+        const el = cellOf(container, p.branch).querySelector<HTMLElement>(`${tid(TID.star)}[data-star="${s.id}"]:not([data-borrowed])`)!;
+        expect(el.dataset.ink, s.id).toBe(String(starInk(s, 'major', false)));
+      }
+    }
+    const inks = new Set([...container.querySelectorAll<HTMLElement>(`${tid(TID.star)}[data-tier="major"]`)].map((e) => e.dataset.ink));
+    expect(inks.size).toBeGreaterThan(1); // 這張盤的主星有亮有暗，墨色不只一階
+  });
+});
+

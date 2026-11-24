@@ -1,66 +1,120 @@
-/* 命盤本體與註記層：.board*、.palace*、.star*、.sihua-*、.sanfang-*、.layer-ming-*、中宮、盤的 container query。 */
+/* 命盤本體與註記層：.board*、.palace*、.star*、.sihua-*、.sanfang-*、.layer-ming-*、.anno-*、中宮、盤的 container query。
+ *
+ * 水墨（P6-W5，草圖 .impeccable/mocks/decision/r2-pick.html）：紙為地、格子沒有填色；界格清墨細線、外框濃墨；
+ * 主星墨色依亮度（data-ink，對應表在 src/chart/brightness.ts）；宮名、星名用楷體。
+ * 註記層是格子底下的一張 SVG（BoardOverlay.tsx）：線與暈染一律在文字底下。
+ * 顏色只取主題變數（--ziwei-*、--color-*），時間與曲線只取 --duration-*／--ease-*。
+ */
 
-/* 命盤：預報圖的圖框，格線細、直角 */
 .board {
+  /* 線寬屬於圖框結構，不是間距 token：外框濃墨、界格細線 */
+  --ziwei-board-frame: 2.5px;
+  --ziwei-grid-width: 1.5px;
   margin: 0;
   container-type: inline-size;
-  background: var(--color-background-surface);
-  border: 1px solid var(--ziwei-grid-line);
+  background: var(--ziwei-paper);
+  border: var(--ziwei-board-frame) solid var(--ziwei-ink-2);
   border-radius: var(--radius-inner);
+  /* 最右欄、最下列的界格被外框蓋掉（.board-grid 往外推一條線寬） */
+  overflow: hidden;
 }
 
 .board-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(4, minmax(calc(var(--spacing-12) * 2.5), auto));
-  gap: 1px;
-  background: var(--ziwei-grid-line);
+  margin-inline-end: calc(-1 * var(--ziwei-grid-width));
+  margin-block-end: calc(-1 * var(--ziwei-grid-width));
   position: relative;
 }
 
 .palace {
   position: relative;
-  background: var(--color-background-surface);
-  padding: var(--spacing-2);
+  z-index: 1;
+  background: transparent;
+  border-inline-end: var(--ziwei-grid-width) solid var(--ziwei-ink-5);
+  border-block-end: var(--ziwei-grid-width) solid var(--ziwei-ink-5);
+  padding: var(--spacing-2) var(--spacing-2-5, var(--spacing-2)) var(--spacing-1-5, var(--spacing-1));
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: var(--spacing-1);
   min-width: 0;
   cursor: pointer;
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 .palace:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--ziwei-ink-1);
 }
+/* 使用者自己的聚焦：濃墨細框（不用花青；花青只給 AI 指盤） */
 .palace[aria-current='true'] {
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--ziwei-ink-2);
 }
 
 /* 固定家具：左上宮名與標記、中間星曜、左下大限歲數、右下宮干支 */
 .palace-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-1);
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-1-5, var(--spacing-1));
+  min-width: 0;
 }
 .palace-name {
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--text-label-size);
+  font-family: var(--ziwei-font-kai);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-tight, 1.25);
+  color: var(--ziwei-ink-2);
 }
+/* 命宮：宮名下一道墨（顏色之外的訊號；本命命宮不另加框） */
 .palace[data-ming] .palace-name {
-  color: var(--color-text-accent);
+  color: var(--ziwei-ink-1);
+  border-block-end: 3px solid var(--ziwei-ink-1);
+  border-radius: 0 0 3px 1px;
 }
+/* 身宮、時間層命宮的標籤：墨線圈起的小字，圈是不規則的墨形 */
 .palace-tag {
   font-size: var(--font-size-2xs);
+  line-height: 1.4;
   padding: 0 var(--spacing-1);
-  border: 1px solid var(--color-border-emphasized);
-  border-radius: var(--radius-inner);
-  color: var(--color-text-secondary);
+  border: 1.5px solid var(--ziwei-ink-2);
+  border-radius: 40% 60% 55% 45% / 55% 45% 55% 45%;
+  color: var(--ziwei-ink-2);
   white-space: nowrap;
 }
 .palace-tag-layer {
-  border-color: var(--color-accent);
-  color: var(--color-text-accent);
+  background: var(--ziwei-ink-1);
+  border-color: var(--ziwei-ink-1);
+  color: var(--ziwei-paper);
+}
+
+/* AI 註記的編號墨點：花青，形狀不規則；新落（data-fresh）時飽滿，看過之後乾下來 */
+.palace-anno {
+  margin-inline-start: auto;
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  display: grid;
+  place-items: center;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ziwei-on-fill);
+  background: var(--ziwei-huaqing);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  opacity: 0.78;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+  /* 落下：墨點從略大、透明收成一點 */
+  animation: ziwei-ink-drop var(--duration-medium) var(--ease-entrance) backwards;
+}
+.palace-anno[data-fresh] {
+  opacity: 1;
+}
+@keyframes ziwei-ink-drop {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
 }
 
 .palace-stars {
@@ -75,7 +129,7 @@
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--spacing-2);
+  gap: var(--spacing-0-5) var(--spacing-2);
 }
 .star {
   display: inline-flex;
@@ -84,25 +138,48 @@
   white-space: nowrap;
 }
 .star-major {
-  font-size: var(--font-size-base);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight, 1.2);
 }
 .star-aux {
+  font-family: var(--ziwei-font-kai);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
 }
 .star-misc {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-2xs);
+  line-height: 1.45;
+}
+
+/* 墨分五色：data-ink 由 brightness.ts 的對應表決定（1 焦 … 4 淡；5 清只給格線）。
+   亮度字本身仍在星名旁，顏色不是唯一訊號。 */
+.star[data-ink='1'] {
+  color: var(--ziwei-ink-1);
+}
+.star[data-ink='2'] {
+  color: var(--ziwei-ink-2);
+}
+.star[data-ink='3'] {
+  color: var(--ziwei-ink-3);
+}
+.star[data-ink='4'] {
+  color: var(--ziwei-ink-4);
+}
+/* 淡墨只過「大字 3:1」：雜曜是小字，淡墨換成內文等級的次要字色（仍比輔星淡） */
+.star-misc[data-ink='4'] {
   color: var(--color-text-secondary);
 }
 .star-brightness {
+  font-family: var(--font-family-body, inherit);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-normal);
   color: var(--color-text-secondary);
+  margin-inline-start: 1px;
 }
-/* 借來的主星：字色降一階，前面有「空宮・借○」標籤，不只靠顏色 */
+/* 借來的主星：淡墨、字重降一級，前面有「空宮・借○」標籤，不只靠顏色 */
 .star[data-borrowed] .star-name {
-  color: var(--color-text-secondary);
   font-weight: var(--font-weight-medium);
 }
 .palace-borrowed {
@@ -111,47 +188,43 @@
   gap: var(--spacing-0-5);
 }
 .borrowed-tag {
-  font-size: var(--font-size-2xs);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
 }
 
-/* 四化是資料系列，不是狀態：顏色之外一定帶字（祿權科忌）；生年四化實心，時間層四化外框並多帶「限」「年」「童」 */
-.star-sihua {
-  display: inline-block;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  padding: 0 var(--spacing-0-5);
-  border-radius: var(--radius-inner);
-  color: var(--color-background-surface);
-  white-space: nowrap;
-}
+/* 四化是資料系列，不是狀態：設色的小墨點加字（祿權科忌）；生年四化實心，時間層四化外框並多帶「限」「年」「童」。
+   --sihua 是這一化的顏色：墨點、四化線、落點圓都讀它，四種化的顏色在這裡只寫一次。 */
 .sihua-lu {
-  background: var(--ziwei-sihua-lu);
+  --sihua: var(--ziwei-sihua-lu);
 }
 .sihua-quan {
-  background: var(--ziwei-sihua-quan);
+  --sihua: var(--ziwei-sihua-quan);
 }
 .sihua-ke {
-  background: var(--ziwei-sihua-ke);
+  --sihua: var(--ziwei-sihua-ke);
 }
 .sihua-ji {
-  background: var(--ziwei-sihua-ji);
+  --sihua: var(--ziwei-sihua-ji);
+}
+.star-sihua {
+  display: inline-block;
+  align-self: center;
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.35;
+  padding: 0 0.32em;
+  margin-inline-start: 2px;
+  border-radius: 42% 58% 52% 48% / 55% 50% 50% 45%;
+  background: var(--sihua);
+  color: var(--ziwei-on-fill);
+  white-space: nowrap;
 }
 .star-layer-sihua {
   background: transparent;
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.star-layer-sihua.sihua-lu {
-  color: var(--ziwei-sihua-lu);
-}
-.star-layer-sihua.sihua-quan {
-  color: var(--ziwei-sihua-quan);
-}
-.star-layer-sihua.sihua-ke {
-  color: var(--ziwei-sihua-ke);
-}
-.star-layer-sihua.sihua-ji {
-  color: var(--ziwei-sihua-ji);
+  color: var(--sihua);
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
 .palace-foot {
@@ -159,70 +232,34 @@
   justify-content: space-between;
   align-items: baseline;
   gap: var(--spacing-1);
-  font-size: var(--text-supporting-size);
+  font-size: var(--font-size-2xs);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.palace-ganzhi {
-  color: var(--color-text-primary);
-}
 
-/*
- * 命盤動畫（P4-3）。原則見 DESIGN.md「動畫原則」：只表達狀態變化，只動 transform 與 opacity，
- * 時間與曲線一律取 Astryx 變數；reduced-motion 時全部歸零（檔尾），只換狀態、不移動。
- */
-
-/* 時間層的命宮：註記層裡的外框，由四條邊組成。每條邊是 1px 的條以 scaleX／scaleY 拉成格子的寬或高，
-   所以換到高度不同的格子時，位置與尺寸一起過渡，邊的粗細不變形（只動 transform）。 */
-.board-overlay {
-  /* 外框粗細：沿用 P4-3 的 3px（線寬屬於圖框結構，不是間距 token） */
-  --ziwei-frame-width: 3px;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-.layer-ming-frame {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  opacity: 0;
+/* 三方四正打開時，其餘八宮的內容淡下去（線本身在註記層） */
+.palace > * {
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
-.layer-ming-frame[data-visible] {
-  opacity: 1;
+.board[data-sanfang-on] .palace:not([data-sanfang]) > * {
+  opacity: 0.55;
 }
-.layer-ming-edge {
-  position: absolute;
-  left: 0;
-  top: 0;
-  background: var(--color-accent);
-  transition: transform var(--duration-medium) var(--ease-move);
+
+/* 安星順序（落墨式淡入）：還沒輪到的步驟是「還沒落下的墨」——透明、微微化開；輪到時收成清楚的字。
+   同一步內依宮序錯開。不位移、不彈跳。 */
+.star,
+.borrowed-tag,
+.palace-head {
+  transition:
+    opacity var(--duration-medium) var(--ease-entrance),
+    filter var(--duration-medium) var(--ease-entrance);
+  transition-delay: calc(var(--reveal-order, 0) * var(--duration-fast) / 4);
 }
-.layer-ming-edge[data-edge='top'],
-.layer-ming-edge[data-edge='bottom'] {
-  width: 1px;
-  height: var(--ziwei-frame-width);
-  transform-origin: 0 0;
+[data-reveal='pending'] {
+  opacity: 0 !important;
+  filter: blur(2px);
 }
-.layer-ming-edge[data-edge='left'],
-.layer-ming-edge[data-edge='right'] {
-  width: var(--ziwei-frame-width);
-  height: 1px;
-  transform-origin: 0 0;
-}
-.layer-ming-edge[data-edge='top'] {
-  transform: translate(var(--x), var(--y)) scaleX(var(--w));
-}
-.layer-ming-edge[data-edge='bottom'] {
-  transform: translate(var(--x), calc(var(--y) + var(--h) * 1px - var(--ziwei-frame-width))) scaleX(var(--w));
-}
-.layer-ming-edge[data-edge='left'] {
-  transform: translate(var(--x), var(--y)) scaleY(var(--h));
-}
-.layer-ming-edge[data-edge='right'] {
-  transform: translate(calc(var(--x) + var(--w) * 1px - var(--ziwei-frame-width)), var(--y)) scaleY(var(--h));
-}
+
 /* 時間層的文字標籤與四化標籤：換層時新的一組淡入（舊的直接撤下，退場比進場快） */
 .palace-tag-layer,
 .star-layer-sihua {
@@ -234,71 +271,58 @@
   }
 }
 
-/* 安星順序：還沒輪到的步驟藏起來（稍微下移），輪到時淡入就位；同一步內依宮序錯開 */
-.star,
-.borrowed-tag {
-  transition:
-    opacity var(--duration-medium) var(--ease-entrance),
-    transform var(--duration-medium) var(--ease-entrance);
-  transition-delay: calc(var(--reveal-order, 0) * var(--duration-fast) / 4);
-}
-[data-reveal='pending'] {
-  opacity: 0 !important;
-  transform: translateY(var(--spacing-1));
-}
-
-/* 三方四正：四宮蓋上等壓線式的虛線框，其餘八宮的內容淡下去；連線也是虛線。只淡入淡出。 */
-.palace::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  outline: 2px dashed var(--ziwei-trine-line);
-  outline-offset: calc(-1 * var(--spacing-1));
-  opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-standard);
-}
-.palace[data-sanfang]::before {
-  opacity: 1;
-}
-.palace > * {
-  transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-entrance);
-}
-.board[data-sanfang-on] .palace:not([data-sanfang]) > * {
-  opacity: 0.4;
-}
-.sanfang-line {
+/* ---- 註記層（SVG，在宮格文字底下） ---- */
+.board-overlay {
   position: absolute;
   z-index: 0;
-  left: 0;
-  top: 0;
-  width: var(--w);
-  border-top: 2px dashed var(--ziwei-trine-line);
-  transform-origin: 0 0;
-  transform: translate(var(--x), var(--y)) rotate(var(--a));
-  animation: ziwei-fade-in var(--duration-fast) var(--ease-entrance) backwards;
-}
-.sanfang-line[data-kind='opposite'] {
-  border-top-style: dotted;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  fill: none;
 }
 
-/* 四化路徑：1px 寬的線以 scaleX 拉成長度（第一次出現時從 0 畫出來，祿權科忌錯開）；
-   起點或落點改變時 transform 直接過渡到新位置，可中斷。四條線並排在各自的車道上（--lane × --spacing-1）。 */
-.sihua-line,
-.sihua-node,
-.sihua-origin {
-  position: absolute;
-  z-index: 2;
-  left: 0;
-  top: 0;
+/* AI 註記的花青暈染：暈開（從宮中心化開）→ 看過之後乾下來 */
+.wash-stop {
+  stop-color: var(--ziwei-huaqing-wash);
 }
+.anno-wash {
+  transform-box: fill-box;
+  transform-origin: 46% 52%;
+  opacity: 0.6;
+  transition: opacity calc(var(--duration-slow) * 2) var(--ease-standard);
+  animation: ziwei-wash-spread calc(var(--duration-slow) * 1.4) var(--ease-entrance) backwards;
+}
+.anno-wash[data-fresh] {
+  opacity: 1;
+}
+@keyframes ziwei-wash-spread {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+
+/* 三方四正：乾筆連線（濾鏡打毛邊），對宮是點線。只淡入。 */
+.sanfang-line {
+  stroke: var(--ziwei-ink-2);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  opacity: 0.38;
+  animation: ziwei-fade-in var(--duration-medium) var(--ease-entrance) backwards;
+}
+.sanfang-line[data-kind='opposite'] {
+  stroke-width: 2.4;
+  stroke-dasharray: 1 11;
+}
+
+/* 四化路徑：設色筆觸。線是 0→1 的線段以 scaleX 拉成長度（第一次出現時從 0 畫出來，祿權科忌錯開）；
+   起點或落點改變時 transform 直接過渡到新位置，可中斷。四條線並排在各自的車道上（--lane × --spacing-1）。 */
 .sihua-line {
-  width: 1px;
-  height: 2px;
-  margin-top: -1px;
-  transform-origin: 0 50%;
+  stroke: var(--sihua);
+  stroke-width: 2.5;
+  stroke-linecap: round;
   transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(calc(var(--lane) * var(--spacing-1))) scaleX(var(--len));
   transition: transform var(--duration-medium) var(--ease-move);
   animation: ziwei-sihua-draw var(--duration-slow) var(--ease-entrance) backwards;
@@ -309,70 +333,65 @@
     transform: translate(var(--x), var(--y)) rotate(var(--a)) translateY(calc(var(--lane) * var(--spacing-1))) scaleX(0);
   }
 }
+/* 落點圓：落下 */
 .sihua-node {
-  width: var(--spacing-2);
-  height: var(--spacing-2);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--color-background-surface);
-  transform: translate(var(--x), var(--y)) rotate(var(--a)) translate(calc(var(--len) * 1px), calc(var(--lane) * var(--spacing-1))) rotate(calc(-1 * var(--a)))
-    translate(-50%, -50%);
+  fill: var(--sihua);
+  stroke: var(--ziwei-paper);
+  stroke-width: 2;
+  transform: translate(var(--x), var(--y)) rotate(var(--a)) translate(calc(var(--len) * 1px), calc(var(--lane) * var(--spacing-1)));
   transition: transform var(--duration-medium) var(--ease-move);
   animation: ziwei-fade-in var(--duration-fast) var(--ease-entrance) backwards;
   animation-delay: calc(var(--i) * var(--duration-fast) + var(--duration-slow));
 }
-/* 落點就在起點宮：沒有線，節點畫成空心環 */
+/* 落點就在起點宮：沒有線，落點圓畫成空心環 */
 .sihua-track[data-self] .sihua-node {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentColor;
+  fill: none;
+  stroke: var(--sihua);
 }
-.sihua-track[data-self] .sihua-node.sihua-lu {
-  color: var(--ziwei-sihua-lu);
-}
-.sihua-track[data-self] .sihua-node.sihua-quan {
-  color: var(--ziwei-sihua-quan);
-}
-.sihua-track[data-self] .sihua-node.sihua-ke {
-  color: var(--ziwei-sihua-ke);
-}
-.sihua-track[data-self] .sihua-node.sihua-ji {
-  color: var(--ziwei-sihua-ji);
-}
-/* 起點畫成空心環：落在起點宮的中央，實心圓點會蓋住底下的字 */
+/* 起點：空心墨環（落在起點宮的中央，實心點會蓋住字） */
 .sihua-origin {
-  width: var(--spacing-3);
-  height: var(--spacing-3);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-text-primary);
+  fill: none;
+  stroke: var(--ziwei-ink-1);
+  stroke-width: 2;
   transition: transform var(--duration-medium) var(--ease-move);
 }
 
-/* AI 指盤的註記層（P4-4 接上）：註記畫在格子上方一層，不改宮格本身的顏色 */
-.palace[data-annotated='true']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--ziwei-annotation-wash);
-  box-shadow: inset 0 0 0 2px var(--ziwei-annotation);
-  transition: opacity var(--duration-fast) var(--ease-entrance);
+/* 時間層的命宮：1×1 的 rect 以 translate＋scale 拉成格子大小，換層時位置與尺寸一起滑過去；線寬不跟著縮放 */
+.layer-ming-frame {
+  fill: none;
+  stroke: var(--ziwei-ink-1);
+  opacity: 0;
+  transform: translate(var(--x), var(--y)) scale(var(--w), var(--h));
+  transition:
+    transform var(--duration-medium) var(--ease-move),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+.layer-ming-frame[data-visible] {
+  opacity: 0.85;
 }
 
-/* 中宮蓋在三方四正的等壓線上方（線從資訊底下穿過，不壓字）；四化路徑與時間層命宮外框再蓋在中宮上方 */
+/* 中宮：沒有填色，線從資訊底下穿過（文字在註記層上方） */
 .board-center {
   position: relative;
   z-index: 1;
   grid-column: 2 / span 2;
   grid-row: 2 / span 2;
-  background: var(--color-background-surface);
+  border-inline-end: var(--ziwei-grid-width) solid var(--ziwei-ink-5);
+  border-block-end: var(--ziwei-grid-width) solid var(--ziwei-ink-5);
   padding: var(--spacing-4);
   min-width: 0;
+  display: grid;
+  place-items: center;
 }
 
 .center {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: var(--spacing-3);
   font-size: var(--text-supporting-size);
+  color: var(--ziwei-ink-3);
 }
 .center p,
 .center dl {
@@ -380,29 +399,33 @@
 }
 .center-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-  padding-block-end: var(--spacing-2);
-  border-block-end: 1px solid var(--ziwei-grid-line);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
 }
 .center-title {
+  font-family: var(--ziwei-font-kai);
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
+  color: var(--ziwei-ink-2);
 }
 .center-ju {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.08em;
+  color: var(--ziwei-ink-1);
 }
 .center-facts {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--spacing-1) var(--spacing-4);
 }
 .center-facts div,
 .center-birth div {
   display: flex;
+  justify-content: center;
   gap: var(--spacing-2);
 }
 .center dt {
@@ -424,14 +447,28 @@
   color: var(--color-text-secondary);
 }
 .center-pillars td {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.06em;
+  color: var(--ziwei-ink-1);
 }
 .center-birth {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-1);
   font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* 中等寬度（盤寬小於 48rem）：主星降一級 */
+@container (max-width: 48rem) {
+  .star-major {
+    font-size: var(--font-size-lg);
+  }
+  .center-ju {
+    font-size: var(--font-size-xl);
+  }
 }
 
 /*
@@ -439,6 +476,10 @@
  * 雜曜不在格內顯示（格寬只剩約五個字），完整清單在盤下方的「宮位詳情」，點一下或聚焦哪一宮就列出哪一宮。
  */
 @container (max-width: 36rem) {
+  .board {
+    --ziwei-board-frame: 2px;
+    --ziwei-grid-width: 1px;
+  }
   .palace {
     padding: var(--spacing-1);
     gap: var(--spacing-0-5);
@@ -446,8 +487,18 @@
   .palace-name {
     font-size: var(--font-size-xs);
   }
+  .palace[data-ming] .palace-name {
+    border-block-end-width: 2px;
+  }
+  .palace-anno {
+    font-size: var(--font-size-2xs);
+  }
   .star-major {
     font-size: var(--font-size-sm);
+  }
+  /* 小字：淡墨換成內文等級的次要字色（淡墨只過大字的 3:1） */
+  .star-major[data-ink='4'] {
+    color: var(--color-text-secondary);
   }
   .star-aux {
     font-size: var(--font-size-2xs);
@@ -457,6 +508,9 @@
   }
   .star-row-misc {
     display: none;
+  }
+  .borrowed-tag {
+    font-size: var(--font-size-2xs);
   }
   .palace-foot {
     font-size: var(--font-size-3xs);
@@ -470,8 +524,10 @@
     font-size: var(--font-size-2xs);
   }
   .center-title,
-  .center-ju,
   .center-pillars td {
     font-size: var(--font-size-sm);
+  }
+  .center-ju {
+    font-size: var(--font-size-base);
   }
 }

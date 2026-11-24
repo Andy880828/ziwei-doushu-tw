@@ -5,7 +5,6 @@
  * 全站樣式入口，依畫面拆在 src/styles/。載入順序就是層疊順序，不可隨意調換：
  *   base        全站基礎（選取色、焦點框、版心）
  *   shell       外殼（頁首、主內容區、頁尾）
- *   pending     Pending 佔位元件
  *   input       排盤頁
  *   chart-page  命盤頁的頁面層
  *   talk        解讀與對話
@@ -15,7 +14,6 @@
  */
 @import './styles/base.css';
 @import './styles/shell.css';
-@import './styles/pending.css';
 @import './styles/input.css';
 @import './styles/chart-page.css';
 @import './styles/talk.css';

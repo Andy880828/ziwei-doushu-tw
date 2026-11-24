@@ -1,120 +1,252 @@
-/* 命盤頁的頁面層：標題列、版面、安星說明列、盤工具列、註記圖例、時間層說明、宮位詳情。 */
+/* 命盤頁的頁面層：版面（盤＋時間軸＋解讀欄）、盤上工具列、時間軸、解讀欄頂部的宮位詳情。
+   整頁沒有卡片框：解讀欄最多一條淡墨分隔，宮位詳情只靠字體與留白分層。 */
 
-/* ---------- 命盤與解讀 ---------- */
-.chart-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  flex-wrap: wrap;
+.chart-page {
+  max-width: 96rem;
+  /* 導覽高度加上頁面上下留白，盤的邊長以視窗高度扣掉它與時間軸 */
+  --chart-chrome: 12.5rem;
+  --board-size: min(100%, calc(100dvh - var(--chart-chrome)));
 }
 
-.chart-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 1fr);
-  gap: var(--spacing-5);
-  align-items: start;
-}
-
-.reveal-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-  min-height: var(--spacing-8);
-}
-.reveal-text {
-  flex: 1 1 auto;
+/* ---------- 桌機：主區加右欄 ---------- */
+.chart-main {
   min-width: 0;
-  margin: 0;
-  font-size: var(--text-supporting-size);
-  color: var(--color-text-secondary);
+  position: relative;
+  padding-inline-end: var(--spacing-4);
 }
-/* 說明文字長的時候讓文字換行，按鈕（跳過／重播）保持完整寬度，不被擠成「跳⋯」 */
-.reveal-bar > :not(.reveal-text) {
-  flex: none;
+.chart-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
 }
-.reveal-bar[data-playing] .reveal-text {
-  color: var(--color-text-primary);
+.chart-stage > * {
+  inline-size: var(--board-size);
+  max-inline-size: 100%;
 }
-.reveal-step {
-  margin-right: var(--spacing-2);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
+/* 收合後盤置中（容器本身已經置中），展開鈕留在右上角 */
+.talk-unfold {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--spacing-4);
+  z-index: 1;
 }
 
+/* 解讀欄：沒有面板框，只有與盤之間一條淡墨分隔；盤高時它自己捲動，不把頁面撐長 */
+.chart-page .chart-talk {
+  position: static;
+  padding: 0 0 0 var(--spacing-5);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-inline-start: 1px solid var(--ziwei-ink-5);
+  gap: 0;
+  min-block-size: calc(100dvh - var(--chart-chrome));
+}
+.talk-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+.talk-column .talk-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.talk-head h2 {
+  font-family: var(--ziwei-font-kai);
+  letter-spacing: 0.08em;
+}
+.chart-page .talk-body {
+  min-block-size: 0;
+}
+
+/* ---------- 盤上工具列 ---------- */
 .board-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-2) var(--spacing-4);
+  gap: var(--spacing-1) var(--spacing-4);
 }
-
-.marks-caption p {
-  margin: 0;
-  font-size: var(--text-supporting-size);
+.board-tools > .astryx-button:last-child,
+.board-tools > :last-child:not(.legend) {
+  margin-inline-start: auto;
 }
-.marks-key {
-  display: inline-block;
-  width: var(--spacing-4);
-  margin-right: var(--spacing-1);
-  vertical-align: middle;
-}
-.marks-key-sanfang {
-  border-top: 2px dashed var(--ziwei-trine-line);
-}
-.marks-key-sihua {
-  border-top: 2px solid var(--color-text-primary);
-}
-
-/* 時間層說明列、圖例、宮位詳情 */
-.chart-board {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
-  min-width: 0;
-}
-.layer-summary p {
-  margin: 0 0 var(--spacing-1);
-}
-.layer-transforms {
-  list-style: none;
+.legend {
   margin: 0;
   padding: 0;
+  list-style: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-3);
-  font-size: var(--text-supporting-size);
-}
-.layer-transforms li {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--spacing-1);
-}
-.board-legend {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--spacing-1);
+  align-items: center;
+  gap: var(--spacing-3);
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+.legend-dot {
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: 46% 54% 50% 50%;
+}
+.legend-dot[data-sihua='lu'] {
+  background: var(--ziwei-sihua-lu);
+}
+.legend-dot[data-sihua='quan'] {
+  background: var(--ziwei-sihua-quan);
+}
+.legend-dot[data-sihua='ke'] {
+  background: var(--ziwei-sihua-ke);
+}
+.legend-dot[data-sihua='ji'] {
+  background: var(--ziwei-sihua-ji);
+}
+
+/* ---------- 時間軸 ---------- */
+.time-axis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.time-axis-main {
+  display: flex;
+  gap: var(--spacing-3);
+  align-items: stretch;
+  min-width: 0;
+}
+.time-tabs {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-inline-size: 4rem;
+}
+.time-tab,
+.time-segment,
+.year-step-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--ziwei-ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.time-tab {
+  padding: var(--spacing-0-5) var(--spacing-2);
+  text-align: start;
+  font-size: var(--text-supporting-size);
+  border-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.time-tab[aria-checked='true'] {
+  background: var(--ziwei-ink-1);
+  color: var(--ziwei-paper);
+}
+.time-tab:hover:not([aria-disabled='true'], [aria-checked='true']),
+.time-segment:hover:not([aria-disabled='true'], [aria-checked='true']) {
+  color: var(--ziwei-ink-1);
+}
+[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.time-tab[aria-disabled='true'],
+.time-segment[aria-disabled='true'],
+.year-step-btn[aria-disabled='true'] {
+  color: var(--ziwei-ink-4);
+}
+
+/* 十二段：頂端一條濃墨線；目前大限是一小塊墨底；被選取的那段整段落墨 */
+.time-segments {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(3rem, 1fr));
+  border-block-start: 3px solid var(--ziwei-ink-2);
+  border-radius: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.time-segment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-1-5) 0;
+  position: relative;
+}
+.time-segment b {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.time-segment i {
+  font-style: normal;
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--text-supporting-size);
+  white-space: nowrap;
+}
+/* 目前大限：不靠顏色單獨表示，角落多一個墨點 */
+.time-segment[data-current]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: var(--spacing-1);
+  inset-inline-start: var(--spacing-1);
+  inline-size: var(--spacing-1);
+  block-size: var(--spacing-1);
+  border-radius: 50%;
+  background: currentColor;
+}
+.time-segment[data-current] {
+  color: var(--ziwei-ink-1);
+}
+.time-segment[aria-checked='true'] {
+  background: var(--ziwei-ink-1);
+  color: var(--ziwei-paper);
+  border-end-end-radius: 10px;
+  border-end-start-radius: 8px;
+}
+
+.year-step {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+}
+.year-step-btn {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+}
+.time-reasons {
+  margin: 0;
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- 宮位詳情：解讀欄頂部，沒有框 ---------- */
 .palace-detail {
-  padding: var(--spacing-3) var(--spacing-4);
-  background: var(--color-background-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
+  padding-block-end: var(--spacing-3);
+  border-block-end: 1px solid var(--ziwei-ink-5);
 }
 .detail-title {
   margin: 0 0 var(--spacing-2);
-  font-size: var(--font-size-lg);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-xl);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--spacing-2);
 }
 .detail-sub {
+  font-family: var(--font-family-body);
   font-size: var(--text-supporting-size);
   font-weight: var(--font-weight-normal);
   color: var(--color-text-secondary);
@@ -145,9 +277,19 @@
   color: var(--color-text-secondary);
 }
 
-/* ---------- 窄螢幕 ---------- */
+/* ---------- 窄螢幕：盤滿寬在上，解讀是 BottomSheet ---------- */
+.sheet-reopen {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: var(--spacing-4);
+  display: flex;
+  justify-content: center;
+  z-index: 5;
+}
 @media (max-width: 60rem) {
-  .chart-layout {
-    grid-template-columns: minmax(0, 1fr);
+  .chart-page {
+    --board-size: 100%;
+    /* 讓最低一格的 sheet 露出時，時間軸不被蓋住 */
+    padding-block-end: 9rem;
   }
 }

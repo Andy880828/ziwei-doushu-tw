@@ -12,7 +12,12 @@ import {
   timeLayerForTab,
   toggleSanfang,
   toggleSihuaPath,
+  setAnnotations,
+  annotationNumber,
 } from '../src/chart/board-state';
+import {toWire} from '../src/agent/ui-state';
+import {ALL_BRIGHTNESSES, BRIGHTNESSES, BRIGHTNESS_TONES} from '@ziwei/domain';
+import {INK_BY_LEVEL, INK_BY_TIER, INK_BY_TONE, INK_UNKNOWN, majorInk, starInk} from '../src/chart/brightness';
 import type {BoardState} from '../src/chart/board-state';
 import {sanfangOf} from '../src/chart/relations';
 import {chartRevealKey, isPending, revealAdvance, revealDone, revealStart, revealSteps, starStep} from '../src/chart/reveal';
@@ -27,12 +32,24 @@ const ming = CHART.palaces.find((p) => p.isMing)!;
 
 describe('視覺狀態：形狀同 AG-UI 共享狀態', () => {
   it('預設：本命、聚焦命宮、沒有三方四正與四化路徑', () => {
-    expect(defaultBoardState(CHART)).toEqual({timeLayer: {layer: 'natal'}, focusPalace: ming.palace, sihuaPath: null, sanfang: null});
+    expect(defaultBoardState(CHART)).toEqual({timeLayer: {layer: 'natal'}, focusPalace: ming.palace, sihuaPath: null, sanfang: null, annotations: []});
   });
 
-  it('欄位與 ui-state 的 UiState（扣掉 chartId）一致', () => {
+  it('欄位與 ui-state 的 UiState（扣掉 chartId）一致；多出來的只有純前端的 annotations，而且不進 wire', () => {
     // apps/api/src/agent/ui-state.ts 的 UI_STATE_KEYS 是 chartId、timeLayer、focusPalace、sihuaPath、sanfang
-    expect(Object.keys(defaultBoardState(CHART)).sort()).toEqual(['focusPalace', 'sanfang', 'sihuaPath', 'timeLayer']);
+    const s = setAnnotations(defaultBoardState(CHART), ['ming', 'caibo']);
+    expect(Object.keys(s).sort()).toEqual(['annotations', 'focusPalace', 'sanfang', 'sihuaPath', 'timeLayer']);
+    expect(Object.keys(toWire(s, 'c1', null))).not.toContain('annotations');
+  });
+
+  it('AI 註記：順序就是編號（從 1 起），重複的宮只留第一次；內容相同回傳原物件', () => {
+    const s = setAnnotations(defaultBoardState(CHART), ['guanlu', 'ming', 'guanlu', 'caibo']);
+    expect(s.annotations).toEqual(['guanlu', 'ming', 'caibo']);
+    expect(annotationNumber(s, 'guanlu')).toBe(1);
+    expect(annotationNumber(s, 'caibo')).toBe(3);
+    expect(annotationNumber(s, 'fuqi')).toBeNull();
+    expect(setAnnotations(s, ['guanlu', 'ming', 'caibo'])).toBe(s);
+    expect(setAnnotations(s, []).annotations).toEqual([]);
   });
 });
 
@@ -223,5 +240,46 @@ describe('安星順序', () => {
   it('同一張盤的鍵相同；換出生資料就不同', () => {
     expect(chartRevealKey(CHART)).toBe(chartRevealKey({...CHART}));
     expect(chartRevealKey({...CHART, birth: {...CHART.birth, hourBranch: 'zi'}})).not.toBe(chartRevealKey(CHART));
+  });
+});
+
+describe('墨分五色：亮度 → 墨階對應表', () => {
+  const steps = [1, 2, 3, 4, 5];
+
+  it('每一級亮度（含 v4 專有的「閒」）、每一種粗分都有墨階，而且沒有多出的鍵', () => {
+    expect(ALL_BRIGHTNESSES.length).toBeGreaterThan(7); // 空跑防護：七級＋閒
+    expect(Object.keys(INK_BY_LEVEL).sort()).toEqual(ALL_BRIGHTNESSES.map((b) => b.id).sort());
+    expect(Object.keys(INK_BY_TONE).sort()).toEqual(BRIGHTNESS_TONES.map((t) => t.id).sort());
+    for (const b of ALL_BRIGHTNESSES) expect(steps, b.id).toContain(INK_BY_LEVEL[b.id]);
+    for (const t of BRIGHTNESS_TONES) expect(steps, t.id).toContain(INK_BY_TONE[t.id]);
+  });
+
+  it('越亮越濃（七級依 domain 的順序單調不減），級別的墨階與它的粗分最多差一階', () => {
+    const inks = BRIGHTNESSES.map((b) => INK_BY_LEVEL[b.id]);
+    for (let i = 1; i < inks.length; i++) expect(inks[i]!).toBeGreaterThanOrEqual(inks[i - 1]!);
+    for (const b of ALL_BRIGHTNESSES) expect(Math.abs(INK_BY_LEVEL[b.id] - INK_BY_TONE[b.tone]), b.id).toBeLessThanOrEqual(1);
+  });
+
+  it('清墨（5）只給格線，不給任何星；查不到亮度不畫成暗星', () => {
+    expect(Object.values(INK_BY_LEVEL)).not.toContain(5);
+    expect(Object.values(INK_BY_TONE)).not.toContain(5);
+    expect(Object.values(INK_BY_TIER)).not.toContain(5);
+    expect(INK_UNKNOWN).toBeLessThan(INK_BY_TONE.dim);
+    expect(majorInk({brightnessUpstream: null, brightnessV4: null})).toBe(INK_UNKNOWN);
+    expect(majorInk({brightnessUpstream: null, brightnessV4: {tone: 'unobserved', level: 'unobserved'}})).toBe(INK_UNKNOWN);
+    expect(majorInk({brightnessUpstream: null, brightnessV4: {tone: 'dim', level: 'unmarked'}})).toBe(INK_BY_TONE.dim);
+    expect(majorInk({brightnessUpstream: 'miao', brightnessV4: null}, 'upstream')).toBe(INK_BY_LEVEL.miao);
+  });
+
+  it('實盤：每顆主星的墨階由 v4 亮度決定；輔煞、雜曜、借星固定', () => {
+    const majors = CHART.palaces.flatMap((p) => p.majorStars);
+    expect(majors.length).toBe(14);
+    for (const s of majors) {
+      const lv = s.brightnessV4?.level;
+      if (lv && lv !== 'unmarked' && lv !== 'unobserved') expect(starInk(s, 'major', false), s.id).toBe(INK_BY_LEVEL[lv]);
+      expect(starInk(s, 'major', true)).toBe(INK_BY_TIER.borrowed);
+    }
+    const aux = CHART.palaces.flatMap((p) => p.auxStars)[0]!;
+    expect(starInk(aux, 'aux', false)).toBe(INK_BY_TIER.aux);
   });
 });

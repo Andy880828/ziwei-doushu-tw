@@ -1,10 +1,14 @@
-// 命盤上方的註記層：時間層命宮的外框、四化路徑、三方四正的等壓線。全部畫在宮格上方，不改宮格本身（DESIGN.md「地形與註記分層」）。
+// 命盤的註記層（P6-W5）：一個蓋住整盤的 <svg>，畫在宮格文字的**底下**（z-index 低於宮格，宮格沒有填色）。
+// 由下到上：AI 註記的花青暈染 → 三方四正的乾筆連線 → 四化路徑的設色筆觸與落點圓 → 時間層命宮的外框。
+// 「語義在 SVG，裝飾在 shader」：這些線與暈染都是看了才懂盤的東西，W8 的 shader 只能疊在同一位置當裝飾。
+// 座標是 CSS px（svg 不設 viewBox，使用者座標＝px），由 measure() 量宮格與星名的外框。
 //
-// 動畫只動 transform 與 opacity：外框的四條邊以 translate＋scale 移到新的命宮（位置與尺寸一起過渡）；四化線是一條 1px 寬的線以 scaleX 拉到長度，
-// 起點或終點改變時 transform 過渡過去（可中斷、從目前位置接著走）；三方四正只淡入。
-// 時間與曲線全部取 Astryx 的 --duration-*／--ease-*（index.css）。reduced-motion 時過渡與動畫都歸零，只換狀態。
-import {useLayoutEffect, useRef, useState} from 'react';
-import type {CSSProperties, RefObject} from 'react';
+// 動效只有「落下、暈開、乾掉」三種，只動 transform、opacity：外框以 translate＋scale 滑到新的命宮（線寬用
+// non-scaling-stroke 保持不變）；四化線以 scaleX 拉到長度，起點或終點改變時 transform 過渡過去（可中斷）；
+// 暈染從宮中心暈開，使用者看過後淡下來（乾）。時間與曲線全部取 Astryx 的 --duration-*／--ease-*；
+// reduced-motion 時過渡與動畫都歸零（responsive.css），直接出現。
+import {useId, useLayoutEffect, useRef, useState} from 'react';
+import type {CSSProperties} from 'react';
 import type {BranchId, SihuaId, StarId} from '@ziwei/domain';
 import type {ChartDto} from '@ziwei/contracts';
 import {branchOf, layerMingBranch} from './board-state';
@@ -59,38 +63,55 @@ function measure(grid: HTMLElement): Geometry {
 
 const px = (n: number) => `${n.toFixed(1)}px`;
 
-const FRAME_EDGES = ['top', 'right', 'bottom', 'left'] as const;
+/** 時間層命宮外框的線寬（px）。外框是 1×1 的 rect 以 scale 拉成格子大小，所以內縮半個線寬才不被格線蓋住 */
+const FRAME_STROKE = 3;
 
-function lineStyle(g: LineGeometry, extra: Record<string, string | number>): CSSProperties {
+function trackStyle(g: LineGeometry, extra: Record<string, string | number>): CSSProperties {
   return {'--x': px(g.x), '--y': px(g.y), '--a': `${g.angle.toFixed(2)}deg`, '--len': g.length.toFixed(1), ...extra} as CSSProperties;
+}
+
+/** AI 註記：哪一宮、是否新落（還沒被使用者看過） */
+export interface OverlayAnnotation {
+  branch: BranchId;
+  fresh: boolean;
 }
 
 interface BoardOverlayProps {
   chart: ChartDto;
   view: LayerView;
   state: BoardState;
-  gridRef: RefObject<HTMLElement | null>;
+  /** AI 註記（順序即編號；ChartBoard 依 state.annotations 與乾濕狀態算好） */
+  annotations: readonly OverlayAnnotation[];
 }
 
-export function BoardOverlay({chart, view, state, gridRef}: BoardOverlayProps) {
+export function BoardOverlay({chart, view, state, annotations}: BoardOverlayProps) {
+  // 量的是 svg 的父元素（.board-grid）。不從父元件傳 ref 進來：子元件的 layout effect 比父元素的 ref 先執行，
+  // 第一次掛載時父元素的 ref 還是 null，ResizeObserver 會掛不上（P6-W5 寫測試時發現）
+  const svgRef = useRef<SVGSVGElement>(null);
   const [geo, setGeo] = useState<Geometry | null>(null);
   const [resizeTick, setResizeTick] = useState(0);
   const angles = useRef(new Map<SihuaId, number>());
+  // 同一頁可能有兩張盤：filter 與漸層的 id 要唯一（useId 的冒號、書名號不能放進 url(#…)）
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const dryId = `${uid}-dry`;
+  const washId = `${uid}-wash`;
 
   useLayoutEffect(() => {
-    const grid = gridRef.current;
+    const grid = svgRef.current?.parentElement;
     if (!grid || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => setResizeTick((n) => n + 1));
     ro.observe(grid);
     return () => ro.disconnect();
-  }, [gridRef]);
+  }, []);
 
-  // 版面在狀態改變後才確定（四化標籤會改變格內排版），所以每次狀態改變都重新量一次
+  // 版面在狀態改變後才確定（四化標籤、註記編號會改變格內排版），所以每次狀態改變都重新量一次
   useLayoutEffect(() => {
-    if (gridRef.current) setGeo(measure(gridRef.current));
-  }, [gridRef, chart, view, state, resizeTick]);
+    const grid = svgRef.current?.parentElement;
+    if (grid) setGeo(measure(grid));
+  }, [chart, view, state, annotations.length, resizeTick]);
 
-  if (geo === null) return null;
+  // 還沒量到之前只放一張空的 svg（要先有它，才量得到它的父元素）
+  if (geo === null) return <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false" />;
 
   // 時間層命宮的外框：本命時停在命宮但看不見，切到大限時從命宮滑過去
   const mingBranch = layerMingBranch(chart, view) ?? branchOf(chart, chart.palaces.find((p) => p.isMing)!.palace);
@@ -109,44 +130,90 @@ export function BoardOverlay({chart, view, state, gridRef}: BoardOverlayProps) {
   };
 
   return (
-    <div className="board-overlay" aria-hidden="true">
-      {mingRect && (
-        <div
-          className="layer-ming-frame"
-          data-visible={view.kind === 'active' || undefined}
-          style={{'--x': px(mingRect.x), '--y': px(mingRect.y), '--w': mingRect.w.toFixed(1), '--h': mingRect.h.toFixed(1)} as CSSProperties}
-        >
-          {FRAME_EDGES.map((edge) => (
-            <div key={edge} className="layer-ming-edge" data-edge={edge} />
-          ))}
-        </div>
-      )}
+    <svg ref={svgRef} className="board-overlay" aria-hidden="true" focusable="false">
+      <defs>
+        {/* 乾筆：線的邊緣以雜訊位移打毛。用 userSpaceOnUse 的整盤範圍：水平或垂直線的外框高度是 0，預設的濾鏡範圍會把線裁掉 */}
+        <filter id={dryId} filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={2} seed={7} result="grain" />
+          <feDisplacementMap in="SourceGraphic" in2="grain" scale={5} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        {/* 花青暈染：中心偏左一點，邊緣化開（草圖 r2-pick 的 .anno） */}
+        <radialGradient id={washId} cx="0.46" cy="0.52" r="0.62">
+          <stop offset="0" className="wash-stop" />
+          <stop offset="0.58" className="wash-stop" stopOpacity={0.42} />
+          <stop offset="0.8" className="wash-stop" stopOpacity={0} />
+        </radialGradient>
+      </defs>
 
-      {sf &&
-        sfLines.map(([a, b], i) => {
-          const ra = geo.cells[a];
-          const rb = geo.cells[b];
-          if (!ra || !rb) return null;
-          const g = lineBetween(center(ra), center(rb));
-          return <div key={`${sf.self}-${i}`} className="sanfang-line" data-testid={TID.sanfangLine} data-kind={i === 3 ? 'opposite' : 'trine'} style={lineStyle(g, {'--w': px(g.length)})} />;
+      <g className="anno-layer">
+        {annotations.map((a) => {
+          const r = geo.cells[a.branch];
+          if (!r) return null;
+          return (
+            <rect
+              key={a.branch}
+              className="anno-wash"
+              data-testid={TID.annotationWash}
+              data-branch={a.branch}
+              data-fresh={a.fresh || undefined}
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.h}
+              fill={`url(#${washId})`}
+            />
+          );
         })}
+      </g>
 
-      {path && fromRect && (
-        <div key="origin" className="sihua-origin" style={{transform: `translate(${px(center(fromRect).x)}, ${px(center(fromRect).y)}) translate(-50%, -50%)`}} />
+      {sf && (
+        <g key={sf.self} className="sanfang-lines" filter={`url(#${dryId})`}>
+          {sfLines.map(([a, b], i) => {
+            const ra = geo.cells[a];
+            const rb = geo.cells[b];
+            if (!ra || !rb) return null;
+            const p = center(ra);
+            const q = center(rb);
+            return <line key={i} className="sanfang-line" data-testid={TID.sanfangLine} data-kind={i === 3 ? 'opposite' : 'trine'} x1={p.x} y1={p.y} x2={q.x} y2={q.y} />;
+          })}
+        </g>
       )}
+
+      {path && fromRect && <circle key="origin" className="sihua-origin" r={6} style={{transform: `translate(${px(center(fromRect).x)}, ${px(center(fromRect).y)})`}} />}
       {drawn.map((s) => {
         const i = path!.segments.indexOf(s);
         const from = center(fromRect!);
         const g = lineBetween(from, starPoint(from, s.to, s.star), angles.current.get(s.sihua));
         angles.current.set(s.sihua, g.angle);
-        const style = lineStyle(g, {'--lane': laneOf(i, path!.segments.length), '--i': i});
+        const style = trackStyle(g, {'--lane': laneOf(i, path!.segments.length), '--i': i});
         return (
-          <div key={s.sihua} className="sihua-track" data-self={g.length === 0 || undefined}>
-            <div className={`sihua-line sihua-${s.sihua}`} data-testid={TID.sihuaLine} style={style} />
-            <div className={`sihua-node sihua-${s.sihua}`} style={style} />
-          </div>
+          <g key={s.sihua} className={`sihua-track sihua-${s.sihua}`} data-self={g.length === 0 || undefined}>
+            <line className="sihua-line" data-testid={TID.sihuaLine} x1={0} y1={0} x2={1} y2={0} vectorEffect="non-scaling-stroke" style={style} />
+            <circle className="sihua-node" r={4} style={style} />
+          </g>
         );
       })}
-    </div>
+
+      {mingRect && (
+        <rect
+          className="layer-ming-frame"
+          data-visible={view.kind === 'active' || undefined}
+          x={0}
+          y={0}
+          width={1}
+          height={1}
+          vectorEffect="non-scaling-stroke"
+          strokeWidth={FRAME_STROKE}
+          style={
+            {
+              '--x': px(mingRect.x + FRAME_STROKE / 2),
+              '--y': px(mingRect.y + FRAME_STROKE / 2),
+              '--w': Math.max(mingRect.w - FRAME_STROKE, 0).toFixed(1),
+              '--h': Math.max(mingRect.h - FRAME_STROKE, 0).toFixed(1),
+            } as CSSProperties
+          }
+        />
+      )}
+    </svg>
   );
 }

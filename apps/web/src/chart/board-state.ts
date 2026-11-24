@@ -26,6 +26,13 @@ export interface BoardState {
   sihuaPath: {fromPalace: PalaceId; sihua: SihuaId[]} | null;
   /** 點亮哪一宮的三方四正 */
   sanfang: PalaceId | null;
+  /**
+   * AI 註記（P6-W5）：AI 這一次講到的宮位，陣列順序就是盤上的編號（從 1 起），不重複。
+   * 純前端欄位，不進 wire（ui-state.ts 的 toWire 不送、mergeWire 不碰）；資料由 W7 從最新一張小結卡填入。
+   * 缺席與空陣列同義：沒有註記。暫時是選填，因為 test/agent-chat.test.ts（W7 的檔）還用沒有這一欄的字面值，
+   * W7 改寫那支測試時把這裡改成必填。
+   */
+  annotations?: readonly PalaceId[];
 }
 
 export const ALL_SIHUA: SihuaId[] = SIHUA.map((s) => s.id);
@@ -50,7 +57,21 @@ export const branchOf = (chart: ChartDto, palace: PalaceId): BranchId => {
 };
 
 export function defaultBoardState(chart: ChartDto): BoardState {
-  return {timeLayer: {layer: 'natal'}, focusPalace: mingPalaceId(chart), sihuaPath: null, sanfang: null};
+  return {timeLayer: {layer: 'natal'}, focusPalace: mingPalaceId(chart), sihuaPath: null, sanfang: null, annotations: []};
+}
+
+/** 換上一組 AI 註記（順序＝編號；重複的宮只留第一次出現的位置）。內容相同時回傳原狀態，避免多畫一次。 */
+export function setAnnotations(state: BoardState, palaces: readonly PalaceId[]): BoardState {
+  const next = [...new Set(palaces)];
+  const prev = state.annotations ?? [];
+  if (prev.length === next.length && prev.every((p, i) => p === next[i])) return state;
+  return {...state, annotations: next};
+}
+
+/** 某一宮的註記編號（從 1 起）；沒有註記回 null */
+export function annotationNumber(state: BoardState, palace: PalaceId): number | null {
+  const i = (state.annotations ?? []).indexOf(palace);
+  return i < 0 ? null : i + 1;
 }
 
 /** 分頁 → 時間層。DTO 沒有這一層的資料時回 null（分頁要停用並寫出原因，見 tabAvailability）。 */

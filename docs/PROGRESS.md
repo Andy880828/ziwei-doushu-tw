@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；下一包 W8（Opus）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.82）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 在子 agent 的 worktree 進行中（🔄，Opus，花費上限 US$0.4）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.82）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
   - `pnpm --filter @ziwei/web test` 251/251；`pnpm exec vitest run packages apps/api` 849 過 9 跳過（P7-W7a 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
@@ -105,7 +105,7 @@
 | P7-W4 | ✅ 完成並驗證 | 1280×720 以上一屏看完；1440 盤 1003×681、主星 24／輔星 15／雜曜 12／歲數 11 px；淡化宮改次要字色、線經過處加紙色暈；內容欄統一；web 230 → 236 | W2 |
 | P7-W7a | ✅ 完成並驗證 | `GET｜POST run（SSE）｜DELETE /charts/:id/overview`、migration 0004、`packages/agent/src/single.ts`；真閘道 2 盤 12/12 段、每盤 US$0.11、末段 7.4–8.3 秒；api 825 → 849 | W6、P1、P2 |
 | P7-W7b | ✅ 完成並驗證 | 總覽渲染器（只認 overview catalog）、首次自動生成、段落點了聚焦宮位、14 個固定追問走對話；輸出 schema 改編號欄位；web 236 → 251、命盤頁 gzip 50.90 → 55.47 | W6、W4 |
-| P7-W8 | ⬜ 未開始 | AI 指盤看得見：盤邊文案與水墨過場 | W2、W5、W7b |
+| P7-W8 | 🔄 進行中 | AI 指盤看得見：盤邊文案與水墨過場 | W2、W5、W7b |
 | P7-W10 | ⬜ 未開始 | 水墨多用：安星落墨、換頁與亮暗過場 | W8 |
 | P7-W9 | ⬜ 未開始 | 文案、操作、六類推薦提問 | A0、W3、W7b、W10 |
 | P7-W11 | ⬜ 未開始 | 總驗收、e2e、DESIGN.md、部署 | 全部 |

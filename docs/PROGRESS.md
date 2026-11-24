@@ -7,11 +7,11 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W5（補貼圖產生器與漂移守門）與 W7a 在子 agent 的 worktree 進行中（🔄）；W4 等 W5 合進來再開（兩者都改 `base.css`）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.41，W7a 上限 0.8）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W5 ✅；W4 與 W7a 在子 agent 的 worktree 進行中（🔄）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.41，W7a 上限 0.8）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
   - `pnpm --filter @ziwei/web test` 230/230；`pnpm exec vitest run packages apps/api` 825 過 9 跳過（P7-W6 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
-  - web 建置 gzip：入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、About 1.56、fx 7.35（延遲載入）、CSS 217.74。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
+  - web 建置 gzip（P7-W5 後）：入口 117.20 KB、帳號選單 14.13（延遲載入）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.57（延遲載入）、CSS 218.17，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
 - **下一步**：① 收 W5 → 開 W4（opus）；收 W7a。② W4、W7a 都 ✅ 後開 W7b，再依序 W8 → W10 → W9 → W11。③ 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。
@@ -102,7 +102,7 @@
 | P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
 | P7-W3 | ✅ 完成並驗證 | `src/shell/`：北辰 LOGO、導覽「排盤・命盤・我的命盤」、主題圖示鈕、帳號入口（選單延遲載入）；web 215 → 220、入口 gzip 117.20 KB | M1 |
 | P7-W6 | ✅ 完成並驗證 | `contracts/overview.ts`（7 段、overview catalog、`OVERVIEW_LIMITS`、year 只有事實）＋ `api/overview/skeleton.ts`；`/charts/compute` 多 `overview`（gzip 3.4 → 4.1 KB）；api 814 → 825 | W1、P1 |
-| P7-W4 | ⬜ 未開始 | 桌機橫式盤面與字級 | W2 |
+| P7-W4 | 🔄 進行中 | 桌機橫式盤面與字級 | W2 |
 | P7-W7a | 🔄 進行中 | 總覽生成端點與落庫 | W6、P1、P2 |
 | P7-W7b | ⬜ 未開始 | 前端總覽渲染與自動生成 | W6、W4 |
 | P7-W8 | ⬜ 未開始 | AI 指盤看得見：盤邊文案與水墨過場 | W2、W5、W7b |

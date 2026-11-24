@@ -1,11 +1,12 @@
 // 守門：/about 是全站唯一放聲明與來源標註的畫面；外殼每一頁都有通往它的連結。
 // 文字取自 src/legal.ts（單一決定點），本檔不寫第二份字串。
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {App} from '../src/App';
 import {AuthProvider} from '../src/account/auth';
 import {ChartSessionProvider} from '../src/chart-session';
 import {TID} from '../src/testids';
+import AccountMenu from '../src/shell/AccountMenu';
 import {AboutScreen} from '../src/screens/AboutScreen';
 import {ROUTES, RouterProvider} from '../src/router';
 import type {ColorMode} from '../src/color-mode';
@@ -95,6 +96,31 @@ describe('外殼', () => {
     });
     expect(entry.textContent).toBe('tester');
     expect(entry.getAttribute('aria-haspopup')).toBeTruthy();
+  });
+
+  it('已登入：點帳號入口一定打開選單（chunk 還沒到時點的佔位鈕也不吞掉這一下）', async () => {
+    stubSession({id: 'u1', username: 'tester', role: 'user', aiApproved: true});
+    renderApp();
+    const entry = await waitFor(() => {
+      const el = screen.getByTestId(TID.accountEntry);
+      expect(el.getAttribute('data-state')).toBe('signed-in');
+      return el;
+    });
+    fireEvent.click(entry);
+    await waitFor(() => expect(screen.getByRole('menu')).toBeTruthy());
+  });
+
+  it('AccountMenu 帶 initialOpen 掛上時選單已打開（佔位鈕被點過的那條路徑）', async () => {
+    stubSession({id: 'u1', username: 'tester', role: 'user', aiApproved: true});
+    render(
+      <AuthProvider>
+        <RouterProvider>
+          <AccountMenu user={{id: 'u1', username: 'tester', role: 'user', aiApproved: true}} initialOpen />
+        </RouterProvider>
+      </AuthProvider>,
+    );
+    // 焦點回觸發鈕的部分 jsdom 重現不了（佔位鈕被換掉的情境），由 e2e b 讓 chunk 晚到來守
+    await waitFor(() => expect(screen.getByRole('menu')).toBeTruthy());
   });
 
   it('查不到登入狀態：不假裝沒登入（不寫「登入」）', async () => {

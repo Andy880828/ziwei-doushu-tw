@@ -258,3 +258,8 @@
 .about dd + dt {
   margin-block-start: var(--spacing-2);
 }
+
+/* 帳號選單的外層只為了找到真正的觸發鈕（AccountMenu 的 initialOpen 路徑），不參與排版 */
+.shell-account-wrap {
+  display: contents;
+}

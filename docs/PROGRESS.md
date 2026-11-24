@@ -9,7 +9,7 @@
 
 - **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：P1、P2、M1、A0、W1、W2、W3、W6 已 ✅；W4、W5、W7a、W7b 已 ✅；W8 已 ✅；W10 已 ✅；W9a、W9b 已 ✅；W11a（部署＋e2e 15/15）已收，W11b 收尾審查與 W11c 修正已收；DESIGN.md 已改寫；剩最終部署 e2e 與結案摘要。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計約 US$3.64（W11a 的 e2e 有一部分是估計））。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 294/294；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過（P7-W8 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7-W11a 後 15/15（桌機 10、手機 5）；axe 21 個畫面違規 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
   - web 建置 gzip（P7-W11c 後）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.1 KB／zstd 108.4，入口 JS br 97.7（P7-W11a 實量）。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
@@ -26,7 +26,6 @@
 | 倪師提示的框線色 | 用警告色（亮色 `#836700`），與「科」的藤黃接近 | 倪師層改成預設開啟，或使用者反映分不清 |
 | 暗色輔星 | 已降一階墨，仍比落陷主星醒目；再降要改用次要字色 | 使用者審畫面時指出 |
 | WebGL 的 ReadPixels 警告 | e2e 窄放行「GPU stall due to ReadPixels」（headless＋本機 NVIDIA 才看過） | 在有真 GPU 的瀏覽器 console 看到同一則，就查 fx 是否有回讀 |
-| 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
 | 解讀欄重掛 | 視窗跨過 60rem 時桌機欄與手機抽屜互換，總覽與對話整個重掛、GET 重抓（自動生成已改成每分頁一次，不會重送 run） | 使用者反映旋轉平板或縮放視窗時對話閃一下、或 network 看到重複的 GET 影響額度 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；總覽等待墨點寫死 1.6s；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
@@ -91,7 +90,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W11c 後）**：web 294/294；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.53 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14、CSS 220.31；另有紙紋貼圖 21 KB。
+7. **基準（P7 結案）**：web 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；typecheck 0；gzip 入口 118.53 KB（帳號選單另成 13.96 KB 的延遲 chunk）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14、CSS 220.31；另有紙紋貼圖 21 KB。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|

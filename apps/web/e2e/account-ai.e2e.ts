@@ -76,7 +76,13 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await shot(page, 'b-account-not-approved');
   user.id = sql(`SELECT id FROM users WHERE username = '${user.name}';`)[0]![0]!;
 
-  // 帳號選單（頁首）：在 /about 開（那裡沒有別處顯示額度那句），Esc 關掉後焦點回到觸發鈕
+  // 帳號選單（頁首）：在 /about 開（那裡沒有別處顯示額度那句），Esc 關掉後焦點回到觸發鈕。
+  // 選單 chunk 故意晚 1.5 秒到：點到的是延遲載入前的佔位鈕，這一下不可被吞掉、焦點也要回得去（P7 最終 e2e 抓到的 bug）
+  const slowMenu = /AccountMenu-[^/]*\.js$/;
+  await page.route(slowMenu, async (route) => {
+    await new Promise((res) => setTimeout(res, 1_500));
+    await route.continue();
+  });
   await page.goto('/about');
   const entry = page.getByTestId(TID.accountEntry);
   await expect(entry).toHaveAttribute('data-state', 'signed-in');
@@ -94,6 +100,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await expect(menu).toHaveCount(0);
   await expect(entry).toBeFocused();
   await expect(entry).not.toHaveAttribute('aria-expanded', 'true');
+  await page.unroute(slowMenu);
 
   await page.getByRole('link', {name: '排盤', exact: true}).click();
   await fillSolar(page, BIRTH);

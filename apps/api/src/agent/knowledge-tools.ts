@@ -6,8 +6,9 @@
 //   - 單元鍵必須是這張盤、這個主題、這一輪的 asOf 查得到的，否則回 is_error、不改狀態（模型可能編出不存在的 id）。
 //   - 倪師層是全站設定（ReadyKnowledge.niLayer），工具沒有參數可以改它；關閉時查詢本身就不含倪師內容。
 //   - 主題列舉取自 @ziwei/domain 的 TOPICS。
+import type Anthropic from "@anthropic-ai/sdk";
 import type { BackendTool } from "@ziwei/agent";
-import { SOURCE_CARD_MAX_UNITS, readingUnitKeysSchema, topicIdSchema } from "@ziwei/contracts";
+import { SOURCE_CARD_MAX_UNITS, countUnitKeys, readingUnitKeysSchema, topicIdSchema } from "@ziwei/contracts";
 import { TOPICS, type TopicId } from "@ziwei/domain";
 import type { Ymd } from "@ziwei/engine";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export function knowledgeTools(ctx: ChartContext, k: ReadyKnowledge, asOf: Ymd):
       definition: {
         name: "lookup_readings",
         description:
-          "查這張盤在某個主題的斷語單元（知識庫依命盤條件查出的讀本，依版面次序）。每個單元有 id（例 content:123）與文字；解讀只能根據這裡查到的單元，引用時記下 id，再用 show_source 打開出處卡。查不到就會明說查不到。",
+          "查這張盤在某個主題的斷語單元（知識庫依命盤條件查出的讀本，依版面次序）。每個單元有 id（例 content:123）與文字；解讀只能根據這裡查到的單元，引用時記下 id，再用 show_source 打開出處卡；id 是內部編號，只給 show_source 用，回答的文字裡不可以寫出來。查不到就會明說查不到。",
         strict: true,
         input_schema: { type: "object", properties: { topic: topicProp }, required: ["topic"], additionalProperties: false },
       },
@@ -70,7 +71,7 @@ export function knowledgeTools(ctx: ChartContext, k: ReadyKnowledge, asOf: Ymd):
     {
       definition: {
         name: "show_source",
-        description: `在畫面上打開出處卡，列出你正在引用的斷語單元與它們的來源、授權。unitIds 是 lookup_readings 回傳的單元 id（同一個主題、最多 ${SOURCE_CARD_MAX_UNITS} 個、不可重複）。每次引用斷語都要呼叫。`,
+        description: `在畫面上打開出處卡，列出你正在引用的斷語單元與它們的來源、授權。unitIds 是 lookup_readings 回傳的單元 id（同一個主題、最多 ${SOURCE_CARD_MAX_UNITS} 個、不可重複）。每次引用斷語都要呼叫。出處只透過這個工具打開，回答的文字裡不寫單元 id。`,
         strict: true,
         input_schema: {
           type: "object",
@@ -94,4 +95,15 @@ export function knowledgeTools(ctx: ChartContext, k: ReadyKnowledge, asOf: Ymd):
       },
     },
   ];
+}
+
+/** assistant 文字區塊裡的單元鍵總數（thinking 與 tool_use 不算：畫面不顯示 thinking 以外的內部欄位，這裡只量使用者看得到的回答文字） */
+export function countUnitKeysIn(messages: readonly Anthropic.MessageParam[]): number {
+  let n = 0;
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    if (typeof m.content === "string") n += countUnitKeys(m.content);
+    else for (const b of m.content) if (b.type === "text") n += countUnitKeys(b.text);
+  }
+  return n;
 }

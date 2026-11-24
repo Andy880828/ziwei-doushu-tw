@@ -32,7 +32,7 @@ import { aiEligibility, eligibilityRejection, ledgerRecorder } from "../quota/le
 import { buildChartContext } from "./chart-view.ts";
 import { asOfInRange } from "../charts/chart-dto.ts";
 import { chartTools } from "./chart-tools.ts";
-import { knowledgeTools, sourceCardCheck } from "./knowledge-tools.ts";
+import { countUnitKeysIn, knowledgeTools, sourceCardCheck } from "./knowledge-tools.ts";
 import { chartIdFromState, parseRunInput } from "./run-input.ts";
 import { RUN_LIMITS, type AgentRuntimeResult } from "./runtime.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
@@ -200,8 +200,12 @@ export class AgentController {
     if (!persisted && terminal) terminal = { type: EventType.RUN_ERROR, message: RUN_ERROR_MESSAGE, code: "persist_failed" };
     if (terminal) write(terminal);
 
+    // 這一輪寫進對話紀錄的 assistant 文字裡出現幾個單元鍵（提示詞有沒有效的觀察值；取消或失敗而沒寫入的回答不算）
+    const unitKeysInAnswer = persisted && result ? countUnitKeysIn(result.appendMessages as Anthropic.MessageParam[]) : null;
+    if (unitKeysInAnswer) this.log.warn("回答文字裡出現單元鍵", { ...fields, unitKeysInAnswer });
     this.log.info("AI 一輪結束", {
       ...fields,
+      unitKeysInAnswer,
       outcome: result?.outcome ?? "error",
       errorCode: result?.errorCode,
       llmCalls: result?.calls.length ?? 0,

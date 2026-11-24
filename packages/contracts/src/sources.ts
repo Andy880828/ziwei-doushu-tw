@@ -26,7 +26,29 @@ export type ReadingUnitCategory = (typeof READING_UNIT_CATEGORIES)[number];
  * 單元鍵：「類別:id」。內容／結構單元與渲染產生器的 id 是兩套編號，會撞號（實測 256 個），所以 id 前面一定帶類別。
  * AI 工具、共享狀態與出處卡端點都用這個格式。
  */
-export const READING_UNIT_KEY_PATTERN = /^(content|structure|render):(0|[1-9]\d{0,9})$/;
+const UNIT_KEY_BODY = "(?:content|structure|render):(?:0|[1-9]\\d{0,9})";
+export const READING_UNIT_KEY_PATTERN = new RegExp(`^${UNIT_KEY_BODY}$`);
+/** 文字裡的單元鍵：前面不可接英數字或底線（xcontent:1 不算），後面不可再接數字。每次產生新的 RegExp，不共用 lastIndex */
+const EMBEDDED_KEY = `(?<![A-Za-z0-9_])${UNIT_KEY_BODY}(?!\\d)`;
+const embeddedUnitKeyPattern = (): RegExp => new RegExp(EMBEDDED_KEY, "g");
+
+/** 文字裡有幾個單元鍵（api 記 log 用） */
+export const countUnitKeys = (text: string): number => text.match(embeddedUnitKeyPattern())?.length ?? 0;
+
+/**
+ * 把 AI 文字裡的單元鍵拿掉（畫面不顯示內部鍵）。選「移除」而不是換成可點的標記：
+ * 模型寫的鍵不保證在目前打開的出處卡裡（P5-2 實測 content:11551 就不在），可點的標記會指向不存在的東西；
+ * 出處只有 show_source 打開的那張卡可信。
+ * 整組括號裡只有單元鍵與分隔符的（「（content:1、content:2）」）連括號一起拿掉；其餘的鍵只拿掉鍵本身與緊貼的分隔符。
+ */
+export function stripUnitKeys(text: string): string {
+  const group = new RegExp(`[（(]\\s*(?:${EMBEDDED_KEY}[\\s、，,；;／/和及]*)+[）)]`, "g");
+  return text
+    .replace(group, "")
+    .replace(embeddedUnitKeyPattern(), "")
+    .replace(/[、，,]\s*(?=[、，,。．；;）)])/g, "")
+    .replace(/[ \t]{2,}/g, " ");
+}
 export const readingUnitKey = (category: ReadingUnitCategory, id: number): string => `${category}:${id}`;
 
 /** 一張出處卡最多幾個單元：AI 一次指出處只指它正在講的那幾句 */
@@ -111,3 +133,60 @@ export const healthResponseSchema = z.strictObject({
   ]),
 });
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+// ---- 來源顯示名稱（唯一決定點；頁尾與出處卡共用） ----
+
+/** 紫微斗數開源解讀數據集 v4.0 的繁體顯示名稱 */
+export const DATASET_V4_DISPLAY_NAME = "紫微斗數開源解讀數據集 v4.0";
+
+/**
+ * 圖譜檔 source.dataset（出處卡端點的 source.name）→ 繁體顯示名稱。鍵是圖譜檔裡的原字串（簡體加英文，管線用），
+ * 選 dataset 而不是 releaseTag：重新編譯換 tag 不該讓來源變成「未登記」；dataset 字串變了才是真的換了資料集，該人工確認。
+ * apps/api/test/source-registry.test.ts 守著「圖譜檔的每個來源都登記在這裡」。
+ */
+export const SOURCE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  "紫微斗数开源解读数据集 v4.0（Ziwei Doushu open interpretation dataset v4.0）": DATASET_V4_DISPLAY_NAME,
+};
+
+export const UNREGISTERED_SOURCE_LABEL = "來源未登記";
+
+export type SourceDisplay = { registered: true; name: string } | { registered: false; name: typeof UNREGISTERED_SOURCE_LABEL };
+
+/** 對不到登記表就明確標「來源未登記」，不退回顯示原字串（原字串可能是簡體或夾英文） */
+export function sourceDisplay(dataset: string): SourceDisplay {
+  const name = SOURCE_DISPLAY_NAMES[dataset];
+  return name === undefined ? { registered: false, name: UNREGISTERED_SOURCE_LABEL } : { registered: true, name };
+}
+
+// ---- 授權標示（出處卡只用這個函式決定） ----
+
+export interface LicenseLabelPart {
+  text: string;
+  /** 有就畫成連結 */
+  url?: string;
+}
+
+const NI_LICENSE = LICENSES["CC-BY-NC-SA-4.0"]!;
+
+/**
+ * 單元的授權標示。資料集的授權（license，SPDX）只涵蓋資料集自己的內容；倪師原話不在其內：
+ *   nc none  → 授權 {license}
+ *   nc pure  → 整句是倪海廈內容：只標 CC BY-NC-SA 4.0／禁止商用，不出現資料集的授權
+ *   nc mixed → 資料集 {license}；內含倪海廈原話，CC BY-NC-SA 4.0／禁止商用
+ * license 不在 LICENSES 表就照 SPDX 原樣、不給連結（不猜）。
+ */
+export function licenseLabel(license: string, nc: (typeof NC_CLASSES)[number]): LicenseLabelPart[] {
+  const known = LICENSES[license];
+  const own: LicenseLabelPart = known ? { text: known.label, url: known.url } : { text: license };
+  const ni: LicenseLabelPart = { text: NI_LICENSE.label, url: NI_LICENSE.url };
+  switch (nc) {
+    case "none":
+      return [{ text: "授權 " }, own];
+    case "pure":
+      return [{ text: "倪海廈原話，" }, ni, { text: "／禁止商用" }];
+    case "mixed":
+      return [{ text: "資料集 " }, own, { text: "；內含倪海廈原話，" }, ni, { text: "／禁止商用" }];
+  }
+}
+
+export const licenseLabelText = (license: string, nc: (typeof NC_CLASSES)[number]): string => licenseLabel(license, nc).map((p) => p.text).join("");

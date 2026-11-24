@@ -180,3 +180,22 @@ export async function adminContext(): Promise<APIRequestContext> {
 export function uniqueName(prefix: string): string {
   return `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 }
+
+// ---- 簡體殘留檢查 ----
+import {toTraditionalUnprotected} from '../../../packages/zh/src/index';
+
+/**
+ * 「s2t 會改、但本身也是合法繁體」的字。用 toTraditionalUnprotected 逐字檢查簡體殘留時要排除，否則繁體文字會被誤判。
+ * 前 15 個是 2026-11-24 對圖譜檔全部 textT 逐字掃出來的（凡 s2t 會改的字）；后、咸是 AGENTS.md「簡轉繁」列的易錯字。
+ */
+const VALID_TRADITIONAL = new Set([...'斗丑凶里云游采台干划于伙征占几后咸']);
+
+/** 文字中仍是簡體的字（去重）。空陣列＝沒有簡體殘留。注意：OpenCC 不認得的簡體字抓不到（AGENTS.md「簡轉繁」） */
+export function simplifiedResidue(text: string): string[] {
+  const out = new Set<string>();
+  for (const c of text) if (!VALID_TRADITIONAL.has(c) && toTraditionalUnprotected(c) !== c) out.add(c);
+  return [...out];
+}
+
+/** 連結的「在新分頁中開啟」提示是 Astryx 加的無障礙文字（語系不同寫法不同），比對授權標示前先拿掉 */
+export const withoutNewTabHint = (t: string): string => t.replace(/[（(](?:opens in new tab|在新分頁中開啟)[）)]/g, '').trim();

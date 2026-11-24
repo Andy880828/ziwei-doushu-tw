@@ -5,7 +5,8 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {fillSolar, skipReveal, submitChart} from './forms';
-import {ProblemLog, adminContext, apiLogs, expectFooterAttribution, expectNoSeriousA11y, shot, sql, uniqueName, writeArtifact} from './support';
+import {ProblemLog, adminContext, apiLogs, expectFooterAttribution, expectNoSeriousA11y, shot, simplifiedResidue, sql, withoutNewTabHint, uniqueName, writeArtifact} from './support';
+import {DATASET_V4_DISPLAY_NAME, countUnitKeys} from '@ziwei/contracts';
 
 test.describe.configure({mode: 'serial'});
 
@@ -131,8 +132,17 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
   const cardCount = await cards.locator('.source-card').count();
   expect(cardCount).toBeGreaterThan(0);
   await expect(cards.getByRole('link', {name: /CC BY 4\.0/}).first()).toHaveAttribute('href', /creativecommons\.org\/licenses\/by\/4\.0/);
-  // 來源行的資料集名稱照圖譜檔原樣（目前是簡體加英文，見報告的待審項），這裡只斷言有來源與 v4.0 資料集
-  await expect(cards.getByText(/^來源：.*v4\.0/).first()).toBeVisible();
+  // 來源行：繁體顯示名稱（登記表），不是圖譜檔的簡體加英文原字串
+  await expect(cards.locator('.source-cards-foot')).toContainText(`來源：${DATASET_V4_DISPLAY_NAME}`);
+  const cardsText = (await cards.textContent()) ?? '';
+  expect(simplifiedResidue(cardsText), '出處卡不可有簡體字').toEqual([]);
+  expect(cardsText).not.toMatch(/Ziwei|來源未登記/);
+  // 每則卡的授權標示：倪師層 off，全是一般單元，「授權 CC BY 4.0」
+  const licenseTexts = (await cards.getByTestId('card-license').allTextContents()).map(withoutNewTabHint);
+  expect(licenseTexts).toEqual(Array(cardCount).fill('授權 CC BY 4.0'));
+  // AI 回答顯示的文字沒有單元鍵（提示詞擋不住的部分由前端的 stripUnitKeys 擋；api 的計數另記）
+  const shown = (await page.locator('.talk-text').allTextContents()).join(' ');
+  expect(countUnitKeys(shown), '畫面上的 AI 文字不可有單元鍵').toBe(0);
   await expect(cards.locator('.source-card[data-ni]')).toHaveCount(0);
   await expect(cards).not.toContainText('倪海廈內容');
   await expect(page.locator('.talk-chat [class*="banner"]')).toHaveCount(0);
@@ -143,7 +153,7 @@ test('c 管理員核可 → 問 AI：呼叫 lookup_readings、出處卡帶 CC BY
   const turnLogs = apiLogs(startedAt).filter((l) => l.userId === user.id);
   const unrecordable = turnLogs.filter((l) => l.msg === 'LLM 呼叫的花費記不進額度帳本').length;
   const turnEnd = turnLogs.filter((l) => l.msg === 'AI 一輪結束').at(-1);
-  cost.c = {seconds, cards: cardCount, pointed, llmCalls: turnEnd?.llmCalls, ledgerCalls: after.calls - before.calls, usdTotalAfter: after.usd, unrecordable};
+  cost.c = {unitKeysInAnswer: turnEnd?.unitKeysInAnswer, seconds, cards: cardCount, pointed, llmCalls: turnEnd?.llmCalls, ledgerCalls: after.calls - before.calls, usdTotalAfter: after.usd, unrecordable};
   writeArtifact('cost.json', cost);
   expect(turnEnd?.outcome).toBe('success');
   // 每次 LLM 呼叫都進了帳本：花費查不到的呼叫不可默默當成 0（有的話報告要寫明）

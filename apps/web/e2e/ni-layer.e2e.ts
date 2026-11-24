@@ -7,7 +7,9 @@
 // 圖譜重編後這些鍵可能對不上；那時這個測試會紅在「off 時 PLAIN_KEY 應該 200」或「on 時 NC_KEYS 應該 200」，照報告的查法重查即可。
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
-import {ProblemLog, expectFooterAttribution, health, restartApi, shot, uniqueName, writeArtifact} from './support';
+import {licenseLabelText} from '@ziwei/contracts';
+import {skipReveal} from './forms';
+import {ProblemLog, adminContext, expectFooterAttribution, simplifiedResidue, sql, withoutNewTabHint, health, restartApi, shot, uniqueName, writeArtifact} from './support';
 
 const BIRTH = {year: {calendar: 'minguo', era: 'minguo', year: 79}, date: {calendar: 'solar', month: 6, day: 15}, time: {kind: 'taiwan-clock', hour: 8, minute: 30, cityId: 'taipei'}, gender: 'male'};
 const QUERY = {topic: 'health', asOf: '2026-01-01'};
@@ -71,6 +73,39 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     const onPlain = await sources(page, reg.chartId, [PLAIN_KEY]);
     expect(onPlain.body.cards!.map((c) => [c.nc, c.niContent])).toEqual([['none', false]]);
     result.on = {plain: onPlain, nc: onNc};
+    // 倪師單元的授權標示不自相矛盾：用 API 實際查到的 license／nc 餵 contracts 的 licenseLabel（出處卡只用它；畫面渲染由 web 單元測試守）
+    for (const c of onNc.body.cards!) {
+      const t = licenseLabelText(c.license, c.nc as 'none' | 'pure' | 'mixed');
+      expect(t, `${c.key} 的授權標示`).toContain('CC BY-NC-SA 4.0');
+      expect(t).toContain('禁止商用');
+      expect(t, `${c.key} 不可是單獨的「授權 CC BY 4.0」`).not.toMatch(/^授權 CC BY 4\.0/);
+    }
+    // 真的讓 AI 在 on 時打開出處卡：有倪師單元的卡，畫面上的授權標示不是單獨的 CC BY 4.0，也沒有簡體字
+    const userId = sql(`SELECT id FROM users WHERE username = '${name}';`)[0]![0]!;
+    const admin = await adminContext();
+    expect((await admin.post(`/api/admin/users/${userId}/ai-approval`, {data: {grantUsd: '1'}})).status()).toBe(200);
+    await admin.dispose();
+    await page.goto(`/chart?id=${reg.chartId}`);
+    await skipReveal(page);
+    const input = page.locator('.astryx-chat-composer-input [contenteditable]');
+    await input.click();
+    await page.keyboard.type('查詢健康主題的斷語，打開出處卡，請優先挑選標示「倪師內容」的單元，一句話回答。');
+    await page.keyboard.press('Enter');
+    const answer = page.locator('.talk-answer').last();
+    await expect(answer).toHaveAttribute('data-status', 'done', {timeout: 200_000});
+    const cards = page.getByRole('region', {name: '出處'});
+    await expect(cards).toHaveAttribute('data-state', 'ready', {timeout: 30_000});
+    const niCards = cards.locator('.source-card[data-ni]');
+    expect(await niCards.count(), 'AI 沒有選到倪師單元，無法驗畫面上的授權標示（重跑或調整問法）').toBeGreaterThan(0);
+    const niLicenses = (await niCards.getByTestId('card-license').allTextContents()).map(withoutNewTabHint);
+    for (const t of niLicenses) {
+      expect(t).toContain('禁止商用');
+      expect(t).toContain('CC BY-NC-SA 4.0');
+      expect(t).not.toMatch(/^授權 CC BY 4\.0/);
+    }
+    expect(simplifiedResidue((await cards.textContent()) ?? '')).toEqual([]);
+    result.onCards = {niLicenses};
+    await shot(page, 'f-ni-on-source-cards');
     // 頁尾在 on 時照樣有來源標註（倪師聲明在 off 時也顯示，見 PROGRESS 待審 ⑨）
     await page.goto('/');
     await expectFooterAttribution(page);

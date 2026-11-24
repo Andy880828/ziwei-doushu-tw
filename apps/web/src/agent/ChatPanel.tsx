@@ -12,7 +12,8 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {LICENSES, NI_CONTENT_NOTICE} from '@ziwei/contracts';
+import {LICENSES, NI_CONTENT_NOTICE, licenseLabel, sourceDisplay, stripUnitKeys} from '@ziwei/contracts';
+import type {LicenseLabelPart} from '@ziwei/contracts';
 import type {SourceCardDto, SourceCardState} from '@ziwei/contracts';
 import {TOPICS} from '@ziwei/domain';
 import type {PalaceNamingId} from '@ziwei/domain';
@@ -46,8 +47,13 @@ export function lightMarkdown(text: string): ReactNode[] {
     .map((part, i) => (/^\*\*[^*\n]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
 }
 
+/** AI 的文字區段：內部單元鍵不顯示（contracts 的 stripUnitKeys 是格式與做法的唯一決定點） */
+export function SegmentText({text}: {text: string}) {
+  return <p className="talk-text">{lightMarkdown(stripUnitKeys(text))}</p>;
+}
+
 function SegmentView({segment, naming}: {segment: Segment; naming: PalaceNamingId}) {
-  if (segment.kind === 'text') return <p className="talk-text">{lightMarkdown(segment.text)}</p>;
+  if (segment.kind === 'text') return <SegmentText text={segment.text} />;
   if (segment.kind === 'thinking') {
     return (
       <Collapsible className="talk-thinking" defaultIsOpen={false} trigger={<Text type="supporting" color="secondary">AI 的思考摘要</Text>}>
@@ -148,6 +154,29 @@ const CATEGORY_LABEL: Record<SourceCardDto['category'], string> = {content: '斷
 
 type CardsLoad = {kind: 'loading'} | {kind: 'ready'; cards: SourceCardDto[]} | {kind: 'failed'; message: string};
 
+/** 授權標示（contracts 的 licenseLabel 決定文字，這裡只負責把有連結的部分畫成連結） */
+function LicenseParts({parts}: {parts: readonly LicenseLabelPart[]}) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.url ? (
+          <Link key={i} href={p.url} isExternalLink type="inherit">
+            {p.text}
+          </Link>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
+  );
+}
+
+/** 來源的繁體顯示名稱；登記表裡沒有就明說「來源未登記」，不顯示圖譜檔的原字串 */
+function SourceName({dataset}: {dataset: string}) {
+  const d = sourceDisplay(dataset);
+  return <span data-registered={d.registered}>{d.name}</span>;
+}
+
 /** 授權：表裡有就顯示名稱與條款連結，沒有就照 SPDX 原樣（不猜） */
 function LicenseLabel({spdx}: {spdx: string}) {
   const l = LICENSES[spdx];
@@ -224,8 +253,8 @@ export function SourceCards({chartId, card, onClose}: {chartId: string; card: So
               <p className="source-card-text">{lightMarkdown(c.text)}</p>
               <p className="source-card-meta">
                 <span>{CATEGORY_LABEL[c.category]}</span>
-                <span>
-                  <LicenseLabel spdx={c.license} />
+                <span data-testid="card-license">
+                  <LicenseParts parts={licenseLabel(c.license, c.nc)} />
                 </span>
                 {c.niContent && <Badge label="倪海廈內容・禁止商用" variant="warning" />}
                 {c.ncFree && <Badge label="已換成去倪師版本" variant="neutral" />}
@@ -239,7 +268,7 @@ export function SourceCards({chartId, card, onClose}: {chartId: string; card: So
           {/* 圖譜檔的 attribution 字串是給管線看的（夾英文與內部說明），畫面只取資料集名稱與授權；作者與連結在頁尾「資料來源」 */}
           {sources.map((s) => (
             <Text key={s.id} type="supporting" color="secondary" display="block">
-              來源：{s.name}，<LicenseLabel spdx={s.license} />。作者與連結見頁尾「資料來源」。
+              來源：<SourceName dataset={s.name} />，<LicenseLabel spdx={s.license} />。作者與連結見頁尾「資料來源」。
             </Text>
           ))}
           {hasNi && (

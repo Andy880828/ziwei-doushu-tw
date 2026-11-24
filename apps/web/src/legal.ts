@@ -1,6 +1,6 @@
 // 對外頁面必須出現的聲明與來源標註。頁尾與各畫面一律從這裡取，不在別處手寫。
 
-import {LICENSES} from '@ziwei/contracts';
+import {DATASET_V4_DISPLAY_NAME, LICENSES} from '@ziwei/contracts';
 
 /** 健康聲明：全 repo 唯一的一份在 @ziwei/contracts，這裡只轉出，不另寫字串。 */
 export {HEALTH_DISCLAIMER} from '@ziwei/contracts';
@@ -9,7 +9,7 @@ const CC_BY = LICENSES['CC-BY-4.0']!;
 
 /** 紫微斗數開源解讀數據集 v4.0：CC BY 4.0，對外頁面必須有來源標註。 */
 export const DATASET_ATTRIBUTION = {
-  name: '紫微斗數開源解讀數據集 v4.0',
+  name: DATASET_V4_DISPLAY_NAME,
   author: '王多魚AI',
   url: 'https://github.com/Renhuai123/ziwei-doushu',
   license: CC_BY.label,

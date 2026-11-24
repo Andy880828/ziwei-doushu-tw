@@ -21,9 +21,9 @@ import {
   type SihuaId,
   type StarId,
 } from "@ziwei/domain";
-import { CALENDAR_RANGE, brightnessOf, chartFromBirth, horoscope, natalSihua, type BirthInput, type NatalChart, type NatalPalace } from "@ziwei/engine";
+import { brightnessOf, chartFromBirth, horoscope, natalSihua, type BirthInput, type NatalChart, type NatalPalace } from "@ziwei/engine";
 import { GROUP_ROLES, SINGLE_ROLES } from "@ziwei/knowledge";
-import { v4BrightnessOf } from "../charts/chart-dto.ts";
+import { v4BrightnessOf, yearRangeOf } from "../charts/chart-dto.ts";
 
 const SIHUA_NAME: Readonly<Record<SihuaId, string>> = Object.fromEntries(SIHUA.map((s) => [s.id, s.name])) as Record<SihuaId, string>;
 const BRIGHTNESS_NAME = new Map<string, string>(ALL_BRIGHTNESSES.map((b) => [b.id, b.name]));
@@ -71,7 +71,7 @@ export function buildChartContext(chartId: string, birth: BirthInput, profile: C
       profile,
       chart: r.chart,
       palaceNames: r.palaceNames,
-      yearRange: { min: birthYear, max: Math.min(birthYear + 119, CALENDAR_RANGE.last[0] - 1) },
+      yearRange: yearRangeOf(birthYear),
       decadalCount: r.chart.decadal.sequence.length,
     },
   };

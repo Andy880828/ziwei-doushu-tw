@@ -23,11 +23,12 @@ import {
   type StarId,
   type StemId,
 } from "@ziwei/domain";
-import { brightnessUpstream, chartFromBirth, horoscope, natalAsOf, sihuaUpstream, solarToLunar, type BirthInput, type Ymd } from "@ziwei/engine";
+import { CALENDAR_RANGE, brightnessUpstream, chartFromBirth, horoscope, natalAsOf, sihuaUpstream, solarToLunar, type BirthInput, type Ymd } from "@ziwei/engine";
 import { V4_LEVEL_TABLE, V4_TONE_TABLE } from "@ziwei/knowledge";
 import { describe, expect, it } from "vitest";
 import { buildChartContext, natalView } from "../src/agent/chart-view.ts";
-import { computeChart } from "../src/charts/chart-dto.ts";
+import { validTimeLayer } from "../src/agent/ui-state.ts";
+import { computeChart, yearRangeOf } from "../src/charts/chart-dto.ts";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -168,6 +169,33 @@ function expectTimeLayersMatchEngine(t: unknown, s: Sample, label: string): void
   }
   expect(layers.yearly.branch, label).toBe(BRANCHES[h.yearly.branchIndex]!.id);
   expectLayer(layers.yearly, h.yearly, "流年");
+
+  // 全部大限：12 筆，序號、區間、宮位、宮干依本命盤；起始年在曆法表內時，再逐限對 horoscope 的大限層（天干與四化）
+  expect(layers.decadals, label).toHaveLength(12);
+  layers.decadals.forEach((d, i) => {
+    const seq = c.decadal.sequence[i]!;
+    const where = `${label} 第 ${i} 限`;
+    expect([d.index, d.startAge, d.endAge, d.startYear, d.palaceBranch, d.stem], where).toEqual([i, seq.startAge, seq.endAge, c.basis.lunarYear + seq.startAge - 1, c.palaces[seq.order]!.branch.id, c.palaces[seq.order]!.stem.id]);
+    if (d.startYear <= yearRangeOf(c.basis.lunarYear).max) {
+      const hd = horoscope(c, { year: d.startYear, month: 1, isLeapMonth: false, day: 1, hourBranchIndex: 0 }).decadal;
+      expect(hd, where).not.toBeNull();
+      expectLayer(d, hd!, `${where}`);
+    }
+  });
+  // 流年範圍與逐年：years 必須恰好是 min..max 每一年（少一年這裡就紅，訊息指出是哪一年）
+  expect(layers.yearRange, label).toEqual(yearRangeOf(c.basis.lunarYear));
+  const have = new Set(layers.years.map((y) => y.year));
+  for (let y = layers.yearRange.min; y <= layers.yearRange.max; y++) expect(have.has(y), `${label} 流年 ${y} 不在 years`).toBe(true);
+  expect(layers.years, `${label} years 的筆數與順序`).toHaveLength(layers.yearRange.max - layers.yearRange.min + 1);
+  for (const y of layers.years) {
+    const hy = horoscope(c, { year: y.year, month: 1, isLeapMonth: false, day: 1, hourBranchIndex: 0 });
+    expect(y.nominalAge, `${label} 流年 ${y.year}`).toBe(y.year - c.basis.lunarYear + 1);
+    expect(y.branch, `${label} 流年 ${y.year}`).toBe(BRANCHES[hy.yearly.branchIndex]!.id);
+    expectLayer(y, hy.yearly, `流年 ${y.year}`);
+    expect(y.decadalIndex, `${label} 流年 ${y.year} 大限`).toBe(hy.decadalIndex >= 0 ? hy.decadalIndex : null);
+    expect(y.childhood === null, `${label} 流年 ${y.year} 童限`).toBe(hy.childhood === null);
+    if (hy.childhood) expectLayer(y.childhood!, hy.childhood, `流年 ${y.year} 童限`);
+  }
 }
 
 describe("命盤 DTO 與引擎一致（固定種子）", () => {
@@ -229,5 +257,44 @@ describe("AI 讀盤的亮度與畫面同一套表", () => {
     }
     expect(compared).toBeGreaterThan(1_000);
     expect(differs, "兩套表不同的格子一個都沒抽到，這個測試分不出用的是哪一套").toBeGreaterThan(0);
+  });
+});
+
+describe("時間層：UI 可選的每個值 DTO 都有資料", () => {
+  const timeLayersOf = (birth: BirthInput) => {
+    const res = computeChart({ birth, profile: "taiwan", asOf: { year: 2026, month: 11, day: 24 } });
+    if (res.kind !== "chart" || res.timeLayers.kind !== "resolved") throw new Error("排不出盤");
+    const built = buildChartContext("c", birth, "taiwan");
+    if (built.kind !== "ok") throw new Error("建不出 ChartContext");
+    return { layers: res.timeLayers, ctx: built.ctx };
+  };
+  const birthOf = (year: number): BirthInput => ({ year: { calendar: "gregorian", year }, date: { calendar: "solar", month: 6, day: 15 }, time: { kind: "branch", hourBranchIndex: 4 }, gender: "male" });
+
+  // 守的錯：validTimeLayer 放行的值，前端換層時 DTO 查不到（畫面空白）
+  it.each([1950, 1990, 2005, 2015, 2026])("%i 年生：validTimeLayer 接受的每個大限序號與流年，DTO 都查得到；範圍外一律拒絕", (year) => {
+    const { layers, ctx } = timeLayersOf(birthOf(year));
+    for (let i = -1; i <= ctx.decadalCount; i++) {
+      const ok = validTimeLayer(ctx, { layer: "decadal", decadalIndex: i }) !== null;
+      expect(ok, `${year} 大限 ${i}`).toBe(i >= 0 && i < 12);
+      if (ok) expect(layers.decadals[i], `${year} 大限 ${i} 在 DTO 沒資料`).toBeDefined();
+    }
+    for (let y = ctx.yearRange.min - 2; y <= ctx.yearRange.max + 2; y++) {
+      const ok = validTimeLayer(ctx, { layer: "yearly", year: y }) !== null;
+      expect(ok, `${year} 流年 ${y}`).toBe(y >= ctx.yearRange.min && y <= ctx.yearRange.max);
+      if (ok) expect(layers.years.some((x) => x.year === y), `${year} 流年 ${y} 在 DTO 沒資料`).toBe(true);
+    }
+    expect(ctx.yearRange).toEqual(layers.yearRange);
+  });
+
+  // 邊界：2015 年生，後段流年超出曆法表。年被截在曆法表最後一年之前；大限 12 筆仍都在，且超出範圍的大限沒有對應的流年
+  it("2015 年生：years 止於曆法表最後一年之前，decadals 仍是 12 筆", () => {
+    const { layers } = timeLayersOf(birthOf(2015));
+    const last = CALENDAR_RANGE.last[0] - 1;
+    expect(layers.yearRange).toEqual({ min: 2015, max: last });
+    expect(layers.years.at(-1)!.year).toBe(last);
+    expect(layers.years.length).toBeLessThan(120);
+    expect(layers.decadals).toHaveLength(12);
+    expect(layers.decadals.at(-1)!.startYear).toBeGreaterThan(last);
+    expect(layers.years.some((y) => y.year === layers.decadals.at(-1)!.startYear)).toBe(false);
   });
 });

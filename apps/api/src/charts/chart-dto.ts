@@ -9,7 +9,7 @@
 //   - 時間層：引擎 natalAsOf（虛歲）與 horoscope（大限、童限、流年），兩者都經過 baseline 差分驗證
 // 與引擎輸出的一致性由 test/chart-dto.test.ts 以 1,000 組固定種子的輸入守住。
 import type { ChartDto, ChartPalaceDto, ChartStarDto, ComputeChartResponse, TimeLayersDto } from "@ziwei/contracts";
-import { BRANCHES, SIHUA, STEMS, branchIndex, type BranchId, type ChartProfileId, type Sexagenary, type StarId, type StemId } from "@ziwei/domain";
+import { BRANCHES, SIHUA, STEMS, branchIndex, stemIndex, type BranchId, type ChartProfileId, type Sexagenary, type StarId, type StemId } from "@ziwei/domain";
 import {
   CALENDAR_RANGE,
   CHART_PROFILE_SETTINGS,
@@ -17,6 +17,7 @@ import {
   chartFromBirth,
   daysFromCivil,
   horoscope,
+  natalSihua,
   natalAsOf,
   sanFang,
   solarToLunar,
@@ -109,6 +110,11 @@ export function asOfInRange(s: string): Ymd | null {
   return { year, month, day };
 }
 
+/** 流年可選範圍（農曆年序號，含頭尾）：出生那一年起最多 120 年，止於曆法表最後一年之前。toTimeLayers 與 AI 的 chart-view 共用這一個決定點。 */
+export function yearRangeOf(birthLunarYear: number): { min: number; max: number } {
+  return { min: birthLunarYear, max: Math.min(birthLunarYear + 119, CALENDAR_RANGE.last[0] - 1) };
+}
+
 export function toTimeLayers(c: NatalChart, asOf: Ymd | undefined): TimeLayersDto {
   if (asOf === undefined) return { kind: "needs-as-of", field: "asOf" };
   const lunar = solarToLunar(asOf);
@@ -120,6 +126,38 @@ export function toTimeLayers(c: NatalChart, asOf: Ymd | undefined): TimeLayersDt
     SIHUA.map((s) => ({ sihua: s.id, star: l.transforms[s.id], palaceBranch: starBranch(l.transforms[s.id]) }));
   const stemId = (l: StemLayer): StemId => STEMS[l.stemIndex]!.id;
   const range = h.decadalIndex >= 0 ? c.decadal.sequence[h.decadalIndex]! : null;
+  const layerOfYear = (year: number) => {
+    const y = horoscope(c, { year, month: 1, isLeapMonth: false, day: 1, hourBranchIndex: 0 });
+    return {
+      year,
+      nominalAge: year - c.basis.lunarYear + 1,
+      stem: stemId(y.yearly),
+      branch: branchIdAt(y.yearly.branchIndex),
+      transforms: transforms(y.yearly),
+      decadalIndex: y.decadalIndex >= 0 ? y.decadalIndex : null,
+      childhood: y.childhood === null ? null : { palaceBranch: branchIdAt(y.childhood.branchIndex), stem: stemId(y.childhood), transforms: transforms(y.childhood) },
+    };
+  };
+  // 大限層直接由宮干與四化表取（不經 horoscope 的年份查詢）：後段大限的起始年可能已超出曆法表，但大限本身仍要給
+  const decadals = c.decadal.sequence.map((d, index) => {
+    const p = c.palaces[d.order]!;
+    const stemIdx = stemIndex(p.stem.id);
+    const byStar = natalSihua(stemIdx);
+    const inv = {} as Record<string, StarId>;
+    for (const [star, sh] of Object.entries(byStar)) inv[sh as string] = star as StarId;
+    return {
+      index,
+      palaceBranch: p.branch.id,
+      startAge: d.startAge,
+      endAge: d.endAge,
+      startYear: c.basis.lunarYear + d.startAge - 1,
+      stem: p.stem.id,
+      transforms: transforms({ stemIndex: stemIdx, transforms: inv as StemLayer["transforms"] }),
+    };
+  });
+  const yearRange = yearRangeOf(c.basis.lunarYear);
+  const years = [];
+  for (let y = yearRange.min; y <= yearRange.max; y++) years.push(layerOfYear(y));
   return {
     kind: "resolved",
     asOf: { year: asOf.year, month: asOf.month, day: asOf.day },
@@ -131,6 +169,9 @@ export function toTimeLayers(c: NatalChart, asOf: Ymd | undefined): TimeLayersDt
         : { index: h.decadalIndex, palaceBranch: branchIdAt(h.decadal.branchIndex), startAge: range.startAge, endAge: range.endAge, startYear: h.decadal.startYear, stem: stemId(h.decadal), transforms: transforms(h.decadal) },
     childhood: h.childhood === null ? null : { palaceBranch: branchIdAt(h.childhood.branchIndex), stem: stemId(h.childhood), transforms: transforms(h.childhood) },
     yearly: { year: lunar.year, stem: stemId(h.yearly), branch: branchIdAt(h.yearly.branchIndex), transforms: transforms(h.yearly) },
+    decadals,
+    yearRange,
+    years,
   };
 }
 

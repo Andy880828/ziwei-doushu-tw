@@ -141,6 +141,30 @@ const transformsSchema = z
   .array(z.strictObject({ sihua: sihuaId, star: starId, palaceBranch: branchId.nullable() }))
   .length(SIHUA.length);
 
+/** 一個大限層（decadal 與 decadals 共用） */
+const decadalLayerSchema = z.strictObject({
+  /** 第幾個大限（0 起，依起始歲數排序） */
+  index: int,
+  palaceBranch: branchId,
+  startAge: int,
+  endAge: int,
+  /** 這個大限起始的農曆年 */
+  startYear: int,
+  stem: stemId,
+  transforms: transformsSchema,
+});
+const childhoodLayerSchema = z.strictObject({ palaceBranch: branchId, stem: stemId, transforms: transformsSchema });
+/** 某一個流年的完整層：虛歲、流年干支與四化、所屬大限序號（童限或範圍外為 null）、童限層（不在童限為 null） */
+const yearLayerSchema = z.strictObject({
+  year: int,
+  nominalAge: int,
+  stem: stemId,
+  branch: branchId,
+  transforms: transformsSchema,
+  decadalIndex: int.nullable(),
+  childhood: childhoodLayerSchema.nullable(),
+});
+
 /**
  * 時間層。只暴露引擎已有、且經過差分驗證（baseline 的 as-of 與 horoscope 關卡）的部分：虛歲、大限、童限、流年。
  * 「命宮移位」以地支表示：該層的命宮落在本命盤的哪一個地支的格位。
@@ -156,23 +180,17 @@ export const timeLayersSchema = z.discriminatedUnion("kind", [
     /** 虛歲；可能 ≤ 0（asOf 在出生之前） */
     nominalAge: int,
     /** 所在大限；童限期間、虛歲 ≤ 0 或超過最後一限時為 null */
-    decadal: z
-      .strictObject({
-        /** 第幾個大限（0 起，依起始歲數排序） */
-        index: int,
-        palaceBranch: branchId,
-        startAge: int,
-        endAge: int,
-        /** 這個大限起始的農曆年 */
-        startYear: int,
-        stem: stemId,
-        transforms: transformsSchema,
-      })
-      .nullable(),
+    decadal: decadalLayerSchema.nullable(),
     /** 童限（虛歲 1 到第一個大限起始之前）；不在童限時為 null */
-    childhood: z.strictObject({ palaceBranch: branchId, stem: stemId, transforms: transformsSchema }).nullable(),
+    childhood: childhoodLayerSchema.nullable(),
     /** 流年：branch 同時是流年命宮所在的地支 */
     yearly: z.strictObject({ year: int, stem: stemId, branch: branchId, transforms: transformsSchema }),
+    /** 全部大限（固定 12 筆，依起始歲數排序；形狀同 decadal）。前端換大限直接查這裡，不再問後端 */
+    decadals: z.array(decadalLayerSchema).length(12),
+    /** 流年可選範圍（農曆年序號，含頭尾）：出生那一年到曆法表最後一年之前，最多 120 年；years 恰好涵蓋這個範圍 */
+    yearRange: z.strictObject({ min: int, max: int }),
+    /** 範圍內每一年的流年層；2015 年以後出生的盤，後段年份超出曆法表時不在這裡（大限仍在 decadals） */
+    years: z.array(yearLayerSchema),
   }),
 ]);
 export type TimeLayersDto = z.infer<typeof timeLayersSchema>;

@@ -93,7 +93,7 @@
 | P7-P2 | ⬜ 未開始 | 今年運勢探針：20 段逐句核對出處 | P1 |
 | P7-M1 | ✅ 完成並驗證 | 定案 LOGO A「北辰」× 配置 1（草圖 `apps/web/.impeccable/mocks/p7-nav/index.html`） | — |
 | P7-A0 | ⬜ 未開始 | Impeccable 審計：用詞與操作兩份清單 | — |
-| P7-W1 | ⬜ 未開始 | 時間層契約與 API：DTO 帶全部大限與流年 | — |
+| P7-W1 | ✅ 完成並驗證 | DTO 加 `decadals`（12）、`yearRange`、`years`；範圍決定點 `yearRangeOf`；api 測試 808 → 814、探針少一年紅 6；`/charts/compute` 10.6 → 50.8 KB（gzip 1.7 → 3.4 KB） | — |
 | P7-W5 | ⬜ 未開始 | 宣紙底紋（shader 與靜態後備） | — |
 | P7-W2 | ⬜ 未開始 | 前端時間軸：大限全可選、流年可換年 | W1 |
 | P7-W3 | ⬜ 未開始 | 外殼：LOGO、導覽分組、主題圖示、帳號入口 | M1 |
@@ -131,13 +131,6 @@
 - **做**：對本機部署 `http://127.0.0.1:8080` 四頁 × 1440／390 跑 Impeccable 的 critique 與 audit（唯讀）。另逐條判斷文案：`ChartViewScreen.tsx`（AI 解讀、重播安星順序、跳過、收合）、`chart/BoardCenter.tsx`（排盤口徑）、`ChartInputScreen.tsx`（進階、排盤設定組）、`agent/{TalkSection,ChatPanel,chat-state,tool-labels}`、`api/account.ts` 的 `QUOTA_STATUS_TEXT`、`chart/TimeAxis.tsx`。
 - **可改**：無（唯讀，產出寫 scratchpad）。**不可改**：全部。
 - **驗收**：兩份清單——用詞（位置、現文、建議、理由）與操作（哪一步卡住、建議），每條附截圖；主線篩過後貼進 W9 的單。**探針**：主線抽 5 條對照畫面。**回報**：兩份清單的路徑與條數。
-
-#### P7-W1　時間層契約與 API
-
-- **做**：`timeLayersSchema` 的 resolved 分支新增 `decadals`（固定 12 筆，形狀同 `decadal`）、`years`（`{year, nominalAge, stem, branch, transforms, decadalIndex|null, childhood|null}`）、`yearRange {min, max}`；既有 `decadal`／`childhood`／`yearly` 仍是「今天」。年份範圍抽成一個函式，`buildChartContext`（`chart-view.ts`）與 `toTimeLayers` 共用。實測依據：114 年全算 0.23 ms、JSON 36 KB、gzip 1.8 KB。
-- **可改**：`packages/contracts/src/chart.ts`、`packages/contracts/test/**`、`apps/api/src/charts/chart-dto.ts`、`apps/api/src/agent/chart-view.ts`、`apps/api/test/{chart-dto,compute}.test.ts`、`apps/web/test/` 的夾具 JSON（只重產）。**不可改**：`packages/engine/**`（引擎不改、不加關卡）、`apps/web/src/**`。
-- **驗收**：`pnpm exec vitest run packages apps/api` 與 web 測試比差額；逐年逐限對 `horoscope`；新測試「`validTimeLayer` 接受的每個值 DTO 都有資料」；邊界：2015 年生的盤（後段大限的流年超出曆法表：年不在 `years`、大限仍在）；實打 `POST /charts/compute` 量回應位元組。
-- **探針**：`years` 少帶一年 → 新測試紅在那一年。**回報**：欄位、位元組數、測試數。
 
 #### P7-W5　宣紙底紋
 

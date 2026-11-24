@@ -153,6 +153,7 @@ apps/api             NestJS：帳號、額度、命盤、對話、AG-UI 端點
 - **共享狀態**：命盤的識別碼、時間層（本命／大限／流年）、聚焦的宮位、畫面上的標示。前端在兩輪之間自己改（使用者點了別的宮），下一輪帶給後端；後端在一輪之中用差異事件改，前端照狀態重畫。後端不信任前端送來的狀態，驗證後有出入就送快照校正。
 - **AI 指盤**（聚焦宮位、畫四化路徑、點亮三方四正、切換時間層）是後端工具：執行時改共享狀態，同一輪內就反映到畫面。
 - **小結卡**（P6-W6／W7 已接上，出處卡已移除）：工具是 `show_summary`，activity 另存 `conversation_activities`（與對話同一交易、隨對話與帳號刪除），出處端點逐單元回報可用或不可用。AI 查完斷語先出一張卡——指到的宮位、引用的單元、建議的追問——再用自己的話解讀。卡片上沒有模型寫的斷語：引文只帶單元鍵，原文由前端向出處端點取。卡片是對話裡的一塊內容，不是共享狀態；盤上的註記編號由最新一張卡導出。
+- **命盤總覽骨架**（P7-W6）：排盤回應多一個 `overview` 欄位，是 A2UI v1.0 操作（catalog `urn:ziwei:a2ui:catalog:overview:v1`；元件 `Overview`／`Section`／`Fact`／`Prose`／`Keyword`／`Point`／`Quote`），由後端純函式 `buildOverviewSkeleton`（`apps/api/src/overview/skeleton.ts`）從已排好的 DTO 組出，零 LLM、匿名也有。段落與其斷語主題的唯一決定點是 contracts 的 `OVERVIEW_SECTIONS`（宮位取自 domain 的 `TOPICS`）；每段只有盤面事實（主星與亮度、生年四化、五行局；asOf 有給時另有流年段）。**流年段只有事實、狀態恆為 skeleton，不做白話、不呼叫 LLM**（不在 `OVERVIEW_GENERATED_SECTIONS`）；asOf 沒給時沒有流年段，`Overview.asOf` 是 null。W7a 的模型參數由 `overviewSectionInputSchema` 把關（上限 `OVERVIEW_LIMITS`，取自 P1 實測），存驗過的參數、讀取時才用 `toOverviewOperations` 組成操作；元件名稱與屬性在後端送出前與前端渲染前各驗一次 `overviewOperationsSchema`。
 - **反問**：AI 呼叫後端的反問工具，這一輪以「中斷」結束並帶出問題與選項；使用者回答後開新的一輪，答案接回原本的工具呼叫。
 - **取消**：前端中止請求，後端偵測到連線關閉後中止對閘道的請求。
 - 送出的事件有契約測試：官方 JSON Schema 驗形狀，官方 client 的檢查器驗順序。

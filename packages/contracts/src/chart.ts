@@ -22,6 +22,7 @@ import {
 } from "@ziwei/domain";
 import { z } from "zod";
 import { chartProfileSchema, ids, OVERLAP_CHOICES } from "./birth.ts";
+import { overviewOperationsSchema } from "./overview.ts";
 
 const int = z.number().int();
 const branchId = z.enum(ids(BRANCHES));
@@ -220,7 +221,13 @@ export type BirthInputFixReasonId = (typeof BIRTH_INPUT_FIX_REASONS)[number];
  * 形狀不合法（型別、列舉、多出欄位、asOf 格式）不在這裡，是 HTTP 400 validation_failed。
  */
 export const computeChartResponseSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("chart"), chart: chartDtoSchema, timeLayers: timeLayersSchema }),
+  z.strictObject({
+    kind: z.literal("chart"),
+    chart: chartDtoSchema,
+    timeLayers: timeLayersSchema,
+    /** 命盤總覽的零 LLM 骨架（A2UI v1.0 操作，每段狀態 skeleton，只有盤面事實）；匿名盤也有。asOf 沒給時沒有 year 段 */
+    overview: overviewOperationsSchema,
+  }),
   z.strictObject({
     kind: z.literal("needs-overlap-choice"),
     field: z.literal("birth.time.overlap"),

@@ -9,7 +9,7 @@
 
 - **交接狀態**：P0–P6 完成。**P7 派工中**（Opus 主線）：第 0 波 P1、P2、M1、A0、W1 已 ✅；W5 與第 1 波 W2、W3、W6 在子 agent 的 worktree 進行中（🔄）。待決照主線建議、真閘道花費 ≤ US$5 不必問，使用者最後統一審（目前累計 US$2.41）。本機部署仍是 P6 版本。上 homelab 由使用者決定時間，不可自己推遠端。
 - **目前驗證基準（HEAD `d763800` 之後）**：
-  - `pnpm --filter @ziwei/web test` 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過（P7-W1 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
+  - `pnpm --filter @ziwei/web test` 220/220；`pnpm exec vitest run packages apps/api` 825 過 9 跳過（P7-W6 後）；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：桌機 8/8、手機 3/3；axe 17 個畫面 serious／critical 0。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 6/6。
   - web 建置 gzip：入口 115.85 KB、命盤頁 49.97、排盤頁 66.79、帳號頁 14.03、About 1.56、fx 7.35（延遲載入）、CSS 217.74。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.7 KB／zstd 109.1，入口 JS br 97.8。
   - 引擎：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
@@ -89,7 +89,7 @@
 4. **看畫面**：`ZIWEI_API_TARGET=http://127.0.0.1:8080/api pnpm exec vite --port <各包不同> --strictPort`，開 `localhost`（vite 只聽 `::1`）；1920×1080、1440×900、390×844、亮暗；console 與 network 零未預期錯誤。收工用埠號確認 vite 關了（子 agent 說「已關」不可信）。
 5. **真閘道與帳號**：只有單上寫明的可以花錢。管理員 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不可印出）；測試帳號用完刪掉。
 6. **主線收包**：重跑驗收比差額、親自看一兩張截圖、commit、該列改 ✅ 並刪掉那張單。子 agent 回報 ≤ 20 行，完整輸出寫 scratchpad。W4、W5、W8、W10 建議 `model: "opus"`。
-7. **基準（P7-W1 後）**：web 210/210；`pnpm exec vitest run packages apps/api` 814 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.35、CSS 218.01。
+7. **基準（P7-W6 後）**：web 220/220；`pnpm exec vitest run packages apps/api` 825 過 9 跳過；typecheck 0；gzip 入口 117.20 KB（W3 後；帳號選單另成 14.13 KB 的延遲 chunk）、命盤頁 49.97、排盤頁 58.60、帳號頁 14.03、fx 7.35、CSS 218.01。
 
 | 編號 | 狀態 | 範圍 | 相依 |
 |---|---|---|---|
@@ -101,7 +101,7 @@
 | P7-W5 | 🔄 進行中 | 宣紙底紋（shader 與靜態後備） | — |
 | P7-W2 | ✅ 完成並驗證 | 12 段大限加童限全可選、流年 ‹ › 與選年、停用原因看得見；web 210 → 215 | W1 |
 | P7-W3 | ✅ 完成並驗證 | `src/shell/`：北辰 LOGO、導覽「排盤・命盤・我的命盤」、主題圖示鈕、帳號入口（選單延遲載入）；web 215 → 220、入口 gzip 117.20 KB | M1 |
-| P7-W6 | 🔄 進行中 | 總覽契約與零 LLM 骨架 | W1、P1 |
+| P7-W6 | ✅ 完成並驗證 | `contracts/overview.ts`（7 段、overview catalog、`OVERVIEW_LIMITS`、year 只有事實）＋ `api/overview/skeleton.ts`；`/charts/compute` 多 `overview`（gzip 3.4 → 4.1 KB）；api 814 → 825 | W1、P1 |
 | P7-W4 | ⬜ 未開始 | 桌機橫式盤面與字級 | W2 |
 | P7-W7a | ⬜ 未開始 | 總覽生成端點與落庫 | W6、P1、P2 |
 | P7-W7b | ⬜ 未開始 | 前端總覽渲染與自動生成 | W6、W4 |
@@ -122,13 +122,6 @@
 - **可改**：`src/fx/{shaders,engine}.ts`（只限紙紋）、`src/styles/base.css`、`apps/web/public/`、`test/{fx-gate,theme-contrast}.test.ts`。**不可改**：花青與乾筆 shader、`fx/bus.ts`。
 - **驗收**：弱／中／強三種強度 × 亮暗的排盤頁與命盤頁截圖，主線用問答讓使用者挑；紙面最暗處對 `ink-4` ≥ 3:1、對內文 ≥ 4.5:1；fx chunk ≤ 15 KB gzip；閒置 2 秒 rAF 0；減少動態時 fx 請求 0 且後備紙紋看得見。
 - **探針**：拿掉後備 → 「閘門不成立仍有紙紋」的檢查紅。**回報**：截圖、chunk 大小、對比數字。
-
-#### P7-W6　總覽契約與骨架
-
-- **做**：新 `packages/contracts/src/overview.ts`：段落列舉（overview、personality、career、wealth、love、health、year）、catalog `urn:ziwei:a2ui:catalog:overview:v1`、元件 `Overview`／`Section`（狀態 skeleton｜ready｜failed｜stale）／`Fact`／`Prose`／`Keyword`／`Point`／`Quote`（沿用 `unitKey`、`topic`、`asOf`）、模型參數 schema（上限用 P1 的數字）、`toOverviewOperations`。後端純函式 `apps/api/src/overview/skeleton.ts` 產生盤面事實（該段對應宮位的主星與亮度、四化、五行局；year 段取 `yearView`），掛進 `computeChartResponseSchema` 的 `overview` 欄位，匿名盤也有。同一筆 commit 更新 ARCHITECTURE「AI 互動」。
-- **可改**：`packages/contracts/src/{overview,chart,index}.ts`、`packages/contracts/test/**`、`apps/api/src/overview/skeleton.ts`、`apps/api/src/charts/**`、`apps/api/test/**`、web 夾具（只重產）、`docs/ARCHITECTURE.md`。**不可改**：`apps/web/src/**`。
-- **驗收**：骨架在 1,000 張盤上與引擎逐欄一致；操作用 `@a2ui/web_core@0.15.0` 的 `MessageProcessor` 收得下；不在 catalog 的元件名被 schema 擋下。
-- **探針**：骨架的宮位對錯一格 → 一致性測試紅。**回報**：schema 上限、測試數。
 
 #### P7-W4　桌機橫式盤面
 

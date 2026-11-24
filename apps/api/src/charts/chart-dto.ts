@@ -28,6 +28,7 @@ import {
   type Ymd,
 } from "@ziwei/engine";
 import { V4_LEVEL_TABLE, V4_TONE_TABLE } from "@ziwei/knowledge";
+import { buildOverviewSkeleton } from "../overview/skeleton.ts";
 import { fixFieldOf } from "./birth-input.ts";
 
 type ChartResult = Extract<ChartFromBirthResult, { kind: "chart" }>;
@@ -202,7 +203,9 @@ export function computeChart(input: ComputeInput): ComputeChartResponse {
       gap: r.gap === undefined ? null : { from: { ...r.gap.from }, to: { ...r.gap.to }, before: r.gap.before, after: r.gap.after },
     };
   }
-  return { kind: "chart", chart: toChartDto(r), timeLayers: toTimeLayers(r.chart, input.asOf) };
+  const chart = toChartDto(r);
+  const timeLayers = toTimeLayers(r.chart, input.asOf);
+  return { kind: "chart", chart, timeLayers, overview: buildOverviewSkeleton(chart, timeLayers) };
 }
 
 /** 注入用的型別：controller 透過 token 拿到它，測試的故障注入入口可以換掉（見 test/fault-entry.ts）。 */

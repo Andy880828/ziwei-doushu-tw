@@ -105,6 +105,7 @@
 
 - **只用 pnpm。** 同一組套件用 npm 安裝時漏裝了 `tslib`，`astryx theme build` 直接失敗；pnpm 沒有這個問題。
 - **`vite` 開發伺服器只聽 `::1`**（2026-11-24 實測）：開 `http://localhost:<port>`，用 `127.0.0.1` 會連不上、看起來像沒啟動。代理目標可用 `ZIWEI_API_TARGET` 改指向本機部署（`http://127.0.0.1:8080/api`），3100 被占用時仍能用真 API 看畫面。背景起的 vite 收工時用埠號查程序確認真的關了。
+- **Claude in Chrome 連不到本機的 vite**（2026-11-25 實測：`localhost` 與 `[::1]` 都是錯誤頁，同一時間 curl 回 200）。看畫面改用 `apps/web` 下的 headless Playwright 腳本；腳本放 scratchpad 或用完刪掉，不留在 `apps/web/`。
 - 查元件 API 用 `pnpm exec astryx component <名稱> --dense`，查設定用 `pnpm exec astryx docs <主題>`。不要憑記憶寫 props。
 - 元件從各自的進入點 import（`@astryxdesign/core/Button`），不從套件根目錄。
 - 樣式走它的「Plain CSS」路徑：全域 CSS 引入 `reset.css` 與 `astryx.css` 即可，不需要 StyleX 的編譯外掛。自己畫的東西（命盤）用一般 CSS，顏色、間距、動畫時間一律取 Astryx 的 CSS 變數（`--color-*`、`--spacing-*`、`--duration-*`、`--ease-*`），不寫死數值。

@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 進行中**：W0-1 ✅，下一包 W0-2。本機部署（`deploy/compose.yml`）仍是 P7 最終版，`/api/health` knowledge ready。還沒有設定任何 git 遠端；第一次推送在 W0-3（改寫歷史之後），推之前要停下來讓使用者確認。
+- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 進行中**：W0-1 ✅；W0-2 🔄，只差 AGENTS「部署」那一條（等使用者決定措辭）。下一包 W0-3 在這一條定案後才開始。本機部署（`deploy/compose.yml`）仍是 P7 最終版，`/api/health` knowledge ready。還沒有設定任何 git 遠端；第一次推送在 W0-3（改寫歷史之後），推之前要停下來讓使用者確認。
 - **目前驗證基準（P7 結案）**：
   - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。

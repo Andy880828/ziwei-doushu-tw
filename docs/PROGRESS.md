@@ -3,7 +3,7 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 W0-1）**
+**最後更新：2026-11-28（P8 W0-4）**
 
 ## §0 接手速覽
 

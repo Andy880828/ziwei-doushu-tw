@@ -10,7 +10,7 @@ import type {OverviewSectionId} from '@ziwei/contracts';
 import type {PalaceId} from '@ziwei/domain';
 import {TID} from '../testids';
 import {SECTION_FOLLOW_UPS} from '../overview/follow-ups';
-import type {Ask} from '../overview/ask-bridge';
+import type {Ask} from '../agent/TalkProvider';
 import {factText, sectionFocusPalace, sectionTitle} from './overview';
 import type {OverviewModel, OverviewSectionModel} from './overview';
 import {FAILED_TEXT, QuoteView, useQuoteUnits} from './SummaryCardView';

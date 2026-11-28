@@ -2,9 +2,9 @@
 // 工具步驟不列在畫面上（方向契約：不要 AI 自述的後台味）：進行中只有一顆呼吸的墨點，
 // 結果由小結卡與盤上的花青落墨表現；步驟說明只留給報讀器（role=status 的 live region，只報最新一步）。
 // 盤上的變化不在這裡畫：後端的 STATE_SNAPSHOT／STATE_DELTA 由 use-agent-chat 合併進命盤的 BoardState；
-// 最新一張小結卡指到的宮位則在這裡寫進 BoardState.annotations（盤上的編號與卡上的編號是同一份資料）。
+// 最新一張小結卡指到的宮位由 ChatScope（TalkProvider.tsx）寫進 BoardState.annotations（盤上的編號與卡上的編號是同一份資料）。
+// 對話狀態、草稿都在 TalkProvider（useChat）；這個檔只有畫面：ChatThread（紀錄）與 ChatComposerBar（輸入框）。
 import {useEffect, useRef, useState} from 'react';
-import type {Dispatch, SetStateAction} from 'react';
 import {Banner} from '@astryxdesign/core/Banner';
 import {ChatComposer, ChatMessage, ChatMessageBubble, ChatMessageList} from '@astryxdesign/core/Chat';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
@@ -15,17 +15,14 @@ import type {ChartDto} from '@ziwei/contracts';
 import type {PalaceId, PalaceNamingId} from '@ziwei/domain';
 import {SummaryCardView, lightMarkdown} from '../a2ui/SummaryCardView';
 import {parseSummaryCard} from '../a2ui/summary-card';
-import {focusPalace, setAnnotations} from '../chart/board-state';
-import type {BoardState} from '../chart/board-state';
+import {focusPalace} from '../chart/board-state';
 import {aiBlockedText} from '../api/account';
-import type {QuotaState} from '../account/auth';
-import {failureText, latestCardPalaces} from './chat-state';
-import type {Answer, ChatFailure, ChatItem, ChatState, Segment} from './chat-state';
+import {failureText} from './chat-state';
+import type {Answer, ChatFailure, ChatItem, Segment} from './chat-state';
 import {STARTER_CATEGORIES} from './starters';
 import type {StarterCategoryId} from './starters';
 import {describeTool} from './tool-labels';
-import {useAgentChat} from './use-agent-chat';
-import {useRegisterAsk} from '../overview/ask-bridge';
+import {useChat} from './TalkProvider';
 import {TID} from '../testids';
 
 /** 這些失敗要使用者去找管理員或改變什麼，用 warning；其餘（這一輪壞了）用 error */
@@ -217,57 +214,28 @@ function ItemView({item, env, canAnswer, onAnswer}: {item: ChatItem; env: CardEn
   );
 }
 
-interface ChatPanelProps {
-  chartId: string;
-  threadId: string;
-  initial: ChatState;
-  chart: ChartDto;
-  board: BoardState;
-  setBoard: Dispatch<SetStateAction<BoardState>>;
-  quota: QuotaState;
-  onSettled: () => void;
-  /** 掛上時把焦點放到輸入框（剛保存命盤時；重新整理或一般載入不搶焦點） */
-  focusComposer?: boolean;
-}
-
-export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, quota, onSettled, focusComposer = false}: ChatPanelProps) {
-  const chat = useAgentChat({chartId, threadId, initial, board, setBoard, onSettled});
-  const [draft, setDraft] = useState('');
-  const {phase, items, failure} = chat.state;
-  // 總覽的固定追問經這座橋送進這個對話（只有閒置時能問，回答中或有反問待答時總覽的追問鈕停用）
-  useRegisterAsk(chat.send, phase === 'idle');
-  const naming = chart.palaceNaming;
-  // 最新一張小結卡的宮位 → 盤上的註記編號（重整後 items 從對話紀錄還原，編號也跟著還原）
-  const cardPalaces = latestCardPalaces(items);
-  const cardKey = cardPalaces?.join(',') ?? null;
-  useEffect(() => {
-    if (cardPalaces !== null) setBoard((b) => setAnnotations(b, cardPalaces));
-    // 以內容比較（cardKey）
-  }, [cardKey, setBoard]);
-  const env: CardEnv = {chart, chartId, focus: board.focusPalace, canAsk: phase === 'idle', onFocusPalace: (p) => setBoard((b) => focusPalace(b, p)), onAsk: chat.send};
-  const running = phase === 'running' || phase === 'cancelling';
+/**
+ * 對話紀錄（P8 W1-1 由 ChatPanel 拆出）：童限提示、紀錄（起手問題、回答、反問、小結卡）、進行中的墨點、報讀器進度、橫幅。
+ * 狀態都在 TalkProvider／ChatScope（useChat）；這裡只有捲動位置這種屬於畫面本身的東西。沒有可用的對話時不畫。
+ */
+export function ChatThread() {
+  const {chat, chartId, chart, board, setBoard, quota} = useChat();
   // 新內容進來時捲到底；使用者往上捲在看舊內容時不搶捲動
   const logRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const items = chat?.state.items;
   useEffect(() => {
     const el = logRef.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [items]);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusComposer) rootRef.current?.querySelector<HTMLElement>('[contenteditable]')?.focus();
-    // 只在掛上時做一次：之後 focusComposer 變了也不再搶焦點
-  }, []);
-  const composerDisabled = phase === 'awaiting-answer' || phase === 'cancelling';
-  const submit = (v: string) => {
-    if (v.trim().length === 0 || composerDisabled) return;
-    chat.send(v.trim());
-    setDraft('');
-  };
+  if (chat === null || chartId === null) return null;
+  const {phase, failure} = chat.state;
+  const list = chat.state.items;
+  const env: CardEnv = {chart, chartId, focus: board.focusPalace, canAsk: phase === 'idle', onFocusPalace: (p) => setBoard((b) => focusPalace(b, p)), onAsk: chat.send};
+  const running = phase === 'running' || phase === 'cancelling';
   const quotaHint = aiBlockedText(quota);
-
   return (
-    <div className="talk-chat" data-testid={TID.talkChat} ref={rootRef}>
+    <>
       {board.timeLayer.layer === 'childhood' && (
         <Text type="supporting" color="secondary" display="block">
           目前看的是童限；AI 讀不到童限，會用本命盤回答。
@@ -281,44 +249,78 @@ export function ChatPanel({chartId, threadId, initial, chart, board, setBoard, q
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
       >
-        <ChatMessageList
-          align="top"
-          isStreaming={running}
-          emptyState={<Starters disabled={phase !== 'idle'} onAsk={chat.send} />}
-        >
-          {items.map((item) => (
+        <ChatMessageList align="top" isStreaming={running} emptyState={<Starters disabled={phase !== 'idle'} onAsk={chat.send} />}>
+          {list.map((item) => (
             <ItemView key={item.id} item={item} env={env} canAnswer={phase === 'awaiting-answer'} onAnswer={chat.answer} />
           ))}
         </ChatMessageList>
         {running && <span className="talk-pending" data-testid={TID.talkPending} aria-hidden="true" />}
       </div>
       <p className="visually-hidden" role="status" data-testid={TID.talkProgress}>
-        {progressText(items, running, naming)}
+        {progressText(list, running, chart.palaceNaming)}
       </p>
       {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `錯誤代碼（回報問題時請附上）：${failure.code}` : undefined} />}
       {!failure && quotaHint && <Banner data-testid={TID.chatBanner} status="warning" title={quotaHint} />}
-      <ChatComposer
-        className="talk-composer"
-        value={draft}
-        onChange={setDraft}
-        onSubmit={submit}
-        isStopShown={running}
-        onStop={chat.cancel}
-        isDisabled={composerDisabled}
-        placeholder={phase === 'awaiting-answer' ? '請先回答上面的問題' : '問這張盤'}
-        elevation="none"
-        sendButton={
-          running ? (
-            <button type="button" className="talk-send" data-stop="" disabled={phase === 'cancelling'} onClick={chat.cancel}>
-              停止
-            </button>
-          ) : (
-            <button type="button" className="talk-send" disabled={composerDisabled || draft.trim().length === 0} onClick={() => submit(draft)}>
-              送出
-            </button>
-          )
-        }
-      />
+    </>
+  );
+}
+
+/**
+ * 輸入框（P8 W1-1 由 ChatPanel 拆出）：草稿在 ChatScope，跨 60rem 重掛也還在。
+ * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨 60rem 重掛都不搶）。沒有可用的對話時不畫。
+ */
+export function ChatComposerBar() {
+  const {chat, draft, setDraft, takeComposerFocus} = useChat();
+  // ChatComposer 不收 ref：從自己畫的送出鈕往上找到輸入框（不多包一層 DOM，畫面不變）
+  const sendRef = useRef<HTMLButtonElement>(null);
+  const hasChat = chat !== null;
+  useEffect(() => {
+    if (hasChat && takeComposerFocus()) sendRef.current?.closest('.talk-composer')?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+    // 只在掛上（有對話可用）時問一次
+  }, [hasChat]);
+  if (chat === null) return null;
+  const {phase} = chat.state;
+  const running = phase === 'running' || phase === 'cancelling';
+  const composerDisabled = phase === 'awaiting-answer' || phase === 'cancelling';
+  const submit = (v: string) => {
+    if (v.trim().length === 0 || composerDisabled) return;
+    chat.send(v.trim());
+    setDraft('');
+  };
+  return (
+    <ChatComposer
+      className="talk-composer"
+      value={draft}
+      onChange={setDraft}
+      onSubmit={submit}
+      isStopShown={running}
+      onStop={chat.cancel}
+      isDisabled={composerDisabled}
+      placeholder={phase === 'awaiting-answer' ? '請先回答上面的問題' : '問這張盤'}
+      elevation="none"
+      sendButton={
+        running ? (
+          <button type="button" ref={sendRef} className="talk-send" data-stop="" disabled={phase === 'cancelling'} onClick={chat.cancel}>
+            停止
+          </button>
+        ) : (
+          <button type="button" ref={sendRef} className="talk-send" disabled={composerDisabled || draft.trim().length === 0} onClick={() => submit(draft)}>
+            送出
+          </button>
+        )
+      }
+    />
+  );
+}
+
+/** 對話區：紀錄與輸入框相鄰（W1-2 會把輸入框搬到欄底；本包畫面不變）。沒有可用的對話時不畫 */
+export function ChatPanel() {
+  const {chat} = useChat();
+  if (chat === null) return null;
+  return (
+    <div className="talk-chat" data-testid={TID.talkChat}>
+      <ChatThread />
+      <ChatComposerBar />
     </div>
   );
 }

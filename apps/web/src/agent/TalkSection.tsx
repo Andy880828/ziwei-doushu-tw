@@ -1,23 +1,20 @@
-// 命盤頁右側的 AI 解讀區：決定現在能不能對話，能的話把對話紀錄從後端載回來再交給 ChatPanel。
+// 命盤頁右側的 AI 解讀區：依登入、保存與對話紀錄的載入狀態決定畫什麼。
 //   沒登入        → 請先登入（AI 解讀與對話紀錄都掛在保存的命盤上）
 //   登入、沒保存  → 保存這張命盤
-//   已保存        → 載入這張盤最近的一段對話（對話紀錄以後端為準）；沒有就開新的 thread
-import {useEffect, useRef, useState} from 'react';
-import type {Dispatch, SetStateAction} from 'react';
+//   已保存        → 對話紀錄載入中／載入失敗／對話（ChatPanel）
+// 載入與對話本身都在 TalkProvider（解讀欄之上），這裡只畫，跨 60rem 重掛不重抓、不中斷。
+import {useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {NEW_ACCOUNT_AI_TEXT, getConversation, listConversations, saveChart} from '../api/account';
+import {NEW_ACCOUNT_AI_TEXT, saveChart} from '../api/account';
 import {useAuth} from '../account/auth';
-import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
 import {useChartSession} from '../chart-session';
 import {useRouter} from '../router';
-import {emptyChat} from './chat-state';
-import type {ChatState} from './chat-state';
 import {ChatPanel} from './ChatPanel';
-import {chatFromConversation} from './transcript';
+import {useTalk} from './TalkProvider';
 import {TID} from '../testids';
 
 /** 命盤名稱的上限（apps/api charts.controller.ts 的 nameSchema） */
@@ -57,80 +54,30 @@ function SaveChart({session, onSaved}: {session: ChartSession; onSaved: () => vo
   );
 }
 
-type Loaded = {kind: 'loading'} | {kind: 'ready'; threadId: string; initial: ChatState} | {kind: 'failed'};
-
-interface SavedTalkProps {
-  session: ChartSession;
-  chartId: string;
-  board: BoardState;
-  setBoard: Dispatch<SetStateAction<BoardState>>;
-  /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框 */
-  focusComposer: boolean;
-}
-
-function SavedTalk({session, chartId, board, setBoard, focusComposer}: SavedTalkProps) {
-  const {quota, refreshQuota} = useAuth();
-  const [loaded, setLoaded] = useState<Loaded>({kind: 'loading'});
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const ac = new AbortController();
-    void (async () => {
-      setLoaded({kind: 'loading'});
-      const list = await listConversations(chartId, {signal: ac.signal});
-      if (list.kind !== 'response') return setLoaded({kind: 'failed'});
-      // 後端依最近更新排序；只接得上經由 AI 端點建立的對話（有 threadId 的）
-      const latest = list.response.find((c) => c.threadId !== null);
-      if (!latest) return setLoaded({kind: 'ready', threadId: crypto.randomUUID(), initial: emptyChat()});
-      const conv = await getConversation(latest.id, {signal: ac.signal});
-      if (conv.kind !== 'response' || conv.response.threadId === null) return setLoaded({kind: 'failed'});
-      setLoaded({kind: 'ready', threadId: conv.response.threadId, initial: chatFromConversation(conv.response.messages, conv.response.pendingInterrupts, conv.response.activities)});
-    })().catch((err: unknown) => {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) throw err;
-    });
-    return () => ac.abort();
-  }, [chartId, attempt]);
-
-  if (loaded.kind === 'loading') {
+/** 已保存的盤：對話紀錄的載入狀態（TalkProvider 載入）→ 畫面 */
+function SavedTalk() {
+  const {load, retryLoad} = useTalk();
+  if (load.kind === 'loading' || load.kind === 'none') {
     return (
       <Text type="supporting" color="secondary" display="block">
         正在載入對話紀錄…
       </Text>
     );
   }
-  if (loaded.kind === 'failed') {
+  if (load.kind === 'failed') {
     return (
       <div className="talk-gate">
         <Text display="block">對話紀錄暫時載不下來。</Text>
-        <Button label="重試" onClick={() => setAttempt((n) => n + 1)} />
+        <Button label="重試" onClick={retryLoad} />
       </div>
     );
   }
-  return (
-    <ChatPanel
-      key={loaded.threadId}
-      chartId={chartId}
-      threadId={loaded.threadId}
-      initial={loaded.initial}
-      chart={session.chart}
-      board={board}
-      setBoard={setBoard}
-      quota={quota}
-      onSettled={refreshQuota}
-      focusComposer={focusComposer}
-    />
-  );
+  return <ChatPanel />;
 }
 
-interface TalkSectionProps {
-  session: ChartSession;
-  board: BoardState;
-  setBoard: Dispatch<SetStateAction<BoardState>>;
-}
-
-export function TalkSection({session, board, setBoard}: TalkSectionProps) {
+export function TalkSection({session}: {session: ChartSession}) {
   const {auth, refresh} = useAuth();
-  const justSaved = useRef(false);
+  const {markJustSaved} = useTalk();
   if (auth.kind === 'loading') {
     return (
       <Text type="supporting" color="secondary" display="block">
@@ -159,6 +106,6 @@ export function TalkSection({session, board, setBoard}: TalkSectionProps) {
       </div>
     );
   }
-  if (session.saved === null) return <SaveChart session={session} onSaved={() => (justSaved.current = true)} />;
-  return <SavedTalk session={session} chartId={session.saved.id} board={board} setBoard={setBoard} focusComposer={justSaved.current} />;
+  if (session.saved === null) return <SaveChart session={session} onSaved={markJustSaved} />;
+  return <SavedTalk />;
 }

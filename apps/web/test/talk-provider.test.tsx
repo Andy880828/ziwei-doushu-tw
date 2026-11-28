@@ -1,0 +1,261 @@
+// P8 W1-1 解讀欄狀態上提（TalkProvider）：
+//   1. 視窗跨過 60rem（窄→寬、寬→窄），桌機欄與手機 sheet 互換：對話紀錄與草稿還在；對話列表／對話內容／總覽的 GET 不重發；
+//      進行中的總覽生成與對話的那一輪都不被中止、不重送。
+//   2. 保存命盤後（未保存 → 保存 → 總覽自動生成），生成中再跨過 60rem、關掉手機 sheet：總覽的生成請求只發一次、沒有被中止。
+//      2026-11-28 CUBI 實測的「保存後總覽被中止重跑」，實機重現得到的觸發點就是這兩個（狀態放在欄裡時，欄一卸載就中止串流）。
+// 用真的 RouterProvider、ChartSessionProvider 與 ChartViewScreen；只假 fetch、登入狀態與 matchMedia（可以在測試中切換）。
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {useEffect} from 'react';
+import type {ReactNode} from 'react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {toOverviewOperations} from '@ziwei/contracts';
+import type {OverviewSectionMeta, OverviewSectionSpec} from '@ziwei/contracts';
+import {parseOverview} from '../src/a2ui/overview';
+import {useTalk} from '../src/agent/TalkProvider';
+import type {TalkTab} from '../src/agent/TalkProvider';
+import {ChartSessionProvider, useChartSession} from '../src/chart-session';
+import type {ChartSession} from '../src/chart-session';
+import {RouterProvider} from '../src/router';
+import {ChartViewScreen} from '../src/screens/ChartViewScreen';
+import {resetAutoRanForTests} from '../src/overview/use-overview';
+import {TalkProvider} from '../src/agent/TalkProvider';
+import {OverviewPanel} from '../src/overview/OverviewPanel';
+import {defaultBoardState} from '../src/chart/board-state';
+import {TID} from '../src/testids';
+import {CHART, TIME_LAYERS} from './fixture';
+import raw from './fixtures/compute-1990-taiwan.json';
+
+const signedIn = {kind: 'signed-in', user: {id: 'u', username: 'tester', role: 'user', aiApproved: true}};
+vi.mock('../src/account/auth', () => ({
+  useAuth: () => ({auth: signedIn, refresh: () => {}, quota: {kind: 'known', quota: {allowed: true, status: 'allowed', balanceUsd: '1'}}, refreshQuota: () => {}}),
+}));
+
+const BIRTH = {year: {calendar: 'minguo', era: 'minguo', year: 79}, date: {calendar: 'solar', month: 1, day: 1}, time: {kind: 'taiwan-clock', hour: 8, minute: 0, cityId: 'taipei'}, gender: 'male'};
+const ID = '11111111-1111-4111-8111-111111111111';
+const UNSAVED: ChartSession = {request: {birth: BIRTH, profile: CHART.profile, asOf: '2026-11-24'} as never, chart: CHART, timeLayers: TIME_LAYERS, nickname: '測試', saved: null};
+const SAVED: ChartSession = {...UNSAVED, saved: {id: ID, name: '測試'}};
+
+const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
+/** 開著不結束的 SSE（生成或回答還在進行中）；只送開頭一個事件 */
+const hangingSse = (first: unknown): Response =>
+  new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(first)}\n\n`));
+      },
+    }),
+    {status: 200, headers: {'content-type': 'text/event-stream'}},
+  );
+
+const SKELETON = parseOverview((raw as {overview: unknown}).overview)!;
+const SPECS: OverviewSectionSpec[] = SKELETON.sections.map((s) => ({section: s.id, state: 'skeleton', facts: s.facts}));
+const SK_OPS = toOverviewOperations({asOf: '2026-11-24', sections: SPECS});
+const SK_METAS: OverviewSectionMeta[] = SPECS.map((s) => ({section: s.section, state: 'skeleton'}));
+
+interface Call {
+  method: string;
+  url: string;
+  signal: AbortSignal | undefined;
+}
+let calls: Call[] = [];
+const count = (pred: (c: Call) => boolean): number => calls.filter(pred).length;
+const isOverviewGet = (c: Call) => c.method === 'GET' && c.url.endsWith(`/charts/${ID}/overview`);
+const isOverviewRun = (c: Call) => c.method === 'POST' && c.url.endsWith(`/charts/${ID}/overview/run`);
+const isConvList = (c: Call) => c.method === 'GET' && c.url.includes('/conversations?chartId=');
+const isConvGet = (c: Call) => c.method === 'GET' && c.url.endsWith('/conversations/conv-1');
+const isAgentRun = (c: Call) => c.method === 'POST' && c.url.endsWith('/agent/run');
+
+/** 可以在測試中切換的 60rem 斷點（ChartViewScreen 的 useIsNarrow 聽 change 事件） */
+let narrow = true;
+const narrowListeners = new Set<() => void>();
+function setNarrow(v: boolean): void {
+  narrow = v;
+  act(() => {
+    for (const l of narrowListeners) l();
+  });
+}
+
+beforeEach(() => {
+  resetAutoRanForTests();
+  calls = [];
+  narrow = true;
+  narrowListeners.clear();
+  vi.stubGlobal('matchMedia', (q: string) => {
+    const isNarrowQuery = q.includes('max-width: 60rem');
+    return {
+      get matches() {
+        return isNarrowQuery ? narrow : q.includes('reduce');
+      },
+      media: q,
+      addEventListener: (_: string, l: () => void) => isNarrowQuery && narrowListeners.add(l),
+      removeEventListener: (_: string, l: () => void) => narrowListeners.delete(l),
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    };
+  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => setTimeout(() => f(0), 0) as unknown as number);
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  vi.stubGlobal('scrollBy', () => {});
+  // jsdom 沒有實作 <dialog> 的 show／close（BottomSheet 用非 modal 的 dialog）
+  const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+  proto.show ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  proto.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+  vi.stubGlobal('fetch', async (input: string | Request, init: RequestInit = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const method = init.method ?? (typeof input === 'string' ? 'GET' : input.method);
+    const signal = init.signal ?? (typeof input === 'string' ? undefined : input.signal);
+    calls.push({method, url, signal: signal ?? undefined});
+    if (method === 'POST' && url.endsWith('/charts')) return json(201, {chart: {id: ID, name: '測試', profile: CHART.profile, birth: BIRTH}});
+    if (url.includes('/charts/compute')) return json(200, raw);
+    if (url.endsWith(`/charts/${ID}/overview`)) return json(200, {chartId: ID, asOf: '2026-11-24', operations: SK_OPS, sections: SK_METAS, autoGenerate: true});
+    if (url.endsWith(`/charts/${ID}/overview/run`)) return hangingSse({type: 'RUN_STARTED', threadId: `overview:${ID}`, runId: 'r1'});
+    if (url.includes('/conversations?chartId=')) return json(200, {conversations: [{id: 'conv-1', chartId: ID, threadId: 'th-1', messageCount: 2}]});
+    if (url.endsWith('/conversations/conv-1')) {
+      return json(200, {
+        conversation: {
+          id: 'conv-1',
+          chartId: ID,
+          threadId: 'th-1',
+          messageCount: 2,
+          messages: [
+            {role: 'user', content: '先前問過的問題'},
+            {role: 'assistant', content: [{type: 'text', text: '先前的回答內容'}]},
+          ],
+          pendingInterrupts: [],
+          activities: [],
+        },
+      });
+    }
+    if (url.endsWith('/agent/run')) return hangingSse({type: 'RUN_STARTED', threadId: 'th-1', runId: 'a1'});
+    return json(404, {});
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** 把一個命盤 session 放進真的 ChartSessionProvider 再畫命盤頁 */
+function Seed({session, children}: {session: ChartSession; children: ReactNode}) {
+  const {session: current, setSession} = useChartSession();
+  useEffect(() => setSession(session), [setSession, session]);
+  return current ? children : null;
+}
+let tab: TalkTab | null = null;
+function TabProbe() {
+  tab = useTalk().tab;
+  return null;
+}
+
+function renderPage(session: ChartSession): void {
+  window.history.replaceState(null, '', session.saved ? `/chart?id=${session.saved.id}` : '/chart');
+  render(
+    <RouterProvider>
+      <ChartSessionProvider>
+        <Seed session={session}>
+          <ChartViewScreen />
+        </Seed>
+      </ChartSessionProvider>
+    </RouterProvider>,
+  );
+}
+
+const composer = (): HTMLElement => screen.getByTestId(TID.talkChat).querySelector<HTMLElement>('[contenteditable]')!;
+function typeDraft(text: string): void {
+  const el = composer();
+  el.textContent = text;
+  fireEvent.input(el);
+}
+const notAborted = (pred: (c: Call) => boolean): boolean[] => calls.filter(pred).map((c) => c.signal?.aborted ?? false);
+
+describe('解讀欄狀態上提：跨過 60rem', () => {
+  it('窄→寬→窄：紀錄與草稿都在；GET 不重發；進行中的總覽生成與對話都不中止、不重送', async () => {
+    renderPage(SAVED);
+    // 載入完成：舊紀錄畫出來、總覽自動生成開始
+    await screen.findByText('先前的回答內容');
+    await waitFor(() => expect(count(isOverviewRun)).toBe(1));
+    // 用輸入框開始一輪對話（回答一直沒結束），再留一段草稿
+    const talk = screen.getByTestId(TID.talkChat);
+    typeDraft('第一個問題');
+    fireEvent.click(within(talk).getByRole('button', {name: '送出'}));
+    await waitFor(() => expect(count(isAgentRun)).toBe(1));
+    typeDraft('還沒送出的草稿');
+    const before = {ovGet: count(isOverviewGet), list: count(isConvList), conv: count(isConvGet)};
+    expect(before).toEqual({ovGet: 1, list: 1, conv: 1});
+
+    for (const next of [false, true]) {
+      setNarrow(next);
+      await act(() => new Promise((ok) => setTimeout(ok, 30)));
+      // 換了一棵元件樹：桌機有收起鈕＋分隔欄，手機是 sheet
+      expect(document.querySelector('[data-narrow]') !== null).toBe(next);
+      const t = screen.getByTestId(TID.talkChat);
+      expect(within(t).getByText('先前的回答內容')).toBeTruthy();
+      expect(within(t).getByText('第一個問題')).toBeTruthy();
+      expect(composer().textContent).toBe('還沒送出的草稿');
+      // 回答還在進行中（停止鈕），不是被中止後的「已取消」
+      expect(within(t).getByRole('button', {name: '停止'})).toBeTruthy();
+      expect({ovGet: count(isOverviewGet), list: count(isConvList), conv: count(isConvGet)}).toEqual(before);
+      expect(count(isOverviewRun)).toBe(1);
+      expect(count(isAgentRun)).toBe(1);
+      expect(notAborted(isOverviewRun)).toEqual([false]);
+      expect(notAborted(isAgentRun)).toEqual([false]);
+    }
+  });
+});
+
+describe('解讀欄狀態上提：保存後的總覽', () => {
+  it('保存 → 總覽自動生成；生成中跨過 60rem、關掉手機 sheet 再打開：生成請求只發一次、沒有被中止', async () => {
+    renderPage(UNSAVED);
+    fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
+    await waitFor(() => expect(count(isOverviewRun)).toBe(1));
+    expect(window.location.search).toBe(`?id=${ID}`);
+    // 手機：關掉 sheet（BottomSheet 的關閉＝Escape），解讀欄整個卸載，換成「AI 解讀」按鈕
+    fireEvent.keyDown(screen.getByRole('dialog', {name: 'AI 解讀'}), {key: 'Escape'});
+    await act(() => new Promise((ok) => setTimeout(ok, 30)));
+    expect(screen.queryByRole('dialog', {name: 'AI 解讀'})).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name: 'AI 解讀'}));
+    await act(() => new Promise((ok) => setTimeout(ok, 30)));
+    // 跨過 60rem 兩次
+    setNarrow(false);
+    await act(() => new Promise((ok) => setTimeout(ok, 30)));
+    setNarrow(true);
+    await act(() => new Promise((ok) => setTimeout(ok, 30)));
+    expect(count(isOverviewRun)).toBe(1);
+    expect(notAborted(isOverviewRun)).toEqual([false]);
+    expect(count(isOverviewGet)).toBe(1);
+    // 生成中的總覽仍標著進行中（不是重掛後的靜止骨架）
+    expect(screen.getByTestId(TID.overview).getAttribute('data-running')).toBe('true');
+  });
+});
+
+describe('總覽的追問', () => {
+  it('直接呼叫 provider 的 ask：送進對話、分頁切到「問 AI」', async () => {
+    tab = null;
+    render(
+      <TalkProvider session={SAVED} board={defaultBoardState(CHART)} setBoard={() => {}}>
+        <OverviewPanel session={SAVED} board={defaultBoardState(CHART)} setBoard={() => {}} />
+        <TabProbe />
+      </TalkProvider>,
+    );
+    expect(tab).toBe('read');
+    // 對話紀錄載入完、總覽的生成開著（生成中也能追問：追問看的是對話，不是總覽）
+    await waitFor(() => expect((screen.getAllByTestId(TID.overviewFollowUp)[0] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getAllByTestId(TID.overviewFollowUp)[0]!);
+    await waitFor(() => expect(count(isAgentRun)).toBe(1));
+    expect(tab).toBe('ask');
+  });
+});

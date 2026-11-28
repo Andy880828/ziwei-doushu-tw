@@ -1,5 +1,6 @@
 // 解讀欄頂端的命盤總覽：骨架（盤面事實）立即出現、匿名也有；已登入且額度可用者第一次打開已保存的盤會自動生成白話。
-// 放在 TalkSection 之外：對話面板不在（匿名、沒保存、載入中）時總覽照樣能看，固定追問則停用（見 ask-bridge.tsx）。
+// 放在 TalkSection 之外：對話面板不在（匿名、沒保存、載入中）時總覽照樣能看，固定追問則停用（useChat().ask 是 null）。
+// 狀態（useOverview）在 TalkProvider：這個元件跨 60rem 或手機 sheet 關掉時會卸載，生成中的串流不能跟著被中止。
 import type {Dispatch, SetStateAction} from 'react';
 import {Link} from '@astryxdesign/core/Link';
 import {OVERVIEW_GENERATED_SECTIONS} from '@ziwei/contracts';
@@ -11,8 +12,7 @@ import {GATE_EXPIRED_TEXT} from '../api/client';
 import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
 import {TID} from '../testids';
-import {useAsk} from './ask-bridge';
-import {useOverview} from './use-overview';
+import {useChat, useTalk} from '../agent/TalkProvider';
 import type {RunProblem} from './use-overview';
 
 /** ask-admin 不寫在這裡：那一句依帳號的額度狀態從 QUOTA_STATUS_TEXT 取（A0 審計 W18，全站同一個說法） */
@@ -32,8 +32,8 @@ export function OverviewPanel({session, board, setBoard}: Props) {
   const {auth, quota} = useAuth();
   const blocked = aiBlockedText(quota) ?? ASK_ADMIN_TEXT;
   const signedIn = auth.kind === 'loading' ? null : auth.kind === 'signed-in';
-  const ov = useOverview({session, signedIn});
-  const ask = useAsk();
+  const ov = useTalk().overview;
+  const {ask} = useChat();
   const saved = session.saved?.id ?? null;
   const allSkeleton = ov.model !== null && ov.model.sections.every((s) => s.id === 'year' || s.state === 'skeleton');
   const canRegenerate = signedIn === true && saved !== null && ov.source === 'account' && !ov.running;

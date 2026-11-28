@@ -19,8 +19,8 @@ import {defaultBoardState} from '../src/chart/board-state';
 import type {BoardState} from '../src/chart/board-state';
 import {TID} from '../src/testids';
 import {STARTER_CATEGORIES} from '../src/agent/starters';
-import {AskBridgeProvider, useAsk} from '../src/overview/ask-bridge';
-import type {Ask} from '../src/overview/ask-bridge';
+import {ChatScope, TalkProvider, useChat} from '../src/agent/TalkProvider';
+import type {Ask} from '../src/agent/TalkProvider';
 import {CHART} from './fixture';
 
 // 訪客狀態要假的登入狀態；其餘測試不經過 useAuth
@@ -109,12 +109,15 @@ describe('ACTIVITY_SNAPSHOT → 對話狀態', () => {
   });
 });
 
-const QUOTA = {kind: 'unknown'} as const;
-
 function Harness({initial, onBoard}: {initial: ChatState; onBoard?: (b: BoardState) => void}) {
   const [board, setBoard] = useState<BoardState>(() => ({...defaultBoardState(CHART), focusPalace: 'ming'}));
   onBoard?.(board);
-  return <ChatPanel chartId="c1" threadId="t" initial={initial} chart={CHART} board={board} setBoard={setBoard} quota={QUOTA} onSettled={() => {}} />;
+  // 額度（unknown）與 onSettled 改由 ChatScope 從 useAuth 取（上方 authMock）
+  return (
+    <ChatScope chartId="c1" threadId="t" initial={initial} chart={CHART} board={board} setBoard={setBoard}>
+      <ChatPanel />
+    </ChatScope>
+  );
 }
 
 describe('小結卡畫面', () => {
@@ -294,7 +297,11 @@ describe('P6-W9a 對話區', () => {
 
   it('訪客：「登入或註冊」是連到 /account 的連結，並說清楚要做什麼', () => {
     const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof TalkSection>[0]['session'];
-    render(<TalkSection session={session} board={defaultBoardState(CHART)} setBoard={() => {}} />);
+    render(
+      <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
+        <TalkSection session={session} />
+      </TalkProvider>,
+    );
     const guest = screen.getByTestId(TID.talkGuest);
     expect(within(guest).getByRole('link', {name: '登入或註冊'}).getAttribute('href')).toBe('/account');
     expect(guest.textContent).toContain('保存命盤');
@@ -312,14 +319,14 @@ describe('總覽追問的橋', () => {
   it('對話面板閒置時登記 send、可以問；卸載後撤銷（總覽的追問鈕靠這個決定啟用與否）', () => {
     const seen: (Ask | null)[] = [];
     function Probe() {
-      seen.push(useAsk());
+      seen.push(useChat().ask);
       return null;
     }
     const {unmount} = render(
-      <AskBridgeProvider>
-        <Harness initial={emptyChat()} />
+      <ChatScope chartId="c1" threadId="t" initial={emptyChat()} chart={CHART} board={defaultBoardState(CHART)} setBoard={() => {}}>
+        <ChatPanel />
         <Probe />
-      </AskBridgeProvider>,
+      </ChatScope>,
     );
     const last = seen.at(-1);
     expect(last).not.toBeNull();

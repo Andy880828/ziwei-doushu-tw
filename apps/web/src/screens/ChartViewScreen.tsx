@@ -24,7 +24,7 @@ import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {TalkSection} from '../agent/TalkSection';
-import {AskBridgeProvider} from '../overview/ask-bridge';
+import {TalkProvider} from '../agent/TalkProvider';
 import {OverviewPanel} from '../overview/OverviewPanel';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
@@ -238,7 +238,10 @@ interface TalkColumnProps {
   action?: {label: string; onClick: () => void; testId?: string};
 }
 
-/** 解讀欄的內容：頂部是聚焦宮位的詳情（窄盤隱藏雜曜時它是唯一的完整清單），其下是對話。 */
+/**
+ * 解讀欄的內容：頂部是聚焦宮位的詳情（窄盤隱藏雜曜時它是唯一的完整清單），其下是對話。
+ * 跨 60rem、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
+ */
 function TalkColumn({session, board, setBoard, view, detailBranch, action}: TalkColumnProps) {
   return (
     <div className="talk-column">
@@ -251,7 +254,7 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
       <OverviewPanel session={session} board={board} setBoard={setBoard} />
       <PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />
       <div className="talk-body">
-        <TalkSection session={session} board={board} setBoard={setBoard} />
+        <TalkSection session={session} />
       </div>
     </div>
   );
@@ -319,61 +322,64 @@ function ChartView({session}: {session: ChartSession}) {
   );
 
   return (
-    <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
-      <h1 className="visually-hidden">命盤與解讀</h1>
-      {narrow ? (
-        <>
-          {stage}
-          {sheetOpen ? (
-            <BottomSheet
-              isOpen
-              onOpenChange={setSheetOpen}
-              label="AI 解讀"
-              height={sheetStops[stop]!}
-              hasScrim={false}
-              {...(stop > 0 ? {snapPoints: sheetStops.slice(0, stop)} : {})}
-              padding={4}
-            >
-              <div onFocusCapture={(e) => (e.target as HTMLElement).closest('[contenteditable], input, textarea') && setStop(fullStop)}>
-                <TalkColumn
-                  session={session}
-                  board={board}
-                  setBoard={setBoard}
-                  view={view}
-                  detailBranch={detailBranch}
-                  action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
-                />
-              </div>
-            </BottomSheet>
-          ) : (
-            <div className="sheet-reopen">
-              <Button label="AI 解讀" variant="primary" onClick={() => setSheetOpen(true)} />
-            </div>
-          )}
-        </>
-      ) : (
-        <Layout
-          height="auto"
-          content={
-            <div className="chart-main" data-folded={rz.isCollapsed || undefined}>
-              {rz.isCollapsed && (
-                <div className="talk-unfold">
-                  <Button label="展開 AI 解讀" size="sm" variant="ghost" data-testid={TID.talkFold} onClick={rz.expand} />
+    // TalkProvider 在桌機欄／手機 sheet 分支之上（P8 W1-1）：分支互換時總覽的生成、對話與草稿不跟著卸載
+    <TalkProvider session={session} board={board} setBoard={setBoard}>
+      <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
+        <h1 className="visually-hidden">命盤與解讀</h1>
+        {narrow ? (
+          <>
+            {stage}
+            {sheetOpen ? (
+              <BottomSheet
+                isOpen
+                onOpenChange={setSheetOpen}
+                label="AI 解讀"
+                height={sheetStops[stop]!}
+                hasScrim={false}
+                {...(stop > 0 ? {snapPoints: sheetStops.slice(0, stop)} : {})}
+                padding={4}
+              >
+                <div onFocusCapture={(e) => (e.target as HTMLElement).closest('[contenteditable], input, textarea') && setStop(fullStop)}>
+                  <TalkColumn
+                    session={session}
+                    board={board}
+                    setBoard={setBoard}
+                    view={view}
+                    detailBranch={detailBranch}
+                    action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
+                  />
                 </div>
-              )}
-              {stage}
-            </div>
-          }
-          end={
-            <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
-              <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
-                <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
+              </BottomSheet>
+            ) : (
+              <div className="sheet-reopen">
+                <Button label="AI 解讀" variant="primary" onClick={() => setSheetOpen(true)} />
               </div>
-            </LayoutPanel>
-          }
-        />
-      )}
-    </div>
+            )}
+          </>
+        ) : (
+          <Layout
+            height="auto"
+            content={
+              <div className="chart-main" data-folded={rz.isCollapsed || undefined}>
+                {rz.isCollapsed && (
+                  <div className="talk-unfold">
+                    <Button label="展開 AI 解讀" size="sm" variant="ghost" data-testid={TID.talkFold} onClick={rz.expand} />
+                  </div>
+                )}
+                {stage}
+              </div>
+            }
+            end={
+              <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
+                <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
+                  <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
+                </div>
+              </LayoutPanel>
+            }
+          />
+        )}
+      </div>
+    </TalkProvider>
   );
 }
 
@@ -406,10 +412,6 @@ export function ChartViewScreen() {
   const savedId = new URLSearchParams(search).get('id');
   if (savedId !== null && session?.saved?.id !== savedId) return <SavedChartLoader key={savedId} chartId={savedId} />;
   if (session === null) return <EmptyChart />;
-  // 換一張盤就整個重來（視覺狀態與安星順序都屬於那張盤）
-  return (
-    <AskBridgeProvider>
-      <ChartView key={chartRevealKey(session.chart)} session={session} />
-    </AskBridgeProvider>
-  );
+  // 換一張盤就整個重來（視覺狀態、安星順序、總覽與對話都屬於那張盤）
+  return <ChartView key={chartRevealKey(session.chart)} session={session} />;
 }

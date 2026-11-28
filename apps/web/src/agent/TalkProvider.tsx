@@ -1,0 +1,213 @@
+// 解讀欄的狀態（P8 W1-1）：總覽、對話紀錄的載入、對話本身（useAgentChat）、輸入框草稿、目前分頁。
+// 掛在 ChartView、桌機欄／手機 sheet 分支之上：視窗跨過 60rem、手機 sheet 關上再打開時，解讀欄的元件會卸載重掛，
+// 但狀態與進行中的請求都在這裡，不跟著卸載——總覽的生成串流不被中止、對話紀錄與總覽不重抓、正在回答的那一輪不斷、草稿還在。
+// （2026-11-28 實測：狀態放在欄裡時，保存後總覽生成中跨過 60rem 或關掉手機 sheet，生成請求就被中止。）
+//
+// 兩層：
+//   TalkProvider  總覽、登入與保存狀態決定的對話載入、分頁；裡面一定包一層 ChatScope。
+//   ChatScope     對話本身與草稿。threadId 是 null（匿名、沒保存、紀錄還在載入或載入失敗）時沒有對話可用：chat 與 ask 都是 null。
+// 消費端用 useTalk()／useChat() 讀；畫面元件（OverviewPanel、TalkSection、ChatThread、ChatComposerBar）不自己發請求。
+import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import type {Dispatch, ReactNode, SetStateAction} from 'react';
+import type {ChartDto, OverviewSectionId} from '@ziwei/contracts';
+import {getConversation, listConversations} from '../api/account';
+import {useAuth} from '../account/auth';
+import type {QuotaState} from '../account/auth';
+import {setAnnotations} from '../chart/board-state';
+import type {BoardState} from '../chart/board-state';
+import type {ChartSession} from '../chart-session';
+import {useOverview} from '../overview/use-overview';
+import type {UseOverview} from '../overview/use-overview';
+import {emptyChat, latestCardPalaces} from './chat-state';
+import type {ChatState} from './chat-state';
+import {chatFromConversation} from './transcript';
+import {useAgentChat} from './use-agent-chat';
+import type {AgentChat} from './use-agent-chat';
+
+/** 解讀欄的兩個大分頁：看解讀（總覽與宮位）／問 AI（對話）。分頁列在 W1-2 才畫；本包只有狀態，總覽的追問會切到 ask */
+export type TalkTab = 'read' | 'ask';
+export const DEFAULT_TALK_TAB: TalkTab = 'read';
+
+/**
+ * 「看解讀」裡的段落格（W1-2）與解讀欄字級（W1-5）的型別與預設值。
+ * 這兩個在本包沒有消費端（段落格與字級控制項都還沒畫），所以先不放進 provider 的狀態——放了就是沒人讀的假旋鈕。
+ * 段落格的值是總覽段落 id 或「宮位」。
+ */
+export type TalkSectionTab = OverviewSectionId | 'palace';
+export type TalkTextSize = 'md' | 'lg' | 'xl';
+export const DEFAULT_TALK_TEXT_SIZE: TalkTextSize = 'md';
+
+/** 總覽的固定追問送進對話用：回答進行中或有反問待答時 canAsk 是 false */
+export interface Ask {
+  send: (text: string) => void;
+  canAsk: boolean;
+}
+
+/** 對話紀錄的載入狀態（以後端為準）。none＝這個人現在不能有對話（還在查登入、匿名、查不到登入、沒保存） */
+export type TalkLoad = {kind: 'none'} | {kind: 'loading'} | {kind: 'failed'} | {kind: 'ready'; threadId: string; initial: ChatState};
+
+interface TalkValue {
+  overview: UseOverview;
+  load: TalkLoad;
+  retryLoad: () => void;
+  tab: TalkTab;
+  setTab: (t: TalkTab) => void;
+  /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框（只給下一個掛上的輸入框一次） */
+  markJustSaved: () => void;
+}
+
+interface ChatValue {
+  /** 沒有可用的 thread 時是 null */
+  chat: AgentChat | null;
+  chartId: string | null;
+  chart: ChartDto;
+  board: BoardState;
+  setBoard: Dispatch<SetStateAction<BoardState>>;
+  quota: QuotaState;
+  draft: string;
+  setDraft: (v: string) => void;
+  ask: Ask | null;
+  /** 輸入框掛上時問一次：要不要搶焦點。回 true 之後就清掉（跨 60rem 重掛不再搶） */
+  takeComposerFocus: () => boolean;
+}
+
+const TalkCtx = createContext<TalkValue | null>(null);
+const ChatCtx = createContext<ChatValue | null>(null);
+
+export function useTalk(): TalkValue {
+  const v = useContext(TalkCtx);
+  if (!v) throw new Error('useTalk 必須在 TalkProvider 內使用');
+  return v;
+}
+
+export function useChat(): ChatValue {
+  const v = useContext(ChatCtx);
+  if (!v) throw new Error('useChat 必須在 ChatScope（TalkProvider 會包一層）內使用');
+  return v;
+}
+
+/** 這張已保存的盤最近的一段對話；沒有就開新的 thread。chartId 是 null 時不載入 */
+function useSavedConversation(chartId: string | null): {load: TalkLoad; retry: () => void} {
+  const [load, setLoad] = useState<TalkLoad>({kind: chartId === null ? 'none' : 'loading'});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (chartId === null) {
+      setLoad({kind: 'none'});
+      return;
+    }
+    const ac = new AbortController();
+    void (async () => {
+      setLoad({kind: 'loading'});
+      const list = await listConversations(chartId, {signal: ac.signal});
+      if (list.kind !== 'response') return setLoad({kind: 'failed'});
+      // 後端依最近更新排序；只接得上經由 AI 端點建立的對話（有 threadId 的）
+      const latest = list.response.find((c) => c.threadId !== null);
+      if (!latest) return setLoad({kind: 'ready', threadId: crypto.randomUUID(), initial: emptyChat()});
+      const conv = await getConversation(latest.id, {signal: ac.signal});
+      if (conv.kind !== 'response' || conv.response.threadId === null) return setLoad({kind: 'failed'});
+      setLoad({kind: 'ready', threadId: conv.response.threadId, initial: chatFromConversation(conv.response.messages, conv.response.pendingInterrupts, conv.response.activities)});
+    })().catch((err: unknown) => {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) throw err;
+    });
+    return () => ac.abort();
+  }, [chartId, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return {load, retry};
+}
+
+interface TalkProviderProps {
+  session: ChartSession;
+  board: BoardState;
+  setBoard: Dispatch<SetStateAction<BoardState>>;
+  children: ReactNode;
+}
+
+export function TalkProvider({session, board, setBoard, children}: TalkProviderProps) {
+  const {auth} = useAuth();
+  const signedIn = auth.kind === 'loading' ? null : auth.kind === 'signed-in';
+  const overview = useOverview({session, signedIn});
+  const savedId = session.saved?.id ?? null;
+  const {load, retry} = useSavedConversation(auth.kind === 'signed-in' ? savedId : null);
+  const [tab, setTab] = useState<TalkTab>(DEFAULT_TALK_TAB);
+  const justSaved = useRef(false);
+  const markJustSaved = useCallback(() => {
+    justSaved.current = true;
+  }, []);
+  const takeComposerFocus = useCallback(() => {
+    const v = justSaved.current;
+    justSaved.current = false;
+    return v;
+  }, []);
+  const onAsked = useCallback(() => setTab('ask'), []);
+  const value = useMemo<TalkValue>(() => ({overview, load, retryLoad: retry, tab, setTab, markJustSaved}), [overview, load, retry, tab, markJustSaved]);
+  const ready = load.kind === 'ready' ? load : null;
+  return (
+    <TalkCtx.Provider value={value}>
+      <ChatScope
+        chartId={savedId}
+        threadId={ready?.threadId ?? null}
+        initial={ready?.initial ?? EMPTY}
+        chart={session.chart}
+        board={board}
+        setBoard={setBoard}
+        onAsked={onAsked}
+        takeComposerFocus={takeComposerFocus}
+      >
+        {children}
+      </ChatScope>
+    </TalkCtx.Provider>
+  );
+}
+
+const EMPTY = emptyChat();
+/** 還沒有 thread 時給 useAgentChat 的佔位 id（hook 要無條件呼叫）；這時 chat 與 ask 都是 null，送不出任何一輪 */
+const NO_THREAD = '';
+
+interface ChatScopeProps {
+  chartId: string | null;
+  threadId: string | null;
+  initial: ChatState;
+  chart: ChartDto;
+  board: BoardState;
+  setBoard: Dispatch<SetStateAction<BoardState>>;
+  /** 經 ask（總覽的追問）送出之後：TalkProvider 用它把分頁切到「問 AI」 */
+  onAsked?: () => void;
+  takeComposerFocus?: () => boolean;
+  children: ReactNode;
+}
+
+const never = () => false;
+
+/** 對話本身：useAgentChat、草稿、追問入口，以及最新一張小結卡 → 盤上的註記編號 */
+export function ChatScope({chartId, threadId, initial, chart, board, setBoard, onAsked, takeComposerFocus = never, children}: ChatScopeProps) {
+  const {quota, refreshQuota} = useAuth();
+  const live = chartId !== null && threadId !== null;
+  const agent = useAgentChat({chartId: chartId ?? NO_THREAD, threadId: live ? threadId : NO_THREAD, initial: live ? initial : EMPTY, board, setBoard, onSettled: refreshQuota});
+  const chat = live ? agent : null;
+  const [draft, setDraft] = useState('');
+  const items = chat?.state.items;
+  // 最新一張小結卡的宮位 → 盤上的註記編號（重整後 items 從對話紀錄還原，編號也跟著還原）
+  const cardPalaces = items ? latestCardPalaces(items) : null;
+  const cardKey = cardPalaces?.join(',') ?? null;
+  useEffect(() => {
+    if (cardPalaces !== null) setBoard((b) => setAnnotations(b, cardPalaces));
+    // 以內容比較（cardKey）
+  }, [cardKey, setBoard]);
+  const send = chat?.send;
+  const canAsk = chat?.state.phase === 'idle';
+  const ask = useMemo<Ask | null>(
+    () =>
+      send
+        ? {
+            send: (text: string) => {
+              send(text);
+              onAsked?.();
+            },
+            canAsk,
+          }
+        : null,
+    [send, canAsk, onAsked],
+  );
+  const value: ChatValue = {chat, chartId, chart, board, setBoard, quota, draft, setDraft, ask, takeComposerFocus};
+  return <ChatCtx.Provider value={value}>{children}</ChatCtx.Provider>;
+}

@@ -5,7 +5,9 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {computeChartResponseSchema, OVERVIEW_SECTIONS, toOverviewOperations} from '@ziwei/contracts';
 import type {OverviewOperations, OverviewResponse, OverviewSectionMeta, OverviewSectionSpec} from '@ziwei/contracts';
 import {parseOverview, sectionTitle} from '../src/a2ui/overview';
-import {AskBridgeProvider, useRegisterAsk} from '../src/overview/ask-bridge';
+import {ChatScope, TalkProvider, useChat} from '../src/agent/TalkProvider';
+import {emptyChat} from '../src/agent/chat-state';
+import type {ChatItem} from '../src/agent/chat-state';
 import {OverviewPanel} from '../src/overview/OverviewPanel';
 import {runOverview} from '../src/overview/run-overview';
 import {problemOf, resetAutoRanForTests} from '../src/overview/use-overview';
@@ -72,16 +74,24 @@ function stubApi(r: Routes): {calls: {method: string; url: string; body: unknown
   return {calls};
 }
 
-function Harness({session, withAsk}: {session: ChartSession; withAsk?: ((t: string) => void) | undefined}) {
+/** withAsk：在總覽外再包一層有 thread 的 ChatScope（等於對話面板可用），onItems 收到那個對話的紀錄 */
+function Harness({session, withAsk}: {session: ChartSession; withAsk?: ((items: readonly ChatItem[]) => void) | undefined}) {
+  const panel = <OverviewPanel session={session} board={defaultBoardState(CHART)} setBoard={() => {}} />;
   return (
-    <AskBridgeProvider>
-      {withAsk && <Registrar send={withAsk} />}
-      <OverviewPanel session={session} board={defaultBoardState(CHART)} setBoard={() => {}} />
-    </AskBridgeProvider>
+    <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
+      {withAsk ? (
+        <ChatScope chartId="c1" threadId="t" initial={emptyChat()} chart={CHART} board={defaultBoardState(CHART)} setBoard={() => {}}>
+          <Items onItems={withAsk} />
+          {panel}
+        </ChatScope>
+      ) : (
+        panel
+      )}
+    </TalkProvider>
   );
 }
-function Registrar({send}: {send: (t: string) => void}) {
-  useRegisterAsk(send, true);
+function Items({onItems}: {onItems: (items: readonly ChatItem[]) => void}) {
+  onItems(useChat().chat?.state.items ?? []);
   return null;
 }
 
@@ -248,7 +258,8 @@ describe('OverviewPanel', () => {
 
   it('追問：沒有對話面板時停用；有登記時按下去送出固定的那句話', async () => {
     stubApi({});
-    const send = vi.fn();
+    let items: readonly ChatItem[] = [];
+    const send = (seen: readonly ChatItem[]) => (items = seen);
     const {unmount} = render(<Harness session={anonSession} />);
     await waitFor(() => expect(screen.getAllByTestId(TID.overviewFollowUp)).toHaveLength(14));
     expect((screen.getAllByTestId(TID.overviewFollowUp)[0] as HTMLButtonElement).disabled).toBe(true);
@@ -256,7 +267,8 @@ describe('OverviewPanel', () => {
     render(<Harness session={anonSession} withAsk={send} />);
     await waitFor(() => expect((screen.getAllByTestId(TID.overviewFollowUp)[0] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getAllByTestId(TID.overviewFollowUp)[0]!);
-    expect(send).toHaveBeenCalledWith('這張盤整體的格局重點是什麼？');
+    // 追問直接送進對話（ChatScope 的 ask → useAgentChat.send）：對話紀錄多出使用者說的那一句
+    await waitFor(() => expect(items.filter((i) => i.kind === 'user').map((i) => (i.kind === 'user' ? i.text : ''))).toEqual(['這張盤整體的格局重點是什麼？']));
   });
 
   it('卸載重掛（視窗跨過窄版門檻時桌機欄與手機抽屜互換）：同一張盤在這個分頁只自動送一次 run', async () => {

@@ -1,11 +1,11 @@
 // 對話的 React 綁定：reducer（chat-state.ts）＋ 一輪一輪的 HttpAgent（run-turn.ts）＋ 共享狀態合併到命盤（ui-state.ts）。
-// 換 thread（換命盤或開新對話）時，呼叫端用 key 讓這個 hook 整個重來。
+// 換 thread（例如對話紀錄載入完成）時，hook 自己把狀態換成新的 initial、取消舊 thread 進行中的那一輪（見下方 owner）。
 //
 // 指盤的節奏（P7-W8）：後端在一次模型回應裡呼叫的幾個指盤工具是一起執行的，它們的 STATE_DELTA 在同一毫秒到達
 // （真閘道實測：聚焦與三方四正兩個 delta 相差 0 ms，解讀文字在約 6 秒後才整段送到）。照到達的時間套上去，
 // 盤面一次跳到最後的樣子，盤邊那一行也只看得到最後一步。所以 AI 的狀態變化排隊、每一步至少停留 POINTER_DWELL_MS
 // 才換下一步。這只調前端的節奏：事件與內容不動、不做假的分段；文字照到達的時間顯示。
-import {useCallback, useEffect, useReducer, useRef} from 'react';
+import {useCallback, useEffect, useReducer, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {markMove} from '../chart/board-state';
 import type {BoardState} from '../chart/board-state';
@@ -91,7 +91,16 @@ export interface AgentChat {
 }
 
 export function useAgentChat({chartId, threadId, initial, board, setBoard, onSettled, dwellMs = POINTER_DWELL_MS}: AgentChatOptions): AgentChat {
-  const [state, dispatch] = useReducer(chatReducer, initial);
+  const [reduced, dispatch] = useReducer(chatReducer, initial);
+  // 換 thread：在 render 中把狀態換成新 thread 的 initial（React「依 props 調整 state」的作法），不靠 key 重掛。
+  // 對話狀態住在 TalkProvider（解讀欄之上），重掛 provider 會連帶重掛整個命盤頁；實際上只會從「還沒有 thread」換到載入好的那一個。
+  const [owner, setOwner] = useState(threadId);
+  let state = reduced;
+  if (owner !== threadId) {
+    setOwner(threadId);
+    dispatch({type: 'reset', state: initial});
+    state = initial;
+  }
   const stateRef = useRef(state);
   stateRef.current = state;
   const boardRef = useRef(board);
@@ -106,13 +115,14 @@ export function useAgentChat({chartId, threadId, initial, board, setBoard, onSet
   }
   const pacer = pacerRef.current;
 
-  // 離開畫面就取消進行中的那一輪（後端偵測到斷線會中止閘道請求、不寫半截回答）
+  // 離開畫面或換 thread 就取消進行中的那一輪（後端偵測到斷線會中止閘道請求、不寫半截回答），還沒播完的指盤也丟掉
   useEffect(
     () => () => {
       turnRef.current?.cancel();
+      turnRef.current = null;
       pacerRef.current?.dispose();
     },
-    [],
+    [threadId],
   );
 
   const begin = useCallback(

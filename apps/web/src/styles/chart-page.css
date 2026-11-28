@@ -528,3 +528,46 @@
     padding-block: var(--spacing-1);
   }
 }
+
+/* ---------- 盤與解讀欄之間的寬度把手（P8 W1-6） ----------
+   Astryx 預設的把手是 3px 淺灰藥丸：沒有 ResizeHandle 時整頁根本沒有把手；有也只是 --color-border 一條細灰，
+   不是水墨語彙。這裡用 children 換掉藥丸：紙色底、一圈清墨、中間三顆墨點的小握把，靜止就看得到，壓在那條淡墨分隔線上。
+   把手元素本身 0 寬（熱區 16px 由 Astryx 給）；握把 pointer-events: none，指標一律落在熱區，游標是 col-resize。 */
+.chart-page .talk-resize {
+  /* Layout 是 height="auto"：Astryx 給把手的 height: 100% 找不到有高度的父層，實測整條把手高度 0、熱區也是 0（點不到、拖不動）。
+     改成 flex 子項拉滿整列。權重靠 .chart-page 壓過 StyleX 的單一 class。 */
+  height: auto;
+  align-self: stretch;
+}
+.talk-grip {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  transform: translate(-50%, -50%);
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-10);
+  box-sizing: border-box;
+  border: 1px solid var(--ziwei-ink-4);
+  border-radius: 2px;
+  background-color: var(--ziwei-paper);
+  /* 三顆墨點：用漸層畫，不用偽元素 */
+  background-image: radial-gradient(circle, var(--ziwei-ink-3) 1.25px, transparent 1.75px);
+  background-size: 100% 33.34%;
+  background-repeat: repeat-y;
+  background-position: center top;
+  pointer-events: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+.talk-resize:hover .talk-grip,
+.talk-resize[data-resizing] .talk-grip {
+  border-color: var(--ziwei-ink-1);
+}
+.talk-resize:focus-visible .talk-grip {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-grip {
+    transition: none;
+  }
+}

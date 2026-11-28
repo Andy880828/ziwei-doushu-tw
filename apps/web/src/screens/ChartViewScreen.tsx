@@ -4,7 +4,7 @@ import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Layout, LayoutPanel} from '@astryxdesign/core/Layout';
-import {useResizable} from '@astryxdesign/core/Resizable';
+import {ResizeHandle, useResizable} from '@astryxdesign/core/Resizable';
 import {Text} from '@astryxdesign/core/Text';
 import {SIHUA} from '@ziwei/domain';
 import type {BranchId, PalaceId} from '@ziwei/domain';
@@ -170,6 +170,39 @@ function talkDefaultWidth(): number {
   return Math.round(Math.min(480, Math.max(340, window.innerWidth * 0.27)));
 }
 
+/** 解讀欄寬度的下限：340 的預設寬再窄一點仍放得下約 18 個中文字一行 */
+const TALK_MIN_WIDTH = 320;
+/**
+ * 解讀欄拉到最寬時，左欄的盤至少要有的邊長。盤的邊長是 min(欄寬, 100dvh - --chart-chrome 12.5rem)：
+ * 矮視窗（600px 高，筆電縮放或橫放的小平板常見）下 600 - 200 = 400，欄寬低於它盤就會被擠成比高度還小的方塊、字糊在一起。
+ */
+const MIN_BOARD_PX = 400;
+/** 左欄盤以外的橫向固定占用：頁面左右留白、左欄右緣 16、解讀欄左內距 20、分隔線與把手熱區，量到約 96，取 100 */
+const TALK_CHROME_PX = 100;
+/** .chart-page 的 max-width（120rem）：視窗比它寬時，多出來的是左右留白，不是欄寬可以用的空間 */
+const PAGE_MAX_PX = 1920;
+/** 滑鼠停上去的說明。ResizeHandle 的型別沒開放 title，但它會把其餘屬性展開到根 div，所以用物件展開帶進去 */
+const TALK_RESIZE_HINT = {title: '拖曳調整寬度，按兩下回到預設'} as object;
+/** localStorage 鍵（Astryx 會加 astryx-resizable: 前綴）：記住寬度與收合狀態 */
+export const TALK_AUTOSAVE_ID = 'ziwei-talk-width';
+
+/** 解讀欄的上限：max(640px, 50vw)，但永遠讓盤保有 MIN_BOARD_PX（窄視窗時這條優先，下限 TALK_MIN_WIDTH） */
+export function talkMaxWidth(viewportWidth: number): number {
+  const wanted = Math.max(640, viewportWidth * 0.5);
+  const keepBoard = Math.min(viewportWidth, PAGE_MAX_PX) - MIN_BOARD_PX - TALK_CHROME_PX;
+  return Math.round(Math.max(TALK_MIN_WIDTH, Math.min(wanted, keepBoard)));
+}
+
+function useViewportWidth(): number {
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return w;
+}
+
 function useIsNarrow(): boolean {
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
   useEffect(() => {
@@ -296,7 +329,11 @@ function ChartView({session}: {session: ChartSession}) {
   const pendingIds = new Set(reveal.steps.filter((_, i) => i > reveal.state.step).map((s) => s.id));
   const detailBranch = board.focusPalace === null ? chart.palaces.find((p) => p.isMing)!.branch : branchOf(chart, board.focusPalace);
   const narrow = useIsNarrow();
-  const rz = useResizable({defaultSize: talkDefaultWidth(), minSize: 320, maxSize: 640, collapsible: true});
+  const viewportWidth = useViewportWidth();
+  const talkMax = talkMaxWidth(viewportWidth);
+  const rz = useResizable({defaultSize: Math.min(talkDefaultWidth(), talkMax), minSize: TALK_MIN_WIDTH, maxSize: talkMax, collapsible: true, autoSaveId: TALK_AUTOSAVE_ID});
+  // Astryx 的按兩下是收合／展開；這裡改成回到預設寬（收合鈕另有「收起」）
+  const resetTalkWidth = useCallback(() => rz.resize(Math.min(talkDefaultWidth(), talkMaxWidth(window.innerWidth))), [rz]);
   const [sheetOpen, setSheetOpen] = useState(true);
   const [stop, setStop] = useState(0);
   const bannerHeight = useBannerHeight();
@@ -393,11 +430,26 @@ function ChartView({session}: {session: ChartSession}) {
               </div>
             }
             end={
-              <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
-                <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
-                  <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
-                </div>
-              </LayoutPanel>
+              <>
+                {/* Astryx 的 LayoutPanel 只管寬度、不畫把手（實測整頁 0 個 separator）：把手要自己放在盤與欄之間。
+                    isReversed：欄在右邊，往左拖是變寬。把手本身 0 寬，熱區 16px；視覺是 .talk-grip（靜止就看得到） */}
+                <ResizeHandle
+                  resizable={rz}
+                  isReversed
+                  label="調整解讀欄寬度"
+                  {...TALK_RESIZE_HINT}
+                  className="talk-resize"
+                  data-testid={TID.talkResize}
+                  onDoubleClick={resetTalkWidth}
+                >
+                  <span className="talk-grip" aria-hidden="true" />
+                </ResizeHandle>
+                <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
+                  <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
+                    <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
+                  </div>
+                </LayoutPanel>
+              </>
             }
           />
         )}

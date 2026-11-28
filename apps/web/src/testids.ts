@@ -125,6 +125,8 @@ export const TID = {
   overviewQuoteSources: 'overview-quote-sources',
   /** 解讀欄字級的作用範圍（W1-5；data-text-size：md／lg／xl）。display: contents，只負責重新指派字級 token */
   talkScale: 'talk-scale',
+  /** 盤與解讀欄之間的寬度把手（role=separator；拖曳、方向鍵、按兩下回預設寬） */
+  talkResize: 'talk-resize',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

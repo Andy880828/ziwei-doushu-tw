@@ -493,4 +493,58 @@ test.describe('匿名', () => {
     expect(await page.evaluate(() => localStorage.getItem('ziwei.talk-text-size'))).toBe('lg');
     await log.check(info);
   });
+  test('a9 解讀欄寬度把手（P8 W1-6）：靜止就在、拖到上限盤不被擠壞、鍵盤與按兩下、離開再回來寬度還在', async ({page}, info) => {
+    test.skip(info.project.name === 'mobile', '桌機欄的把手；手機是 BottomSheet');
+    const log = new ProblemLog(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    const sep = page.getByRole('separator', {name: '調整解讀欄寬度'});
+    const now = async () => Number(await sep.getAttribute('aria-valuenow'));
+    // 把手本身 0 寬（Playwright 判成不可見），看得到的是裡面的握把與 16px 熱區：量熱區的幾何
+    const hit = async () => (await sep.evaluate((el) => { const r = el.children[0]!.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; }));
+    const first = await hit();
+    expect(first.w, '熱區寬').toBeGreaterThanOrEqual(16);
+    expect(first.h, '熱區有高度（Layout auto 高度下曾經是 0）').toBeGreaterThan(300);
+    const start = await now();
+    expect(await sep.getAttribute('aria-valuemax')).toBe('640');
+    // 拖到最左：停在上限 640，盤至少 400 邊長
+    const y = 400;
+    await page.mouse.move(first.x + first.w / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(40, y, {steps: 12});
+    await page.mouse.up();
+    expect(await now()).toBe(640);
+    const board = (await page.getByRole('figure', {name: /十二宮命盤/}).boundingBox())!;
+    expect(Math.min(board.width, board.height), '盤的邊長').toBeGreaterThanOrEqual(400);
+    await shot(page, 'a9-talk-resize-max');
+    // 離開命盤頁再回來（頁面整個重新掛載；整頁重新整理會丟掉分頁內的命盤，沒辦法用它驗）：寬度還在（autoSaveId）
+    await page.getByRole('link', {name: '排盤', exact: true}).click();
+    await expect(page.getByRole('heading', {name: '排一張命盤', level: 1})).toBeVisible();
+    await page.getByRole('link', {name: '命盤', exact: true}).click();
+    await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
+    await expect(sep).toHaveAttribute('aria-valuenow', '640');
+    // 鍵盤：右鍵變窄、Home 到下限；按兩下回預設
+    await sep.focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await now()).toBe(630);
+    await page.keyboard.press('Home');
+    expect(await now()).toBe(320);
+    // Home 之後欄寬有過渡動畫：等欄真的量到 320 寬（aria-valuenow 比畫面先到），再量熱區位置
+    await expect.poll(async () => Math.round((await page.getByRole('region', {name: 'AI 解讀'}).boundingBox())!.width)).toBe(320);
+    // 欄寬到了之後把手還有一段滑動（transform）：每 200ms 量一次，連兩次位置相同才點
+    let again = await hit();
+    for (let i = 0; i < 15; i++) {
+      await page.waitForTimeout(200);
+      const next = await hit();
+      const settled = next.x === again.x;
+      again = next;
+      if (settled) break;
+    }
+    await page.mouse.dblclick(again.x + again.w / 2, y);
+    await expect.poll(now).toBe(start);
+    await log.check(info);
+  });
 });

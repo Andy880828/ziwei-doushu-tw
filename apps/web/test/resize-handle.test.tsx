@@ -63,6 +63,16 @@ describe('解讀欄寬度把手', () => {
     expect(handle().getAttribute('title')).toBe('拖曳調整寬度，按兩下回到預設');
   });
 
+  it('aria-valuetext 讀出寬度（W3-2a），跟著鍵盤調整；解讀欄外框是 complementary 並以標題命名', () => {
+    render(<ChartViewScreen />);
+    expect(handle().getAttribute('aria-valuetext')).toBe(`解讀欄寬 ${DEFAULT_W} px`);
+    key('ArrowLeft');
+    expect(handle().getAttribute('aria-valuetext')).toBe(`解讀欄寬 ${DEFAULT_W + 10} px`);
+    key('End');
+    expect(handle().getAttribute('aria-valuetext')).toBe(`解讀欄寬 ${MAX_W} px`);
+    expect(screen.getAllByRole('complementary').map((e) => e.getAttribute('aria-labelledby') ?? e.getAttribute('aria-label'))).toContain('talk-heading');
+  });
+
   it('方向鍵左變寬、右變窄；到上限與下限都停住', () => {
     render(<ChartViewScreen />);
     key('ArrowLeft');

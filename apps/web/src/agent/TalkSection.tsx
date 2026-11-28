@@ -203,8 +203,10 @@ export function TalkTabs({peek}: {peek?: {onPick: () => void}} = {}) {
           onClick={() => pick(t.id)}
           onKeyDown={(e) => onKeyDown(e, i)}
         >
-          {t.label}
-          {t.id === 'ask' && dot && <span className="talk-ask-dot" data-testid={TID.talkAskDot} data-state={dot} aria-hidden="true" />}
+          <span className="talk-tab-label">
+            {t.label}
+            {t.id === 'ask' && dot && <span className="talk-ask-dot" data-testid={TID.talkAskDot} data-state={dot} aria-hidden="true" />}
+          </span>
         </button>
       ))}
     </div>
@@ -270,7 +272,7 @@ const TEXT_SIZES: readonly {id: TalkTextSize; label: string}[] = [
  * 解讀字級：標題列上一顆小小的「Aa」，點了才彈出「標準／大／特大」三個單選（role=menu＋menuitemradio，目前值 aria-checked）。
  * 不用 Astryx 的 DropdownMenu：實測它約 24 KB gzip（AccountMenu 為此特地延遲載入），三個選項不值這個價錢；
  * 這裡用瀏覽器原生 popover（light dismiss、Esc 關閉都是原生），位置由 JS 依觸發鈕算（top layer 不吃祖先的定位）。
- * 鍵盤：開啟後焦點落在目前值，上下／Home／End 移動焦點，Enter／Space 選取並關閉；Esc 或選取後焦點回觸發鈕。
+ * 鍵盤：開啟後焦點落在目前值，上下／Home／End 移動焦點，Enter／Space 選取並關閉；Esc 或選取後焦點回觸發鈕（Esc 不再往上傳，sheet 不收）。
  * 選項字級固定標準字（popover 在 top layer，CSS 寫死 1rem，不跟著欄內字級放大）。
  */
 export function TalkTextSizeMenu() {
@@ -292,12 +294,30 @@ export function TalkTextSizeMenu() {
     m.style.insetBlockStart = `${r.bottom + 4}px`;
     m.style.insetInlineEnd = `${Math.max(8, document.documentElement.clientWidth - r.right)}px`;
   };
+  // Esc 只關選單、焦點回「Aa」（W3-2a）：手機 sheet 的 Esc 由 Astryx 的 layerStack 在 document 冒泡階段收，
+  // 它看到 defaultPrevented 就讓步。所以在 document 捕獲階段先處理：preventDefault 同時擋掉瀏覽器原生的 popover 關閉請求，選單自己關。
+  // 不掛在選單的 onKeyDown：選單剛開、焦點還沒移進去的那一瞬間（toggle 事件之前）按 Esc 不會經過選單。
+  // openRef 在 showPopover 之前同步設起來（open state 要等 toggle 事件）。
+  const openRef = useRef(false);
+  useEffect(() => {
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || !openRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      menu.current?.hidePopover();
+      // 瀏覽器關閉 popover 時會把焦點還給「開啟前的焦點」（sheet 或別的元素），不一定是「Aa」：明確放回
+      trigger.current?.focus();
+    };
+    document.addEventListener('keydown', onEsc, true);
+    return () => document.removeEventListener('keydown', onEsc, true);
+  }, []);
   const toggle = () => {
     const m = menu.current;
     if (!m) return;
     if (open) m.hidePopover();
     else {
       place();
+      openRef.current = true;
       m.showPopover();
     }
   };
@@ -329,8 +349,10 @@ export function TalkTextSizeMenu() {
         role="menu"
         aria-label="解讀字級"
         className="talk-textsize-menu"
+
         onToggle={(e) => {
           const isOpen = (e as unknown as {newState: string}).newState === 'open';
+          openRef.current = isOpen;
           setOpen(isOpen);
           if (isOpen) items.current.get(textSize)?.focus();
           // 關閉（Esc、點外面、選取）後焦點回觸發鈕；Safari 點按鈕不會給它焦點，所以不靠瀏覽器還原

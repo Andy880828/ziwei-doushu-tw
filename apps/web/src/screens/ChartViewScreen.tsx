@@ -138,8 +138,8 @@ function useKeepPalaceAboveSheet(narrow: boolean, stop: number, fullStop: number
       const above = SHEET_GAP_PX - r.top;
       const dy = above > 0 ? -above : below > 0 ? Math.min(below, r.top - SHEET_GAP_PX) : 0;
       if (dy === 0) return;
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollBy({top: dy, behavior: reduce ? 'auto' : 'smooth'});
+      // 一律瞬間捲（W3-2a）：sheet 是一幀跳到半高，頁面若 smooth 捲 330ms，被點的宮會先被蓋住再慢慢捲上來
+      window.scrollBy({top: dy, behavior: 'auto'});
     });
     return () => cancelAnimationFrame(raf);
   }, [narrow, stop, fullStop, branch]);
@@ -392,8 +392,9 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action, sheet
     const sc = scrollerOf(ref.current.parentElement ?? ref.current);
     const panel = document.getElementById(sectionPanelId('palace'));
     if (!sc || !panel) return;
-    const top = ref.current.querySelector<HTMLElement>('.talk-top');
-    const covered = top ? top.getBoundingClientRect().bottom - sc.getBoundingClientRect().top : 0;
+    const top = ref.current.querySelector<HTMLElement>(tid(TID.talkTop));
+    // 低矮視窗的頂不黏（position: static，隨內容捲走），沒有蓋住東西，不用讓出高度
+    const covered = top && getComputedStyle(top).position === 'sticky' ? top.getBoundingClientRect().bottom - sc.getBoundingClientRect().top : 0;
     sc.scrollTop += panel.getBoundingClientRect().top - sc.getBoundingClientRect().top - Math.max(0, covered);
   }, [palaceSeq]);
   if (sheet && peek && action) {
@@ -406,7 +407,7 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action, sheet
   return (
     <div className="talk-column" ref={ref}>
       <div className="talk-scale" data-testid={TID.talkScale} data-text-size={textSize}>
-        <div className="talk-top">
+        <div className="talk-top" data-testid={TID.talkTop}>
           <div className="talk-head">
             <Heading level={2} id="talk-heading">
               AI 解讀
@@ -502,7 +503,7 @@ function ChartView({session}: {session: ChartSession}) {
   return (
     // TalkProvider 在桌機欄／手機 sheet 分支之上（P8 W1-1）：分支互換時總覽的生成、對話與草稿不跟著卸載
     <TalkProvider session={session} board={board} setBoard={setBoard}>
-      <div className="page chart-page" data-narrow={narrow || undefined} data-kb={keyboardInset > 0 || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), '--kb-inset': `${keyboardInset}px`, ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
+      <div className="page chart-page" data-narrow={narrow || undefined} data-low={(narrow && lowViewport) || undefined} data-kb={keyboardInset > 0 || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), '--kb-inset': `${keyboardInset}px`, ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
         <h1 className="visually-hidden">命盤與解讀</h1>
         {narrow ? (
           <>
@@ -558,6 +559,7 @@ function ChartView({session}: {session: ChartSession}) {
                   isReversed
                   label="調整解讀欄寬度"
                   {...TALK_RESIZE_HINT}
+                  {...(rz.isCollapsed ? {} : {'aria-valuetext': `解讀欄寬 ${Math.round(Math.min(Math.max(rz.size, TALK_MIN_WIDTH), talkMax))} px`})}
                   className="talk-resize"
                   data-testid={TID.talkResize}
                   onDoubleClick={resetTalkWidth}
@@ -565,7 +567,7 @@ function ChartView({session}: {session: ChartSession}) {
                   <span className="talk-grip" aria-hidden="true" />
                 </ResizeHandle>
                 <LayoutPanel resizable={rz} label="AI 解讀" padding={0}>
-                  <div className="chart-talk" aria-labelledby="talk-heading" role="region" inert={rz.isCollapsed || undefined}>
+                  <div className="chart-talk" aria-labelledby="talk-heading" role="complementary" inert={rz.isCollapsed || undefined}>
                     <TalkColumn session={session} board={board} setBoard={setBoard} view={view} detailBranch={detailBranch} action={{label: '收起', onClick: rz.collapse, testId: TID.talkFold}} />
                   </div>
                 </LayoutPanel>

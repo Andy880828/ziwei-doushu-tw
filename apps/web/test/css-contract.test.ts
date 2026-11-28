@@ -139,3 +139,45 @@ describe('CSS 守門：解讀欄字級整組重新指派', () => {
     }
   });
 });
+
+/**
+ * ⑤ W3-2a 的兩條樣式契約（後果只有真瀏覽器量得到，所以掃靜態規則）：
+ *   a. 輸入框要跟解讀欄字級：不可替 .talk-composer 釘 font-size（釘成標準字級＝假旋鈕，特大時輸入字與送出鈕大小不一）。
+ *   b. 狀態點（問 AI 墨點 .talk-ask-dot、段落格 .ov-tab 的 ::after）一律絕對定位：出現與消失時字不位移（原本在行內，字會移 5–8px）。
+ */
+const POSITION_ABSOLUTE = /(^|;|\s)position\s*:\s*absolute\b/;
+function composerFontSize(css: string): string[] {
+  return rulesOf(css)
+    .filter((r) => /(^|;|\s)font-size\s*:/.test(r.body))
+    .flatMap((r) => r.selectors.filter((s) => /\.talk-composer(?![\w-])/.test(s)));
+}
+/** 狀態點的「共用外觀」規則（有 content 的 ::after，或 .talk-ask-dot 本身）裡沒有絕對定位的 */
+function inFlowDots(css: string): string[] {
+  return rulesOf(css)
+    .filter((r) => r.selectors.some((s) => s === '.talk-ask-dot' || /^\.ov-tab\[data-state='\w+'\]::after$/.test(s)))
+    .filter((r) => r.selectors.includes('.talk-ask-dot') || /(^|;|\s)content\s*:/.test(r.body))
+    .filter((r) => !POSITION_ABSOLUTE.test(r.body))
+    .map((r) => r.selectors.join(', '));
+}
+
+describe('CSS 守門：W3-2a 輸入框字級與狀態點', () => {
+  const talk = readFileSync(join(STYLES, 'talk.css'), 'utf8');
+  const overview = readFileSync(join(STYLES, 'overview.css'), 'utf8');
+
+  it('偵測規則自身的正反例', () => {
+    expect(composerFontSize('.talk-composer-bar .talk-composer { font-size: 1rem; }')).toHaveLength(1);
+    expect(composerFontSize('.talk-composer-bar .talk-composer > div { border: 0; }\n.talk-composer-bar { font-size: 1rem }\n.talk-composer-x { font-size: 1px }')).toEqual([]);
+    expect(inFlowDots('.talk-ask-dot { display: inline-block; }')).toHaveLength(1);
+    expect(inFlowDots(".ov-tab[data-state='pending']::after,\n.ov-tab[data-state='failed']::after { content: ''; display: inline-block; }")).toHaveLength(1);
+    expect(inFlowDots(".talk-ask-dot { position: absolute; }\n.ov-tab[data-state='pending']::after,\n.ov-tab[data-state='failed']::after { content: ''; position: absolute; }")).toEqual([]);
+    expect(inFlowDots(".ov-tab[data-state='failed']::after { inline-size: 1px; }")).toEqual([]);
+  });
+
+  it('輸入框沒有釘字級；問 AI 墨點與 .ov-tab 狀態點都是絕對定位（空跑防護：規則掃得到）', () => {
+    expect(rulesOf(talk).some((r) => r.selectors.includes('.talk-ask-dot'))).toBe(true);
+    expect(rulesOf(overview).some((r) => r.selectors.some((s) => /^\.ov-tab\[data-state='\w+'\]::after$/.test(s)) && /content\s*:/.test(r.body))).toBe(true);
+    expect(composerFontSize(talk)).toEqual([]);
+    expect(inFlowDots(talk)).toEqual([]);
+    expect(inFlowDots(overview)).toEqual([]);
+  });
+});

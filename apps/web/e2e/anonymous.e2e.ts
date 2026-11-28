@@ -322,7 +322,7 @@ test.describe('匿名', () => {
     // 八格都在視窗與欄內、不橫向捲動：1280 寬（欄約 346）與 1000 寬（欄夾到下限 340）
     for (const width of [1280, 1000]) {
       await page.setViewportSize({width, height: 800});
-      const col = page.getByRole('region', {name: 'AI 解讀'});
+      const col = page.getByRole('complementary', {name: 'AI 解讀'});
       const colBox = (await col.boundingBox())!;
       expect(colBox.width, `${width} 寬時欄寬`).toBeGreaterThanOrEqual(320);
       for (const c of await cells.all()) {
@@ -450,6 +450,9 @@ test.describe('匿名', () => {
       fact: await fontSize(page.getByTestId(TID.overviewFact).first()),
       cell: await fontSize(cells.first()),
       button: await fontSize(page.getByRole('button', {name: '收起'}).first()),
+      // W3-2a：輸入框與送出鈕也跟著字級（原本釘標準字級是假旋鈕）
+      input: await fontSize(page.getByTestId(TID.talkComposer).locator('[contenteditable]')),
+      send: await fontSize(page.getByTestId(TID.talkComposer).getByRole('button', {name: '送出'})),
     });
     const sizes: Record<string, Awaited<ReturnType<typeof probes>>> = {};
     for (const [key, name] of [['md', '標準'], ['lg', '大'], ['xl', '特大']] as const) {
@@ -470,6 +473,9 @@ test.describe('匿名', () => {
       expect(sizes['lg']![k] / sizes['md']![k], `${k}：大 / 標準`).toBeCloseTo(1.2, 1);
       expect(sizes['xl']![k] / sizes['md']![k], `${k}：特大 / 標準`).toBeCloseTo(1.44, 1);
     }
+    // 輸入框的比例要更嚴（±0.02）：標準＝1、大＝1.2、特大＝1.44（送出鈕吃 --font-size-sm，字級階梯取整後是 1.23，只在上面的迴圈守 ±0.05）
+    expect(Math.abs(sizes['lg']!.input / sizes['md']!.input - 1.2), '輸入框：大 / 標準').toBeLessThanOrEqual(0.02);
+    expect(Math.abs(sizes['xl']!.input / sizes['md']!.input - 1.44), '輸入框：特大 / 標準').toBeLessThanOrEqual(0.02);
 
     // 範圍：欄外的字級不跟著變（盤上主星、頁首）
     const outside = () => page.evaluate(() => [document.querySelector('[role="figure"]'), document.querySelector('header, [role="banner"]')].map((el) => (el ? getComputedStyle(el.querySelector('*') ?? el).fontSize : '')));
@@ -479,7 +485,7 @@ test.describe('匿名', () => {
     expect(await outside(), '欄外字級不隨解讀字級變').toEqual(outsideMd);
 
     // 三字級 × 欄寬：欄寬由 Astryx LayoutPanel 的 --x-width（useResizable 的輸出）決定，直接設那個變數即等同拖到該寬（minSize 320、maxSize 640 之內）
-    const col = page.getByRole('region', {name: 'AI 解讀'});
+    const col = page.getByRole('complementary', {name: 'AI 解讀'});
     const setWidth = async (target: number) => {
       await col.evaluate((el, w) => (el.parentElement as HTMLElement).style.setProperty('--x-width', `${w}px`), target);
       await expect.poll(async () => Math.round((await col.boundingBox())!.width)).toBe(target);
@@ -574,7 +580,7 @@ test.describe('匿名', () => {
     const selected = async () => page.evaluate(() => window.getSelection()?.toString() ?? '');
     // 不選字由 Astryx 負責：拖曳期間 resizeGesture 把 document.body.style.userSelect 設成 none、放開還原（W1-7 查過，本專案不另寫）。
     // 這裡守住它：升級 Astryx 或誰覆寫掉了，拖曳中解讀欄的 computed user-select 就不是 none（欄是 body 的後代，會繼承）
-    const userSelect = () => page.getByRole('region', {name: 'AI 解讀'}).evaluate((el) => getComputedStyle(el).userSelect);
+    const userSelect = () => page.getByRole('complementary', {name: 'AI 解讀'}).evaluate((el) => getComputedStyle(el).userSelect);
     await page.mouse.move(first.x + first.w / 2 + 200, y, {steps: 8}); // 往右掃過解讀欄的文字
     expect(await userSelect(), '拖曳中頁面不可選字').toBe('none');
     expect(await selected(), '拖曳中不選字').toBe('');
@@ -642,7 +648,7 @@ test.describe('匿名', () => {
     await page.keyboard.press('Home');
     expect(await now()).toBe(320);
     // Home 之後欄寬有過渡動畫：等欄真的量到 320 寬（aria-valuenow 比畫面先到），再量熱區位置
-    await expect.poll(async () => Math.round((await page.getByRole('region', {name: 'AI 解讀'}).boundingBox())!.width)).toBe(320);
+    await expect.poll(async () => Math.round((await page.getByRole('complementary', {name: 'AI 解讀'}).boundingBox())!.width)).toBe(320);
     // 欄寬到了之後把手還有一段滑動（transform）：每 200ms 量一次，連兩次位置相同才點
     let again = await hit();
     for (let i = 0; i < 15; i++) {
@@ -955,7 +961,7 @@ test.describe('匿名', () => {
       const twoCol = expectedTwoColumn(w, h);
       if (twoCol) {
         await expect(expand, `${tag} 應是兩欄（沒有 sheet 的展開鈕）`).toHaveCount(0);
-        await expect(page.getByRole('region', {name: 'AI 解讀'}), `${tag} 解讀欄在`).toBeVisible();
+        await expect(page.getByRole('complementary', {name: 'AI 解讀'}), `${tag} 解讀欄在`).toBeVisible();
         const boardW = (await page.getByRole('figure', {name: /十二宮命盤/}).boundingBox())!.width;
         expect(boardW, `${tag} 兩欄的盤寬`).toBeGreaterThanOrEqual(MIN_BOARD_PX);
         // 時間軸：相鄰兩段的宮名字之間要有空隙（1024×768 在 W2-2 之前是「田宅宮福德宮」黏成一串）；放不下時可橫向捲動、但不撐出整頁（下面的溢出斷言）
@@ -974,7 +980,7 @@ test.describe('匿名', () => {
         expect(axis.gap, `${tag} 相鄰宮名之間的空隙（px）`).toBeGreaterThanOrEqual(6);
         measured.push(`${tag} 兩欄 盤寬 ${Math.round(boardW)}、宮名間隙 ${axis.gap}、時間軸${axis.scrolls ? '橫捲' : '放得下'}`);
       } else {
-        await expect(page.getByRole('region', {name: 'AI 解讀'}), `${tag} 應是 sheet（沒有常駐的解讀欄）`).toHaveCount(0);
+        await expect(page.getByRole('complementary', {name: 'AI 解讀'}), `${tag} 應是 sheet（沒有常駐的解讀欄）`).toHaveCount(0);
         // 收起那一格 → 展開（低矮視窗直接全高，其餘半高）
         await page.evaluate(() => scrollTo(0, 0));
         const shrink = page.getByRole('button', {name: '收起', exact: true});
@@ -1042,6 +1048,61 @@ test.describe('匿名', () => {
     await page.getByRole('button', {name: '解讀字級'}).click();
     await expect(page.getByRole('menuitemradio', {name: /特大/})).toBeVisible();
     await check('半高·字級選單', 'sheet', 9);
+    await log.check(info);
+  });
+  test('a15 手機 sheet 的互動修正（W3-2a）：字級選單 Esc 只關選單；橫向手機 844×390 頂不黏、可讀區變大；半高底部只剩一條線', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', '手機專案（觸控）');
+    const log = new ProblemLog(page);
+    await mobileChart(page, {width: 390, height: 844});
+    await page.getByRole('figure', {name: /十二宮命盤/}).getByRole('region', {name: /^事業宮/}).click();
+    const sheet = page.getByRole('dialog', {name: 'AI 解讀'});
+    const aa = page.getByRole('button', {name: '解讀字級'});
+    const menu = page.getByRole('menu', {name: '解讀字級'});
+    // 13：Esc 只關選單、焦點回「Aa」，sheet 不收；選單關著再按 Esc 才收 sheet
+    await aa.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(aa).toBeFocused();
+    await expect(sheet).toBeVisible();
+    // 24：半高 sheet 底部（最後一格內容與輸入框之間）不再疊三條線：輸入框列上緣之上 40px 內只有輸入框列自己的一條
+    const lines = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="talk-composer"]')!.getBoundingClientRect();
+      let n = 0;
+      for (const el of document.querySelectorAll('dialog *')) {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (r.height === 0) continue;
+        if (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none' && r.bottom > bar.top - 40 && r.bottom <= bar.top) n++;
+        if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && r.top > bar.top - 40 && r.top <= bar.top + 1 && el !== document.querySelector('[data-testid="talk-composer"]')) n++;
+      }
+      return n;
+    });
+    expect(lines, '輸入框列上方 40px 內的橫線（不含輸入框列自己的上緣）').toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    // 3：橫向手機（高 < 500）全高 sheet 的頂不黏：往下捲後分頁列捲走；可讀區（可捲區扣黏住的頂與輸入框）比黏住時大
+    await mobileChart(page, {width: 844, height: 390});
+    await page.getByRole('button', {name: '展開', exact: true}).click();
+    await expect(page.getByRole('tablist', {name: '解讀欄'})).toBeVisible();
+    const measure = () =>
+      page.evaluate(() => {
+        const sc = document.querySelector('[role="group"]') as HTMLElement;
+        const top = document.querySelector('[data-testid="talk-top"]') as HTMLElement;
+        const bar = document.querySelector('[data-testid="talk-composer"]') as HTMLElement;
+        const sticky = getComputedStyle(top).position === 'sticky';
+        return {sticky, readable: Math.round(sc.clientHeight - (sticky ? top.getBoundingClientRect().height : 0) - bar.getBoundingClientRect().height), scroll: sc.scrollHeight - sc.clientHeight};
+      });
+    const after = await measure();
+    info.annotations.push({type: 'low-viewport', description: `after ${JSON.stringify(after)}`});
+    expect(after.sticky, '矮視窗頂不黏').toBe(false);
+    // 對照：把黏住加回去（舊行為）量到的可讀區；新的必須明顯變大（W3-2a 前 155px、後 255px）
+    await page.addStyleTag({content: '[data-low] [data-testid="talk-top"]{position:sticky !important}'});
+    const before = await measure();
+    info.annotations.push({type: 'low-viewport', description: `before(sticky) ${JSON.stringify(before)}`});
+    expect(before.sticky).toBe(true);
+    expect(after.readable - before.readable, '可讀區變大（px）').toBeGreaterThanOrEqual(80);
     await log.check(info);
   });
 

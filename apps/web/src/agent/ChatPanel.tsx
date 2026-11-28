@@ -16,6 +16,7 @@ import type {PalaceId, PalaceNamingId} from '@ziwei/domain';
 import {SummaryCardView, lightMarkdown} from '../a2ui/SummaryCardView';
 import {parseSummaryCard} from '../a2ui/summary-card';
 import {focusPalace} from '../chart/board-state';
+import {SHEET_QUERY} from '../chart/layout-query';
 import {aiBlockedText} from '../api/account';
 import {failureText} from './chat-state';
 import type {Answer, ChatFailure, ChatItem, Segment} from './chat-state';
@@ -218,6 +219,15 @@ function ItemView({item, env, canAnswer, onAnswer}: {item: ChatItem; env: CardEn
   );
 }
 
+/** 要使用者去找管理員、等開通或改變什麼的提示（warning 類）：沒有色塊與框，次要字色加一條淡墨線（W3-2a；整頁沒有卡片框） */
+function TalkNotice({children}: {children: string}) {
+  return (
+    <p className="talk-notice" data-testid={TID.chatBanner} role="status">
+      {children}
+    </p>
+  );
+}
+
 /**
  * 對話紀錄（P8 W1-1 由 ChatPanel 拆出）：童限提示、紀錄（起手問題、回答、反問、小結卡）、進行中的墨點、報讀器進度、橫幅。
  * 它自己不捲動：捲動容器是「問 AI」面板（TalkSection 的 AskPanel，欄內唯一的捲動容器）；這裡只讀 useChat() 的狀態。
@@ -249,8 +259,13 @@ export function ChatThread() {
       <p className="visually-hidden" role="status" data-testid={TID.talkProgress}>
         {progressText(list, running, chart.palaceNaming)}
       </p>
-      {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `錯誤代碼（回報問題時請附上）：${failure.code}` : undefined} />}
-      {!failure && quotaHint && <Banner data-testid={TID.chatBanner} status="warning" title={quotaHint} />}
+      {failure &&
+        (FAILURE_TONE[failure.kind] === 'warning' ? (
+          <TalkNotice>{failureText(failure)}</TalkNotice>
+        ) : (
+          <Banner data-testid={TID.chatBanner} status="error" title={failureText(failure)} description={failure.kind === 'run-error' ? `錯誤代碼（回報問題時請附上）：${failure.code}` : undefined} />
+        ))}
+      {!failure && quotaHint && <TalkNotice>{quotaHint}</TalkNotice>}
     </div>
   );
 }
@@ -297,6 +312,22 @@ function BlockedComposer() {
 const noop = () => {};
 
 /**
+ * 剛保存命盤、保存列消失後焦點要去哪（W3-2a）：
+ *   兩欄（桌機）→ 輸入框，接著就能問；
+ *   sheet（手機）→ 目前選中的大分頁。聚焦輸入框會讓 sheet 升到全高並彈出螢幕鍵盤（ChartViewScreen 的 onFocusCapture），
+ *   使用者才剛按完保存，不該被鍵盤蓋掉剛出現的總覽。
+ * from＝輸入框列裡的任一元素（送出鈕）。
+ */
+export function focusAfterSave(from: Element | null): void {
+  if (!from) return;
+  if (window.matchMedia(SHEET_QUERY).matches) {
+    from.closest('.talk-column')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    return;
+  }
+  from.closest('.talk-composer')?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+}
+
+/**
  * 欄底固定的輸入框（P8 W1-1 由 ChatPanel 拆出、W1-2 搬到欄底）：不在任何捲動容器裡，兩個分頁下都看得到。
  * 在「看解讀」送出 → 經 ask 切到「問 AI」並捲到底。草稿在 ChatScope，跨兩欄/sheet 斷點 重掛也還在。
  * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨兩欄/sheet 斷點 重掛都不搶）。
@@ -306,7 +337,7 @@ function ActiveComposer({chat}: {chat: AgentChat}) {
   // ChatComposer 不收 ref：從自己畫的送出鈕往上找到輸入框（不多包一層 DOM，畫面不變）
   const sendRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (takeComposerFocus()) sendRef.current?.closest('.talk-composer')?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+    if (takeComposerFocus()) focusAfterSave(sendRef.current);
     // 只在掛上（有對話可用）時問一次
   }, []);
   const {phase} = chat.state;

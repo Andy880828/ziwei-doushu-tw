@@ -321,13 +321,25 @@ describe('保存列（W1-3）：已登入、命盤還沒保存', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('保存成功：保存列消失、焦點到輸入框、總覽開始寫（段落格出現寫作中的墨點）', async () => {
+  it('保存成功（兩欄）：保存列消失、焦點到輸入框、總覽開始寫（段落格出現寫作中的墨點）', async () => {
+    setNarrow(false);
     renderPage(UNSAVED);
     fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
     await waitFor(() => expect(bar()).toBeNull());
     await waitFor(() => expect(composer().contains(document.activeElement) || composer() === document.activeElement).toBe(true));
     await waitFor(() => expect(count(isOverviewRun)).toBe(1));
     await waitFor(() => expect(screen.getAllByRole('tab').some((t) => t.getAttribute('data-state') === 'pending')).toBe(true));
+  });
+
+  it('保存成功（手機 sheet，W3-2a）：焦點不進輸入框（否則 sheet 升全高、鍵盤彈出），改放在目前選中的大分頁；sheet 高度不變', async () => {
+    renderPage(UNSAVED);
+    const heightBefore = (screen.getByRole('heading', {name: '命盤與解讀', level: 1}).parentElement as HTMLElement).style.getPropertyValue('--sheet-space');
+    fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
+    await waitFor(() => expect(bar()).toBeNull());
+    await waitFor(() => expect(composer().getAttribute('contenteditable')).toBe('true'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', {name: '看解讀'})));
+    expect(composer().contains(document.activeElement)).toBe(false);
+    expect((screen.getByRole('heading', {name: '命盤與解讀', level: 1}).parentElement as HTMLElement).style.getPropertyValue('--sheet-space')).toBe(heightBefore);
   });
 
   it('已保存：沒有保存列', async () => {
@@ -488,6 +500,18 @@ describe('解讀欄字級（W1-5）', () => {
     expect(scale().getAttribute('data-text-size')).toBe('xl');
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it('手機 sheet 裡字級選單按 Esc（W3-2a）：只關選單、焦點回「Aa」，sheet 不收', async () => {
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    open();
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(radio('標準'), {key: 'Escape'});
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger());
+    expect(screen.getByRole('dialog', {name: 'AI 解讀'})).toBeTruthy();
+    // 選單沒開時的 Esc 照舊由 sheet 收（上面「關掉手機 sheet」那條）
   });
 
   it('跨過兩欄/sheet 斷點 欄重掛：字級偏好不丟（狀態在 TalkProvider）', async () => {

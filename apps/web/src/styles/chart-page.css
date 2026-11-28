@@ -400,9 +400,10 @@
 }
 
 /* ---------- 宮位詳情：解讀欄頂部，沒有框 ---------- */
+/* 沒有底線（W3-2a）：宮位詳情是「看解讀」面板最後一格的內容，面板自己（.overview）與手機 sheet 的輸入框列已經有線；
+   原本疊成三條懸空細線（手機半高 sheet 底部實測 737／754／770px） */
 .palace-detail {
   padding-block-end: var(--spacing-3);
-  border-block-end: 1px solid var(--ziwei-ink-5);
 }
 .detail-title {
   margin: 0 0 var(--spacing-2);

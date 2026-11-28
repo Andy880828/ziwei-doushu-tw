@@ -31,6 +31,8 @@ export const TID = {
   talkChat: 'talk-chat',
   talkAnswer: 'talk-answer',
   talkText: 'talk-text',
+  /** 解讀欄的頂（標題列加大分頁）：手機 sheet 裡黏在捲動區上緣，低矮視窗不黏（W3-2a） */
+  talkTop: 'talk-top',
   /** 對話區的錯誤橫幅（Banner） */
   chatBanner: 'chat-banner',
   // 帳號

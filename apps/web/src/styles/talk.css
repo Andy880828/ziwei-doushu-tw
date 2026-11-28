@@ -56,9 +56,15 @@
   font-size: var(--font-size-lg);
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard);
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
-.talk-tab:hover,
+@media (hover: hover) {
+  .talk-tab:hover {
+    color: var(--ziwei-ink-1);
+  }
+}
 .talk-tab[aria-selected='true'] {
   color: var(--ziwei-ink-1);
 }
@@ -71,8 +77,14 @@
   outline-offset: -2px;
 }
 /* 「問 AI」分頁上的墨點：回答進行中呼吸（同 .talk-pending），有沒看過的新回答是靜止的實心點 */
+/* 標籤包一層當定位基準：墨點絕對定位在字的右緣之外，出現與消失時字不位移（W3-2a） */
+.talk-tab-label {
+  position: relative;
+}
 .talk-ask-dot {
-  display: inline-block;
+  position: absolute;
+  inset-inline-start: calc(100% + var(--spacing-1-5));
+  inset-block-start: calc(50% - var(--spacing-1));
   inline-size: var(--spacing-2);
   block-size: var(--spacing-2);
   border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
@@ -204,11 +216,22 @@
   font-size: var(--font-size-sm);
   line-height: 1.4;
   cursor: pointer;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
-.talk-ink-btn:hover:not(:disabled),
-.talk-send:hover:not(:disabled) {
-  opacity: 0.85;
+@media (hover: hover) {
+  .talk-ink-btn:hover:not(:disabled),
+  .talk-send:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+}
+/* 按壓回饋（只動 transform；reduce 下過渡歸零，直接切換） */
+.talk-ink-btn:active:not(:disabled),
+.talk-send:active:not(:disabled),
+.card-followup:active:not(:disabled),
+.card-retry:active {
+  transform: scale(0.97);
 }
 .talk-ink-btn:disabled,
 .talk-send:disabled {
@@ -252,18 +275,29 @@
   background: transparent;
   box-shadow: none;
 }
-.talk-composer-bar .talk-composer {
-  /* 輸入框不跟著放大（固定標準字級）：輸入框是一行高，說明字（placeholder）一折行下半就被切掉；
-     「大」19px 起 13 字的說明在 346 寬的欄就放不下（W1-5 實測）。輸入框的字本來就不是閱讀用的 */
-  font-size: var(--fs0-base);
-}
-/* 說明字（placeholder）是輸入列裡 position: absolute 的第一個子元素，輸入列只有一行高：折行的下半會懸在輸入框外面被 sheet 切掉
+/* 輸入框跟著解讀欄字級（W3-2a：固定標準字級是假旋鈕，調大字級的人最需要輸入框跟著大）。
+   說明字（placeholder）是輸入列裡 position: absolute 的第一個子元素，輸入列只有一行高：折行的下半會懸在輸入框外面被 sheet 切掉
    （P8 W2-1：320 寬 × 特大實測，13 字的停用說明折成兩行）。改成單行、放不下時省略號；原因另外在欄頂的保存列說了 */
 .talk-composer-bar div:has(> [contenteditable]) > :first-child:not([contenteditable]) {
   inline-size: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* 停用輸入框的說明字（W3-2a 實測）：Astryx 的停用樣式在輸入框根與輸入區上疊 opacity 0.5–0.6，次要字色疊上去
+   等效對比亮色約 2、暗色約 2.5–3.1（< 4.5），但這行字就是「為什麼不能問」的原因。兩層都不再變淡（停用由送出鈕變灰、沒有游標表示） */
+.talk-composer-bar .talk-composer,
+.talk-composer-bar .talk-composer > div > div:first-child > div {
+  opacity: 1;
+}
+/* 未核可、額度用完等「要等或要去找人」的說明（ChatPanel 的 TalkNotice）：無框、無底色，次要字色加一條淡墨線 */
+.talk-notice {
+  margin: 0;
+  padding-block-start: var(--spacing-2);
+  border-block-start: 1px solid var(--ziwei-ink-5);
+  font-size: var(--text-supporting-size);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
 }
 .talk-gate {
   display: flex;
@@ -343,8 +377,10 @@
 }
 /* hover 只讓宮名轉濃；選中（data-focused，只會有一個）才在編號墨點後面暈一團花青。
    兩者不可共用同一個樣式：W7 時 hover 與選中都是整列灰藍底，滑鼠停在別列就像兩列同時選中。 */
-.card-palace:hover .card-palace-name {
-  color: var(--ziwei-ink-1);
+@media (hover: hover) {
+  .card-palace:hover .card-palace-name {
+    color: var(--ziwei-ink-1);
+  }
 }
 .card-palace[data-focused] .card-palace-name {
   color: var(--ziwei-ink-1);
@@ -462,6 +498,7 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 .card-followup:disabled {
   border-block-end-color: var(--color-border);
@@ -507,8 +544,10 @@
     color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard);
 }
-.talk-starter-cat:hover {
-  color: var(--ziwei-ink-1);
+@media (hover: hover) {
+  .talk-starter-cat:hover {
+    color: var(--ziwei-ink-1);
+  }
 }
 .talk-starter-cat[aria-expanded='true'] {
   color: var(--ziwei-ink-1);
@@ -711,6 +750,14 @@
 .talk-textsize-menu:popover-open {
   display: flex;
   flex-direction: column;
+  opacity: 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+/* 開啟只淡入 opacity；關閉瞬間（不寫 allow-discrete，display 直接 none）。reduce 下過渡歸零（responsive.css） */
+@starting-style {
+  .talk-textsize-menu:popover-open {
+    opacity: 0;
+  }
 }
 .talk-textsize-item {
   display: flex;
@@ -727,7 +774,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.talk-textsize-item:hover,
+@media (hover: hover) {
+  .talk-textsize-item:hover {
+    color: var(--ziwei-ink-1);
+  }
+}
 .talk-textsize-item[aria-checked='true'] {
   color: var(--ziwei-ink-1);
 }
@@ -738,4 +789,10 @@
 .talk-textsize-item:focus-visible {
   outline: 2px solid var(--ziwei-ink-1);
   outline-offset: -2px;
+}
+
+/* ---------- 低矮視窗（W3-2a；高度門檻的決定點是 ChartViewScreen 的 SHEET_LOW_VIEWPORT_PX，它在 .chart-page 上標 data-low） ----------
+   橫向手機 844×390 全高 sheet 扣掉黏住的頂（標題列加大分頁）與輸入框，可捲區只剩約 131px：頂改成隨內容捲走，輸入框仍黏在下緣 */
+.chart-page[data-low] .talk-column .talk-top {
+  position: static;
 }

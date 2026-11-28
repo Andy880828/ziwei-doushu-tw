@@ -3,11 +3,11 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 W0-4）**
+**最後更新：2026-11-28（P8 第 0 波結案）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 進行中**：W0-1～W0-4 ✅。W0-5（CUBI 上線）🔄：homelab 的「接入應用」契約已落地（homelab session 2026-11-28 回報，`app-ziwei` 預定 `10.123.0.0/24`），homelab 已套用 ziwei 的 diff（homelab e5810a5），CUBI 上 `ziwei-api` 已部署（`22061de`，倪師層 on）、管理員 `ziwei` 已建；Cloudflare Access 與 Tunnel 路由使用者已建好，沒過 Access 會被導去登入。管理頁 `/admin` 已上線（`3abcbc0`，使用者要求）；已驗：真實來源 IP（Caddy 113 筆 client_ip 全是使用者的對外 IP）、經公開網址的串流（對話 14.7 秒、總覽 8.0 秒，200，無 524）、經 Caddy 輪換偽造 XFF 第 61 次起 429；待驗：Access 過期提示的實機測試；2026-11-28 使用者決定 ziwei 不自帶代理、homelab 收斂成平台，homelab 那邊的改造由使用者交給 CUBI 上的 agent。本機部署（`deploy/compose.yml`）已是 W0-4 的單一 api 服務（舊的 Caddy 容器已移除，映像與 volume 還在），`/api/health` knowledge ready。遠端 `origin` 是 GitHub 公開 repo，W0-3 推過一次；W0-3 之後的 commit 還在本機，第 0 波結束再推。
+- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 已公開在 GitHub；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI 的 `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加：Access 過期提示、管理頁（使用者要求）。**下一步：等使用者決定是否先審第 0 波，再開始第 1 波（W1-1 起）**。本機部署是同一版。
 - **目前驗證基準（P7 結案）**：
   - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
@@ -49,7 +49,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W0-2 授權與文件 | ✅ | `LICENSE`（MIT）、README 授權節（哪些內容不在 MIT 範圍）、10 份 `package.json` 的 `license`、三處本機路徑、PRD 部署列、阻塞中「授權」結案；AGENTS「部署」的推送規則由使用者自己改寫 | `git ls-files` 有 `LICENSE`；文件的使用者目錄路徑 0 命中；typecheck 0 |
 | W0-3 改寫歷史並推 | ✅ | 先 `git bundle` 與 mirror 備份到 repo 外；`git filter-repo` 移除 W0-1 的路徑並替換原句；**使用者確認後**才 `remote add` 與 push。2026-11-28 改寫完成，使用者確認（作者 email 不換）後推上 `origin`：`filter-repo` 2.47.0 在全新 clone 上跑（3 條路徑、內容 7 組原句、訊息 1 組），驗完才接回 | 155 → 155 筆（沒有變空的 commit），122 筆雜湊改變、追蹤檔沒有引用舊雜湊；HEAD tree 前後相同；全歷史 blob 與訊息的原句 0、被移除路徑 0、`nvapi-` 金鑰樣式 0；850／9、pipelines 160、web 296、typecheck 0 不變；2026-11-28 推上 `origin`，`ls-remote` 的 main 與本機同為推送當時的 HEAD |
 | W0-4 單一服務化與部署設定 | ✅ | api 兼送預壓縮靜態檔與 `/api`、移除自帶 Caddy、`compose.cubi.yml` 與 CUBI 腳本（A）；非 superuser 跑 migration、SSE heartbeat（B，`http/sse.ts`）。規格 `git log --grep "W0-4 改版"`，過程見 A、B 兩筆 commit | 881 過 9 跳過、web 296、typecheck 0；br 傳輸 CSS 103,870／JS 100,106 B 與 P7 相同；完整 e2e 15/15（分兩次）、axe 違規 0、匿名 10/10；偽造 XFF 無效；SSE 最長靜默 2.6／4.3 秒；探針 4 支皆紅在對處 |
-| W0-5 CUBI 上線 | 🔄 | 2026-11-28 進度：homelab 照接入契約套用（app-ziwei 10.123.0.0/24、兩個 Caddy 區塊、硬規則 3、備份）；postgres17 限權角色與 LiteLLM 金鑰（sonnet、US$10／30d）由 homelab session 直接寫入 ziwei 的 .env；`deploy.sh` 通過；已驗：`.home` 首頁／health／匿名排盤、偽造 Host（區網 80／443、tailnet、app-ziwei 內）全擋、重啟自回、pg_dump 可讀、無 Access 302。追加兩項：Access 過期提示（`22061de`）、管理頁 `/admin`（`3abcbc0`）。完整規格同上方派工單 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
+| W0-5 CUBI 上線 | ✅ | 2026-11-28 進度：homelab 照接入契約套用（app-ziwei 10.123.0.0/24、兩個 Caddy 區塊、硬規則 3、備份）；postgres17 限權角色與 LiteLLM 金鑰（sonnet、US$10／30d）由 homelab session 直接寫入 ziwei 的 .env；`deploy.sh` 通過；已驗：`.home` 首頁／health／匿名排盤、偽造 Host（區網 80／443、tailnet、app-ziwei 內）全擋、重啟自回、pg_dump 可讀、無 Access 302。追加兩項：Access 過期提示（`22061de`）、管理頁 `/admin`（`3abcbc0`）。完整規格同上方派工單 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
 | W1-1 狀態上提 | ⬜ | 新 `TalkProvider` 掛在桌機／手機分支之上，持有總覽、對話、草稿、分頁、段落、字級；`ChatPanel` 拆成 `ChatThread` 與 `ChatComposerBar`；畫面不變。交給 `model: "opus"` | 既有測試全過且斷言不放寬；新測試：跨 60rem 對話與草稿還在、GET 不重發；保存後總覽不被中止重跑（見待辦）；探針：provider 放回分支內要紅 |
 | W1-2 版面 | ⬜ | 三層 flex（頂：分頁與工具｜中：唯一捲動容器｜底：輸入框）；大分頁、兩排八格段落格（鍵盤可走、帶段落狀態）；送出問題自動切到「問 AI」；點宮切到宮位格 | 輸入框的祖先鏈上可捲動元素只有面板一個；長對話不撐高整頁；八格在 340px 欄寬與三種字級下都完整可見；`account-ai` e2e 全過 |
 | W1-3 保存列 | ⬜ | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |

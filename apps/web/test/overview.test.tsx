@@ -16,6 +16,7 @@ import {defaultBoardState} from '../src/chart/board-state';
 import type {ChartSession} from '../src/chart-session';
 import {TID} from '../src/testids';
 import {QUOTA_STATUS_TEXT} from '../src/api/account';
+import {DATASET_V4_DISPLAY_NAME} from '@ziwei/contracts';
 import {CHART, TIME_LAYERS} from './fixture';
 import raw from './fixtures/compute-1990-taiwan.json';
 
@@ -305,5 +306,54 @@ describe('OverviewPanel', () => {
     render(<Harness session={savedSession} />);
     await waitFor(() => expect(document.querySelector('[data-problem="ask-admin"]')).toBeTruthy());
     expect(document.querySelector('[data-problem="ask-admin"]')!.textContent).toContain(QUOTA_STATUS_TEXT.exhausted);
+  });
+});
+
+describe('段落引文收合（W1-4）', () => {
+  async function renderReady(): Promise<{calls: {method: string; url: string; body: unknown}[]; fold: HTMLElement}> {
+    authMock.value = {...(authMock.value as object), auth: signedIn};
+    const {ops, metas} = opsWith({career: 'ready'});
+    const {calls} = stubApi({get: () => json(200, {chartId: 'c', asOf: '2026-11-24', operations: ops, sections: metas, autoGenerate: false} satisfies OverviewResponse)});
+    render(<Harness session={savedSession} />);
+    await waitFor(() => expect(screen.getAllByTestId(TID.overviewQuoteSources).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('tab', {name: /事業/u})); // 只有選到的那一格看得到（其餘 hidden）
+    return {calls, fold: screen.getByRole('button', {name: /依據 1 則原文/u})};
+  }
+
+  it('預設收合；收合那一行有「依據 N 則原文」、來源名稱與授權短標；展開鈕 aria-expanded=false', async () => {
+    const {fold} = await renderReady();
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    const line = screen.getByTestId(TID.overviewQuoteSources).textContent ?? '';
+    expect(line).toContain(DATASET_V4_DISPLAY_NAME);
+    expect(line).toContain('授權 CC BY 4.0');
+    expect(line).not.toMatch(/数|Ziwei/);
+  });
+
+  it('展開後每則引文仍有來源名稱與授權短標；再按一次收回', async () => {
+    const {fold} = await renderReady();
+    fireEvent.click(fold);
+    await waitFor(() => expect(screen.getAllByTestId(TID.cardQuote)).toHaveLength(1));
+    const quote = screen.getByTestId(TID.cardQuote);
+    expect(quote.textContent).toContain(DATASET_V4_DISPLAY_NAME);
+    expect(within(quote).getByTestId(TID.cardLicense).textContent).toContain('授權 CC BY 4.0');
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('鍵盤：收合鈕是原生 button、不在 tab 順序之外（Enter／空白鍵對原生 button 觸發 click）', async () => {
+    const {fold} = await renderReady();
+    expect(fold.tagName).toBe('BUTTON');
+    expect(fold.hasAttribute('disabled')).toBe(false);
+    expect(fold.getAttribute('tabindex')).not.toBe('-1');
+  });
+
+  it('unitKey 只有「類別:id」、看不出來源，所以掛上就取、只取一次；展開不再多發請求', async () => {
+    const {calls, fold} = await renderReady();
+    const n = calls.filter((c) => c.url.includes('/sources')).length;
+    expect(n).toBe(1);
+    fireEvent.click(fold);
+    await waitFor(() => expect(screen.getAllByTestId(TID.cardQuote)).toHaveLength(1));
+    expect(calls.filter((c) => c.url.includes('/sources'))).toHaveLength(n);
   });
 });

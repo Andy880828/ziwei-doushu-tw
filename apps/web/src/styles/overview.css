@@ -246,3 +246,18 @@
 .ov-followups {
   margin-block-start: var(--spacing-1);
 }
+/* 引文收合列：「依據 N 則原文」加來源・授權。來源不只一種時逐一換行列出（小字、次要色） */
+.ov-quotes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--spacing-2);
+  text-align: start;
+}
+.ov-quotes-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-3);
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}

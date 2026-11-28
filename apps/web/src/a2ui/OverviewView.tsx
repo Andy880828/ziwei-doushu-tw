@@ -5,7 +5,10 @@
 //   - 盤面事實（factText）來自引擎算好的事實，不是模型寫的；
 //   - 白話、關鍵詞、重點是模型的自由文字（上限由 contracts 的 zod 把關）；引文只有單元鍵，原文與授權向 /sources 取。
 // 點段落標題＝使用者自己的動作：盤面聚焦該宮並點亮三方四正（用濃墨，不是 AI 的花青）。
+import {licenseLabelText, sourceDisplay} from '@ziwei/contracts';
 import type {ChartDto, OverviewSectionMeta, StaleReason} from '@ziwei/contracts';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
+import {Text} from '@astryxdesign/core/Text';
 import type {OverviewSectionId} from '@ziwei/contracts';
 import type {PalaceId} from '@ziwei/domain';
 import {TID} from '../testids';
@@ -14,6 +17,7 @@ import type {Ask, TalkSectionTab} from '../agent/TalkProvider';
 import {factText, sectionFocusPalace, sectionPanelId, sectionTabId, sectionTitle} from './overview';
 import type {OverviewModel, OverviewSectionModel} from './overview';
 import {FAILED_TEXT, QuoteView, useQuoteUnits} from './SummaryCardView';
+import type {UnitsLoad} from './SummaryCardView';
 
 const STALE_TEXT: Record<StaleReason, string> = {
   decadal_changed: '已經換了大限，這段白話是上一個大限寫的。',
@@ -21,32 +25,67 @@ const STALE_TEXT: Record<StaleReason, string> = {
   quotes_unavailable: '有些引文已經不在現在的讀本裡。',
 };
 
+/**
+ * 收合列上的「來源・授權」：取已載入的引文去重（同一來源同一授權只列一次，不同的逐一列出）。
+ * unitKey 只有「類別:id」，看不出來源，所以來源要等 /sources 回來才知道；載入中、失敗或取不到的單元不列（不猜）。
+ * 文字一律取 contracts 的 sourceDisplay／licenseLabelText。
+ */
+function quoteSourceLabels(load: UnitsLoad): string[] {
+  if (load.kind !== 'ready') return [];
+  const out = new Set<string>();
+  for (const r of load.byKey.values()) {
+    if (r.status === 'unavailable') continue;
+    out.add(`${sourceDisplay(r.source.name).name}・${licenseLabelText(r.license, r.nc)}`);
+  }
+  return [...out];
+}
+
 function SectionQuotes({chartId, section}: {chartId: string; section: OverviewSectionModel}) {
   const first = section.quotes[0];
   // 引文自己宣告的主題或 asOf 與第一則不同（schema 沒有強制相等）：不拿同一個查詢去查它，直接當取不到
   const consistent = section.quotes.filter((q) => first !== undefined && q.topic === first.topic && q.asOf === first.asOf);
   const {load, retry} = useQuoteUnits(chartId, first?.topic ?? '', first?.asOf ?? '', consistent.map((q) => q.unitKey));
   if (first === undefined) return null;
-  return (
-    <div className="card-quotes ov-quotes">
-      {section.quotes.map((q) => {
-        const inconsistent = !consistent.includes(q);
-        if (load.kind === 'loading' && !inconsistent) {
-          return (
-            <p key={q.unitKey} className="card-quote-loading" aria-busy="true">
-              …
-            </p>
-          );
-        }
-        const failed = inconsistent ? '這一則出處取不到。' : load.kind === 'failed' ? FAILED_TEXT[load.reason] : null;
-        return <QuoteView key={q.unitKey} unitKey={q.unitKey} result={load.kind === 'ready' ? load.byKey.get(q.unitKey) : undefined} failed={failed} />;
-      })}
-      {load.kind === 'failed' && load.reason === 'transient' && (
-        <button type="button" className="card-retry" onClick={retry}>
-          重試
-        </button>
+  const labels = quoteSourceLabels(load);
+  const trigger = (
+    <span className="ov-quotes-head">
+      <Text type="supporting" color="secondary">
+        依據 {section.quotes.length} 則原文
+      </Text>
+      {labels.length > 0 && (
+        <span className="ov-quotes-sources" data-testid={TID.overviewQuoteSources}>
+          {labels.map((l) => (
+            <span key={l} data-source={l}>
+              {l}
+            </span>
+          ))}
+        </span>
       )}
-    </div>
+    </span>
+  );
+  // 預設收合；引文與出處仍掛著（要靠 /sources 才知道來源），只是看不到
+  return (
+    <Collapsible className="ov-quotes-fold" defaultIsOpen={false} trigger={trigger}>
+      <div className="card-quotes ov-quotes">
+        {section.quotes.map((q) => {
+          const inconsistent = !consistent.includes(q);
+          if (load.kind === 'loading' && !inconsistent) {
+            return (
+              <p key={q.unitKey} className="card-quote-loading" aria-busy="true">
+                …
+              </p>
+            );
+          }
+          const failed = inconsistent ? '這一則出處取不到。' : load.kind === 'failed' ? FAILED_TEXT[load.reason] : null;
+          return <QuoteView key={q.unitKey} unitKey={q.unitKey} result={load.kind === 'ready' ? load.byKey.get(q.unitKey) : undefined} failed={failed} />;
+        })}
+        {load.kind === 'failed' && load.reason === 'transient' && (
+          <button type="button" className="card-retry" onClick={retry}>
+            重試
+          </button>
+        )}
+      </div>
+    </Collapsible>
   );
 }
 

@@ -120,6 +120,8 @@ export const TID = {
   adminRow: 'admin-row',
   /** 非管理員開管理頁時的「沒有權限」說明 */
   adminDenied: 'admin-denied',
+  /** 總覽段落引文收合列上的來源與授權摘要（每個不同的「來源＋授權」一個子元素，data-source） */
+  overviewQuoteSources: 'overview-quote-sources',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

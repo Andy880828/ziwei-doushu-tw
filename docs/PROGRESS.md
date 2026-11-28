@@ -3,11 +3,11 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 W1-1、W1-2 完成；W1-3、W1-4 平行實作中）**
+**最後更新：2026-11-28（P8 W1-1、W1-2、W1-4 完成；W1-3 實作中）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1、W1-2 ✅（2026-11-28），下一步 W1-3～W1-6**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。W1-2 留給 W1-3 的過渡：訪客／保存那塊（`TalkGate`）暫在面板外、輸入框之上，「問 AI」面板裡有一句「原因與下一步在下方」，總覽也還有訪客 note——W1-3 的 SaveBar 一次收掉。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1、W1-2、W1-4 ✅（2026-11-28），W1-3 實作中，之後 W1-5、W1-6**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。W1-2 留給 W1-3 的過渡：訪客／保存那塊（`TalkGate`）暫在面板外、輸入框之上，「問 AI」面板裡有一句「原因與下一步在下方」，總覽也還有訪客 note——W1-3 的 SaveBar 一次收掉。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 第 0 波結案）**：
   - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 324（W1-2 後，連跑 3 次全過）；`pnpm typecheck` 0。
   - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 11 過 1 跳過（W1-2 新增 `a7`，手機專案跳過）；W1-2 後 `account-ai` 4/4、`ni-layer` 1/1。一次完整 e2e 約 US$0.24。

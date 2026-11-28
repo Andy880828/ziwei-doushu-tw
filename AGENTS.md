@@ -118,6 +118,7 @@
 - **子 agent 對自己的程式跑 e2e 用 `vite preview`（proxy 到本機部署），不用 vite dev**：dev 模式的 StrictMode 會讓排盤 effect 跑兩次，每支測試都多一個 `ERR_ABORTED POST /api/charts/compute`，會被誤判成回歸（P8 W1-2 實測）。
 - **Astryx 的 `LayoutPanel resizable` 不畫把手**，要自己放 `ResizeHandle`；在 `Layout height="auto"` 下它的 `height: 100%` 找不到有高度的父層，把手與熱區高度是 0、拖不動，要補 `align-self: stretch`。它的按兩下預設是收合，本專案覆寫成回預設寬（P8 W1-6 實測，0.7.17）。
 - **Astryx `BottomSheet` 的螢幕鍵盤處理只在 `height="tall"` 生效**；本專案用字串高度，鍵盤避讓是自己量 `visualViewport`（`useKeyboardInset`）。沒有真機驗證過（P8 W2-1）。
+- **Astryx 停用的輸入框在根與輸入區各疊一層 `opacity`（0.5–0.6）**：裡面的說明字即使用次要字色，等效對比也只剩亮 1.96／暗 2.54（P8 W3-2a 實測，0.7.17）。axe 對這種疊層多半回 incomplete、不報違規；停用狀態要顯示的字要自己把兩層 opacity 設回 1 再量。
 - **Playwright 的 `toBeVisible()` 不看捲動位置**：元素被捲出捲動容器的可視範圍仍算 visible。要驗「使用者看得到」就量 bounding box 落在容器可視範圍內（P8 W2-1 實測：點宮後宮位詳情在半高 sheet 外，`toBeVisible` 照樣過）。
 - **命盤頁「兩欄 vs sheet」的斷點只有一個決定點** `apps/web/src/chart/layout-query.ts`（寬 > 60rem，或寬 > 48rem 且橫向且高 ≥ 37.5rem）。CSS 讀不到 TS 常數，樣式檔裡的版面 `@media` 要逐字寫同一串；`test/layout-breakpoint.test.ts` 會擋只改一邊（它守不到完全不含 60rem 的新斷點，新增版面斷點時自己對齊）。
 - 手寫樣式依責任分檔，放 `apps/web/src/styles/`，`index.css` 只負責 import；改哪個畫面就動哪個檔，不要把規則加回 `index.css`。

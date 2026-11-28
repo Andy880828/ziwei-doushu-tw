@@ -3,18 +3,18 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 派工單）**
+**最後更新：2026-11-28（P8 W0-1）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 待派工**：Opus 主線照下方「P8 派工單」從 W0-1 做起，Fable 只寫了派工單、沒有動程式。本機部署（`deploy/compose.yml`）仍是 P7 最終版，`/api/health` knowledge ready。還沒有設定任何 git 遠端；第一次推送在 W0-3（改寫歷史之後），推之前要停下來讓使用者確認。
+- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 進行中**：W0-1 ✅，下一包 W0-2。本機部署（`deploy/compose.yml`）仍是 P7 最終版，`/api/health` knowledge ready。還沒有設定任何 git 遠端；第一次推送在 W0-3（改寫歷史之後），推之前要停下來讓使用者確認。
 - **目前驗證基準（P7 結案）**：
   - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
   - web 建置 gzip（P7 結案）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.5 KB／zstd 108.7，入口 JS br 97.7（P7 最終部署實量）。
   - 引擎（P7 沒動引擎，數字沿用 P6）：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜（P7 沒動圖譜，沿用 P6）：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：① P8 第 0 波（W0-1 → W0-5，照順序）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。③ 本機部署庫的兩個舊 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`）不搬上正式機：正式庫是全新的。
+- **下一步**：① P8 第 0 波（W0-2 → W0-5，照順序）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。③ 本機部署庫的兩個舊 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`）不搬上正式機：正式庫是全新的。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -45,7 +45,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 
 | 包 | 狀態 | 範圍 | 驗收 |
 |---|---|---|---|
-| W0-1 清理 | ⬜ | 刪 `pipelines/ontology/experiments/`、`.env.example` 的 NVIDIA 區塊、`src/derive/bench-facts.ts`、`verify-render.ts`；四個 ontology 檔裡的倪師原話換成同格式自編句；AGENTS「LLM」節的 OpenAI 相容例外刪掉。`docker-compose.lab.yml`、`v4-brightness*.ts` 不可刪 | vitest 仍 850 過 9 跳過（pipelines 13 檔 117 test）；`rg` 搜不到原句；探針：自編句拿掉「倪师」標記，`units-nc` 要紅 |
+| W0-1 清理 | ✅ | 刪 `pipelines/ontology/experiments/`（含未追蹤殘留）、`.env.example` 與本機 `.env` 的 NVIDIA 區塊、`bench-facts.ts`、`verify-render.ts`；`sources-nc-free`／`units-nc`／`sources-parse` 測試與 `common.ts` 註解的倪師原話換成自編句（`units-template` 沒有原話，未動）；AGENTS 的 OpenAI 相容例外刪掉 | 850 過 9 跳過（不變）；pipelines 13 檔 160 test（派工單寫 117 是誤記，改前實測就是 160）；typecheck 0；`git grep` 原句 0 命中；探針兩支（`units-nc` 拿掉標記、`sources-nc-free` 換掉「倪师说」）各紅 1 條、紅在該句，已還原。對照檔在 repo 外 `ziwei-p8-rewrite/replacements.txt`（W0-3 用） |
 | W0-2 授權與文件 | ⬜ | 根目錄 `LICENSE`（MIT）、README 授權節、各 `package.json` 的 license；文件裡的本機路徑拿掉；AGENTS「不可自己推遠端」改成現況 | `git ls-files` 有 `LICENSE`；文件搜不到使用者目錄路徑 |
 | W0-3 改寫歷史並推 | ⬜ | 先 `git bundle` 與 mirror 備份到 repo 外；`git filter-repo` 移除 W0-1 的路徑並替換原句；**使用者確認後**才 `remote add` 與 push | 全歷史 `git log --all -S` 逐句 0 命中、不再有被移除的路徑；HEAD 內容與改寫前相同；測試數字不變；`ls-remote` 與本機一致 |
 | W0-4 部署設定 | ⬜ | `deploy/compose.cubi.yml`（不起自帶 postgres、接外部網路、不發布埠）、Caddyfile 的 `trusted_proxies` 與 `APP_TRUST_PROXY` 改由 env 帶入、`deploy/cubi/deploy.sh`、`create-admin.sh`；SSE 靜默超過 100 秒會被 Cloudflare 切斷，量過後視需要加 heartbeat | 本機部署行為不變（匿名 e2e 10/10）；兩份 compose 疊起來 `config` 解析得過；migration 用非 superuser 角色跑得完 |
@@ -160,7 +160,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 - 前端純 React（不用 Next），後端 NestJS，資料庫 PostgreSQL 17。實驗在本機 Docker，正式部署到 homelab。
 - 內容簡化的方式：圖譜當依據，Claude 即時寫短解讀。
 - 檢索用條件鍵查表，不建向量庫。
-- auto-ontology 是使用者明確要做的實驗：兩種入庫形狀各跑一次，先官方預設模型再換 Claude。
+- auto-ontology 對照實驗做過（兩種入庫形狀各跑一次，先官方預設模型再換 Claude），結論是不採用（見 ARCHITECTURE 決策表）；實驗程式已在 P8 W0-1 移除，不要重新提案。
 - 引擎：上游等價加台灣設定組，不做多流派規則。安星與曆法自己實作，不依賴 iztro 與 lunar-javascript。
 - 登入：使用者名稱加密碼，不收 email；新帳號 AI 額度為零，管理員核可才開。
 - 保存命盤、對話、用量；對話保留到使用者自己刪除。對話紀錄以後端為準。

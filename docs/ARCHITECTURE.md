@@ -42,7 +42,7 @@ PostgreSQL 17
 （掛掉：無法登入與存取已存命盤；匿名排盤與圖譜內容仍可用）
 ```
 
-瀏覽器與 NestJS 之間是 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與 NVIDIA auto-ontology 自己的儲存。
+瀏覽器與 NestJS 之間是 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與知識圖譜管線的中間表。
 
 ## 分層
 
@@ -168,7 +168,7 @@ apps/api             NestJS：帳號、額度、命盤、對話、AG-UI 端點
 |---|---|---|
 | 斷語怎麼找 | 條件鍵查表 | 向量或全文檢索：命盤條件是精確的結構，相似度比對會回傳「看起來像」但條件不符的斷語 |
 | 內容怎麼簡化 | 圖譜當依據，Claude 即時寫短解讀 | 直接刪節上游長文：每張盤平均 3 萬字，刪節規則難以驗證，也無法依提問調整 |
-| ontology 怎麼建 | 產品路徑用自寫的 TS 管線；NVIDIA auto-ontology 作為對照實驗 | 只用 auto-ontology：它的輸入是 schema 與欄位取樣，產出是欄位語意層（terms、欄位描述、semantic FK），不只服務 text-to-SQL。2026-11-23 在 v4_raw 與 v4_norm 上各用 NIM 預設與 Claude 實測，共四次，抓不到單元、樣板、事實與條件鍵；連 `readings.line_ids → lines.id` 都沒找到 |
+| ontology 怎麼建 | 產品路徑用自寫的 TS 管線；NVIDIA auto-ontology 只做過對照實驗（P2-5，實驗程式已在 P8 移除） | 只用 auto-ontology：它的輸入是 schema 與欄位取樣，產出是欄位語意層（terms、欄位描述、semantic FK），不只服務 text-to-SQL。2026-11-23 在 v4_raw 與 v4_norm 上各用 NIM 預設與 Claude 實測，共四次，抓不到單元、樣板、事實與條件鍵；連 `readings.line_ids → lines.id` 都沒找到 |
 | 斷語單元的粒度 | 行，再拆成樣板＋槽位 | 段落或標題區塊：不重複數比行還多，是單元的組合，歸納不出條件；句：只比行多 10%，條件與所屬行相同，而且刪倪師句會產生斷頭句 |
 | v4 亮度表放哪 | `packages/knowledge` 的資料表 | 改 engine 的亮度：會破壞上游口徑逐盤相同；直接用上游表當條件：34 格粗分不同，對應單元全錯 |
 | auto-ontology 實驗設計 | 原樣與正規化兩種入庫形狀各跑一次；先用官方預設模型，再換 Claude | 只跑一種：無法區分結果來自資料形狀還是模型 |

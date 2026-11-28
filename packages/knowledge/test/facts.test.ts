@@ -1,5 +1,5 @@
 // 事實層：空宮借星、asOf、字典穩定、v4 亮度表與產生器一致、輸出集合的形狀。
-// 全量正確性（同坐行、三方四正行對 674,976 盤逐字相等）由 pipelines/ontology/src/derive/verify-render.ts 把關；
+// 全量正確性（同坐行、三方四正行對 674,976 盤逐字相等）由 pipelines 的 `v4 render-verify` 把關；
 // 這裡釘住不需要資料庫就能驗的性質。
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

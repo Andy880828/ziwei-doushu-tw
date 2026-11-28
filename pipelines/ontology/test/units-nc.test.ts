@@ -1,4 +1,4 @@
-// NC 偵測器的正反例。例句取自 P2-3a 報告 §4（v4 實際的行）。
+// NC 偵測器的正反例。例句的格式照 P2-3a 報告 §4（v4 實際的行）；倪師引號裡的話是自編的。
 // 探針：把 nc.ts 的 NC_NEGATIONS 清空，「非倪师断法」那一句反例必須變紅。
 import { describe, expect, it } from "vitest";
 import { detectNc, finalNc, ncBlockOpener, NC_BLOCKS } from "../src/units/nc.ts";

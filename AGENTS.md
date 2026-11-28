@@ -65,8 +65,7 @@
 
 ## LLM
 
-- 一律經使用者自架的 LiteLLM：官方 `@anthropic-ai/sdk`，`baseURL` 指向閘道根網址。不用 OpenAI 相容介面。
-  - **唯一例外**（使用者 2026-11-23 同意）：`pipelines/ontology/experiments/auto-ontology/` 的對照實驗可以走 LiteLLM 的 OpenAI 相容端點。原因是 NVIDIA auto-ontology 只支援這種介面。產品路徑（`apps/`、`packages/`）仍然禁用。
+- 一律經使用者自架的 LiteLLM：官方 `@anthropic-ai/sdk`，`baseURL` 指向閘道根網址。不用 OpenAI 相容介面，產品與管線都沒有例外。
 - SDK 的 `maxRetries` 設 0：重試會讓同一次呼叫計費多次而額度帳本只記一筆。是否重試由 LiteLLM 與上層決定。
 - 模型名稱是 LiteLLM 的別名，從設定取，不寫進程式碼字面值。金鑰不進版控。
 - 請求追蹤用回應標頭 `x-litellm-call-id`（經 LiteLLM 時 SDK 的 request id 是空的，參照專案已實測）。

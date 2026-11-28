@@ -1,4 +1,4 @@
-# 本機實驗用資料庫：裝載 v4 資料集與 NVIDIA auto-ontology 的儲存。
+# 本機實驗用資料庫：裝載 v4 資料集與知識圖譜管線（pipelines/ontology）的中間表。
 # 不是產品的正式資料庫（正式庫部署在 homelab）。整個 volume 可以砍掉重來。
 name: ziwei-lab
 

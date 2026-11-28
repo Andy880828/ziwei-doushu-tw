@@ -1,5 +1,6 @@
 // 去倪師草稿的機械檢查（sources/nc-free.ts）：正例要過、反例要紅，而且紅在對的原因。
-// 例句取自 v4 實際的 mixed 行（kg.units 656、1137、樣板 741）。
+// 例句的格式照 v4 實際的 mixed 行（kg.units 656、1137、樣板 741）；倪師標記後引號裡的話是自編的
+// （偵測靠「倪师说」「倪海厦《天纪》」這些標記，不靠內容）。
 import { describe, expect, it } from "vitest";
 import { checkDraft, indexSlots, niQuotes, novelRatio, parseIndexedSlots, type DraftTarget } from "../src/sources/nc-free.ts";
 

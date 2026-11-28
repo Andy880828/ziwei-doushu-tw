@@ -41,7 +41,7 @@ export type GroupRoleId = (typeof GROUP_ROLES)[number]["id"];
 
 /**
  * v4 的「煞星」清單：v4 自己的〔词义〕寫「煞星：擎羊、陀罗、火星、铃星、地空、地劫、天空」（54 萬次出現）。
- * 注意 v4 的不同段落用不同口徑（P2-3b 由 v4 行全量驗證，見 pipelines/ontology/src/derive/verify-render.ts）：
+ * 注意 v4 的不同段落用不同口徑（P2-3b 由 v4 行全量驗證，現由 pipelines 的 `v4 render-verify` 把關）：
  *   - 「三方四正煞星累计 N 颗」數的是 sha6（不含天空）：N＝sf 的 sha6 計數，N ≥ 4 才出現；
  *   - 「全盘杀星相对最集中」數的是 kill（V4_SHA 再加化忌的那顆星），列出的星也是這個集合。
  */

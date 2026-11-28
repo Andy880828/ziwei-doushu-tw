@@ -119,6 +119,7 @@
 - **Astryx 的 `LayoutPanel resizable` 不畫把手**，要自己放 `ResizeHandle`；在 `Layout height="auto"` 下它的 `height: 100%` 找不到有高度的父層，把手與熱區高度是 0、拖不動，要補 `align-self: stretch`。它的按兩下預設是收合，本專案覆寫成回預設寬（P8 W1-6 實測，0.7.17）。
 - **Astryx `BottomSheet` 的螢幕鍵盤處理只在 `height="tall"` 生效**；本專案用字串高度，鍵盤避讓是自己量 `visualViewport`（`useKeyboardInset`）。沒有真機驗證過（P8 W2-1）。
 - **Playwright 的 `toBeVisible()` 不看捲動位置**：元素被捲出捲動容器的可視範圍仍算 visible。要驗「使用者看得到」就量 bounding box 落在容器可視範圍內（P8 W2-1 實測：點宮後宮位詳情在半高 sheet 外，`toBeVisible` 照樣過）。
+- **命盤頁「兩欄 vs sheet」的斷點只有一個決定點** `apps/web/src/chart/layout-query.ts`（寬 > 60rem，或寬 > 48rem 且橫向且高 ≥ 37.5rem）。CSS 讀不到 TS 常數，樣式檔裡的版面 `@media` 要逐字寫同一串；`test/layout-breakpoint.test.ts` 會擋只改一邊（它守不到完全不含 60rem 的新斷點，新增版面斷點時自己對齊）。
 - 手寫樣式依責任分檔，放 `apps/web/src/styles/`，`index.css` 只負責 import；改哪個畫面就動哪個檔，不要把規則加回 `index.css`。
 - **語義在 SVG，裝飾在 shader。** 四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西不可只存在於 canvas 裡。
 

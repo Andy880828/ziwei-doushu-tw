@@ -7,7 +7,7 @@
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：第 1 波 ✅（W1-1～W1-7，2026-11-28，已 push 並部署到 CUBI），第 2 波 ✅（W2-1、W2-2，已 push 並部署到 CUBI），下一包 W3-1（主線載入 impeccable 與 emil-design-eng 審設計、動畫、用字）**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：第 1 波 ✅（W1-1～W1-7，2026-11-28，已 push 並部署到 CUBI），第 2 波 ✅（W2-1、W2-2，已 push 並部署到 CUBI），W3-1 ✅（審查清單在 P8 節），下一包 W3-2（照清單「採」的各條修）**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 第 0 波結案）**：
   - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 366（W2-2 後）；`pnpm typecheck` 0。
   - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 11 過 1 跳過（W1-2 新增 `a7`，手機專案跳過）；W1-2 後 `account-ai` 4/4、`ni-layer` 1/1。一次完整 e2e 約 US$0.24。
@@ -64,9 +64,50 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W1-7 收尾 | ✅ | DESIGN.md 照成品更新（解讀欄版面、字級、元件、Do's）；畫面巡看補看前幾包未看過的真瀏覽器畫面，抓到「拖到上限時時間軸最後幾宮被裁」並修（`talkMaxWidth` 多保留完整時間軸 704px：1280→528、1440→688）；總覽寫作中墨點改吃 token；push、CUBI 重新部署 | web 351、typecheck 0；完整 e2e（真閘道，修正前）18 過 3 跳過、axe 21 畫面違規 0；修正後匿名 13 過 3 跳過；命盤頁 63.28 KB；巡看：保存列首屏可見、原文收合 320／480 不溢出且收合時 Tab 不到、暗色與特大字級正常；CUBI 部署 `ec39055`（health ready、入口 JS 雜湊與本機 build 相同），對私人網址跑匿名 e2e 13 過 3 跳過；花費第 1 波約 US$0.6（估） |
 | W2-1 手機套用 | ✅ | sheet 的捲動區（Astryx BottomSheet 的 role=group，內容不溢出時不捲）當唯一捲動容器，頂（標題與大分頁）sticky top、輸入框 sticky bottom；收起那一格（**76px**，64 放不下 44px 觸控目標）未保存是「保存命盤，請 AI 解讀」、已保存是兩個分頁；點宮升半高＋切宮位格並把詳情捲到頂層下方（`useRevealPalaceDetail` 刪除）；螢幕鍵盤自己量 `visualViewport`（Astryx 的鍵盤處理只在 `height="tall"` 生效）；320 × 特大不溢出。768 寬仍是 sheet 版面，平板要不要兩欄由 W2-2 決定 | web 351 → 353；typecheck 0；完整 e2e（真閘道）20 過 5 跳過、axe 21 畫面違規 0；新 `a10`（390：peek、點宮半高且詳情在可視範圍、單一捲動容器、灌長內容輸入框仍在、鍵盤模擬）、`a11`（320 × 特大）；命盤頁 63.28 → 64.23 KB、CSS 221.51。探針：手機面板多一層捲動 → a10 紅；已保存仍顯示保存鈕 → vitest 紅；（主線）點宮改回捲到頂端 → a10「詳情在 sheet 上緣與輸入框之間」紅。**沒有真機驗證**（鍵盤只用 visualViewport 模擬） |
 | W2-2 巡檢與修 | ✅ | 巡檢 133 張（9 寬 × 亮暗 × 三頁 × 三字級＋橫向 844×390）：橫向溢出 0。待修：①844×390 sheet 半高面板高 0（擋使用）②960×600 走 sheet 盤被裁 ③320×568 特大半高只剩一行 ④1024 時間軸擠 ⑤≤768 每頁約 20 個點擊區 < 44 ⑥768 sheet 兩側露出盤殘片 ⑦768 排盤／帳號頁右側留白。**斷點決定（主線）**：兩欄條件改成「寬 > 60rem，或寬 > 48rem 且橫向且高 ≥ 600」——768 直向若兩欄，盤只剩約 350px、宮內字擠成一團，比 sheet 糟；960×600 這類橫向平板與小筆電改走兩欄。直向平板與手機維持 sheet、改 sheet 的高度與寬度。修正分兩包：外殼／排盤／帳號（⑤⑦ ✅：≤ 48rem 或 `pointer: coarse` 時以 padding＋等量負 margin 撐到 `--touch-target` 2.75rem，桌機規則不匹配；性別選項放大略改視覺；768 留白維持——排盤／帳號／關於共用同一條左界，置中會讓切頁時標題跳；新 `a12` 量 390 排盤與帳號頁真實點擊區 ≥ 44，豁免只有 skip-link；探針拿掉下拉撐大 → a12 紅在那兩個元素；web 353、匿名 16 過 6 跳過、CSS 221.89）；命盤頁 ✅（斷點單一決定點 `src/chart/layout-query.ts`＋`layout-breakpoint.test.ts` 掃 CSS 與 TS；矮視窗（高 < 500）sheet 不停半高、直接全高；半高至少 380px；sheet 拉滿寬；時間軸放不下時宮名縮一階、段寬 3.25rem、照舊橫捲；命盤頁觸控目標 ≥ 44，本命／大限／流年在窄螢幕改橫排）。使用者 2026-11-28 另要求：字級控制移到標題列「Aa」小鈕＋小選單 ✅（原生 `popover` ＋ role=menu／menuitemradio；不用 Astryx DropdownMenu，它約 24 KB gzip；分頁列回到兩格等寬；命盤頁 64.49 KB） | web 353 → 366；typecheck 0；完整 e2e（真閘道）23 過 8 跳過、axe 21 畫面違規 0；CUBI 部署 `f41f1d2`（入口 JS 雜湊與本機相同），私人網址匿名 e2e 18 過 8 跳過；新 `a12`（外殼點擊區）、`a13`（11 種視窗矩陣：不溢出、版面種類、盤 ≥ 400、sheet 面板可視 ≥ 120、拉滿寬、宮名間隙）、`a14`（命盤頁點擊區）；命盤頁 64.58 KB、CSS 222.14。`a10` 一條位置斷言由「差 < 0.5px」放寬成 ≤ 1px（sticky 輸入框子像素對齊，非版面位移）。探針：CSS 斷點改回舊值 → 守門紅在該檔；矮視窗常數設 0 → a13 紅在 844×390；拿掉段落格撐大 → a14 紅。沒有真機 |
-| W3-1 審 | ⬜ | 主線載入 `impeccable`（critique、audit、用字）與 `emil-design-eng`（本輪新增的互動與動畫），合併成一張清單 | 清單每條有「採不採、為什麼」 |
+| W3-1 審 | ✅ | 三個唯讀子 agent 平行：A 設計評論（impeccable critique 評分準則）、B 偵測器＋audit＋用字（clarify）、C 互動與動畫（emil-design-eng）；主線合併成下方「W3-1 審查清單」，兩條 P1 主線重讀程式確認 | critique 30/40（Good，十項皆 3）；audit 16/20、P0／P1 0；detect 原始碼 5 條 advisory、反模式 0；axe 亮暗 × 1440／390 × 三字級違規 0（color-contrast 210／149 節點 incomplete，另逐字算）；`theme-contrast` 58 過；reduced-motion 8 項皆過；臨時帳號建 2 刪 2 |
 | W3-2 修 | ⬜ | 依清單修；動畫只動 `transform`／`opacity`；用字全站一致 | 基準全過；audit 重跑 P0／P1 為 0 |
 | W3-3 結案 | ⬜ | DESIGN.md 重產、本節收成結案摘要、ROADMAP 標 ✅、最終部署、完整 e2e | 公開網址交給使用者審 |
+
+### W3-1 審查清單（2026-11-28；來源 A＝設計評論、B＝稽核、C＝動畫）
+
+W3-2 照「採」的各條修；「不採」的理由寫在這裡，結案時抽進 DESIGN.md。
+
+| # | 位置 | 問題 | 建議 | 採不採與理由 |
+|---|---|---|---|---|
+| 1 | `talk.css` `.talk-composer`（A，P1） | 「輸入框固定標準字級」是假旋鈕：外層 `font-size` 被內層吃 `--text-*-size` 的 Astryx 規則蓋掉，特大時輸入字 23px、送出鈕 19px | 刪那條規則與 DESIGN 的例外，讓輸入框正式跟著字級；a8 量輸入框字級比例 | **採**（待審 a 反轉）：調大字級的人最需要輸入框跟著大；折行被切的問題 W2-1 已用單行省略號解決 |
+| 2 | `chart-page.css:310`（A，P1） | 分隔條拖到上限時時間軸剛好 704px＝44rem，`width < 44rem` 不觸發，宮名黏在一起 | `keepAxis` 多留一點餘裕或門檻改含等號，a13／a9 在上限寬量宮名間隙 | **採** |
+| 3 | 橫向手機 844×390 sheet（A，P1） | 可捲區約 131px（待審 d） | 矮視窗（高 < 500）頂層不 sticky，隨內容捲走 | **採**：不新增元件，只改矮視窗的 sticky |
+| 4 | `ChartViewScreen.tsx` 點宮（C，P2） | sheet 一幀跳半高，頁面 smooth scroll 330ms，被點的宮先被蓋住再捲上來 | 這條路徑改 `behavior: 'auto'` | **採**最小解；FLIP 等真機看過再說 |
+| 5 | `talk.css:59`、`overview.css:38`（C，P2） | 分頁底線瞬間切換、字色漸變，同一個選中文法兩種節奏 | transition 補 `border-color var(--duration-fast) var(--ease-standard)` | **採** |
+| 6 | 「問 AI」墨點、`.ov-tab` 狀態點（C，P2／P3） | 點出現／消失時字位移 8px／5px | 點改絕對定位，字永遠置中 | **採** |
+| 7 | 保存成功後焦點（C，P2，讀程式推理） | 手機上 focus 輸入框會把 sheet 升全高並彈出鍵盤 | sheet 版面保存後不 focus 輸入框，焦點留在解讀欄 | **採**；一併處理待辦「保存後焦點的時序」 |
+| 8 | 全站 13 條 `:hover`、0 條 `:active`（C，P2） | 沒有按壓回饋；觸控上 hover 會黏住 | 墨點鈕與追問加 `:active { transform: scale(0.97) }`；新增的 hover 包進 `@media (hover: hover)` | **採**（按壓先做；既有 hover 逐條包是 P3、順手收） |
+| 9 | 「Aa」popover（C，P3） | 開關零過渡 | `@starting-style` 只淡入 opacity（`--duration-fast`），關閉瞬間 | **採**，不加 blur（只動 transform／opacity） |
+| 10 | `overview.css` `.ov-pending-dot`（C，P3） | reduce 下靜止時沒設 opacity，與其他三個靜止點不一致 | 補 `opacity: 0.6` | **採** |
+| 11 | `board.css` `.star-sihua`（B，P2） | 祿 3.84:1、科 3.87:1：11px 粗體字卻在 `theme-contrast` 以圖形 3:1 過關 | 亮色祿、科加深到 ≥ 4.5，測試改列文字類 | **採**：它是字，不是圖形；色相不動、只降明度，不可靠近花青 |
+| 12 | `.time-tab`（B，P2） | 桌機 64×23.5px，低於 24px | `min-block-size` 撐到 24px | **採** |
+| 13 | 手機字級選單 Esc（B，P2） | Esc 連 sheet 一起收、焦點掉到 body | Esc 只關選單並把焦點還給「Aa」 | **採** |
+| 14 | 桌機解讀欄外框（B，P2） | 有 `aria-label` 沒有 role | 加 `role="complementary"` | **採** |
+| 15 | 時間軸 radio（B，P2） | `aria-label` 不含可見字（WCAG 2.5.3） | 名稱以可見字開頭 | **採** |
+| 16 | 「Aa」的名稱（B，P2） | 名稱「解讀字級」不含可見的「Aa」 | — | **不採**：「Aa」是符號式圖示，2.5.3 不要求；另有 title 說明 |
+| 17 | `responsive.css:5` reduced-motion 全域歸零（B，P2） | audit 點名的反模式 | — | **不採**：所有狀態仍有靜態呈現（C 逐項實測過），改成逐條宣告只增加漏網機會 |
+| 18 | 用字：`/account` 四個名字（B） | 導覽「我的命盤」、選單「我的帳號」、標題「帳號與命盤」、連結另一種 | 統一一個說法，從單一常數取 | **採** |
+| 19 | 用字：失敗訊息五種說法、錯誤不說下一步、錯誤塞進 placeholder（B） | 載不下來／載入失敗／查不到／存不進去／寫不出來 | 同類失敗同一說法並附下一步；placeholder 只寫停用原因 | **採** |
+| 20 | 用字：展開／收起／收合、保存／儲存、重試／再試一次、兩種登入過期（B） | 同一件事兩種說法 | 統一成「展開／收起」「保存」「重試」，登入過期用 `client.ts` 那句 | **採** |
+| 21 | 用字：AI 解讀／看解讀／問 AI／命格總覽／白話／逐項看盤（B） | 同一欄多名 | — | **不採**：這些是不同層級（欄、分頁、段落、段內小節），不是同義詞 |
+| 22 | 未核可帳號的「問 AI」面板（A，P2） | 黃色警示色塊是整頁唯一色塊，違反「沒有卡片框」 | 改成無框的說明字＋淡墨線 | **採** |
+| 23 | 停用輸入框的說明字（A，P2） | 對比偏低 | 量到 < 4.5 就換次要字色 | **採**（先量） |
+| 24 | 手機半高 sheet 底部（A，P2） | 三條懸空細線 | 查來源後移除多餘的線 | **採**（先查） |
+| 25 | 寫死的 px 圓角 `talk.css:445`、`:706`、`chart-page.css:304`（B，P3） | 不是 token | 換 `--radius-*` | **採** |
+| 26 | 分隔條 `aria-valuetext`（B，P3） | 只有數字 | 補「解讀欄寬 N px」 | **採** |
+| 27 | 對話小結卡引文不收合（待審 b） | — | — | **不採**：它是該輪回答的依據，收起來讓「有出處才說」多一步；重評觸發：真對話裡單張卡引文超過一屏 |
+| 28 | 分隔條上限（待審 c） | 實際是 min(max(640, 50vw), 保留盤 400, 保留時間軸 704)：1280→528、1440→688 | — | **維持現況**：派工單的 max(640, 50vw) 是上限的起點，保留盤與時間軸才是目的；DESIGN 寫成三項取 min |
+| 29 | 字級選單只在 Chromium 驗過（待審） | — | — | **不採補測**：原生 `popover` 三家都支援，Firefox／WebKit 沒裝；重評觸發：使用者在 Safari 打不開 |
+| 30 | 安星與頁面轉場用 `filter: blur`（B） | 不是 composite 屬性 | — | **不採**：P7 的落墨招牌、一次性、reduce 下關閉；重評觸發：真機看到掉幀。「只動 transform／opacity」適用本波新增的動畫 |
+| 31 | `board.css:579–586` clamp 上限在字級表外（B，P3） | — | — | **不採**：P7 A0 的寬盤下限決定；W3-3 寫進 DESIGN |
+| 32 | 特大字級下段落格占欄高約 1/4（A） | — | — | **不採**：使用者選的字級就是要大；重評觸發：使用者反映特大時看不到內容 |
+| 33 | 「宮位」格與 AI 段落同一排（A） | 性質不同 | — | **不採**：派工單定案（使用者可推翻） |
+| 34 | Collapsible 展開沒動畫、`.talk-tab` 粗體 0.7px 位移、tabpanel 沒有 tabindex、桌機 12 個控制項 < 44px（皆 ≥ 24）、手機頁首占高（A／B／C，P3） | — | — | **不採**：影響小或屬 AA 已過；Collapsible 動畫要先量 bundle |
 
 ## 結案摘要
 

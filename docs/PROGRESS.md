@@ -32,7 +32,6 @@
 | WebGL 的 ReadPixels 警告 | e2e 窄放行「GPU stall due to ReadPixels」（headless＋本機 NVIDIA 才看過） | 在有真 GPU 的瀏覽器 console 看到同一則，就查 fx 是否有回讀 |
 | 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處（「總覽等待墨點寫死 1.6s」P8 W1-7 已改吃 token，剩 5 處）：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
-| 保存後總覽被中止重跑 | 2026-11-28 CUBI 實測：保存後約 4 秒前端斷線（api log「前端斷線，中止總覽生成」），接著總覽從頭重跑。W1-1 用假 api＋headless Chromium 重現：單純保存不會中止；保存後**跨 60rem 或關掉手機 sheet** 才會（狀態在欄裡、欄卸載就 abort）。W1-1 已修並有測試守。「從頭重跑」那一半與 CUBI 當時的動作未重現 | 第 1 波部署到 CUBI 後保存一張盤：api log 仍出現這則中止，就重開調查 |
 | 保存後焦點的時序 | W1-7 巡看：保存成功的瞬間 `activeElement` 是 body，約 100ms 後才到輸入框（三種路徑都重現，最終正確） | 報讀器使用者反映保存後焦點跑掉，或改動 `takeComposerFocus` 時一起收 |
 | 橫向手機的解讀欄很擠 | 844×390 時 sheet 全高、頂（標題與分頁）與輸入框固定，中間可捲區約 131px；訪客的保存說明就占掉大半 | 使用者在橫向手機上反映看不到內容，或改動 sheet 骨架時一併評估「矮視窗收起頂層」 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
@@ -114,7 +113,7 @@ Fable 寫派工單（`git log --grep "P8 派工單" --format=%B -1`）、Opus �
 
 **之後仍適用的規則**（已進 AGENTS.md、DESIGN.md 或守門測試）：css-contract ①–④ 與狀態點絕對定位；`layout-breakpoint.test.ts`；`selector-contract` 的禁用詞與登入過期兩句單一住處；`theme-contrast` 四化小字以文字 4.5 計；子 agent e2e 用 vite preview；臨時帳號用完要刪；Astryx 停用輸入框疊兩層 opacity。
 
-**未驗**：沒有真機（螢幕鍵盤、手拖 sheet、iOS、`:active` 手感）；只測 Chromium（`popover`、`@starting-style` 在 Safari／Firefox 沒看過）；保存後焦點、TalkNotice 警示版、問 AI 墨點的真實資料流只有 vitest 或注入 DOM；登入後帳號頁新標題沒在真瀏覽器看過；暗色盤在 W3-2b 後沒截圖（色值沒動）；「保存後總覽被中止」要使用者在 CUBI 保存一張盤後看 api log（見待辦）。
+**未驗**：沒有真機（螢幕鍵盤、手拖 sheet、iOS、`:active` 手感）；只測 Chromium（`popover`、`@starting-style` 在 Safari／Firefox 沒看過）；保存後焦點、TalkNotice 警示版、問 AI 墨點的真實資料流只有 vitest 或注入 DOM；登入後帳號頁新標題沒在真瀏覽器看過；暗色盤在 W3-2b 後沒截圖（色值沒動）。「保存後總覽被中止」已結案：2026-11-28 使用者在 CUBI 保存一張盤，api log 總覽 6 段 requested 6／ready 6、`aborted: false`，30 分鐘內沒有「前端斷線」。
 
 ## 阻塞中
 

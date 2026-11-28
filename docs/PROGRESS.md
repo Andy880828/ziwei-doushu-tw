@@ -3,11 +3,11 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 第 0 波結案，交接給第 1 波）**
+**最後更新：2026-11-28（P8 W1-1 完成，W1-2 進行中）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1 ✅（2026-11-28），下一包 W1-2（版面）**；W1-2 之後 W1-3～W1-6 可平行（檔案不重疊才平行）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1 ✅（2026-11-28），W1-2（版面）已派工、在 worktree 實作中**；W1-2 之後 W1-3～W1-6 可平行（檔案不重疊才平行）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 第 0 波結案）**：
   - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 317（W1-1 後；about 有一條偶發失敗，見待辦）；`pnpm typecheck` 0。
   - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 10/10（最後一次在管理頁上線後）。一次完整 e2e 約 US$0.24。
@@ -54,7 +54,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W0-4 單一服務化與部署設定 | ✅ | api 兼送預壓縮靜態檔與 `/api`、移除自帶 Caddy、`compose.cubi.yml` 與 CUBI 腳本（A）；非 superuser 跑 migration、SSE heartbeat（B，`http/sse.ts`）。規格 `git log --grep "W0-4 改版"`，過程見 A、B 兩筆 commit | 881 過 9 跳過、web 296、typecheck 0；br 傳輸 CSS 103,870／JS 100,106 B 與 P7 相同；完整 e2e 15/15（分兩次）、axe 違規 0、匿名 10/10；偽造 XFF 無效；SSE 最長靜默 2.6／4.3 秒；探針 4 支皆紅在對處 |
 | W0-5 CUBI 上線 | ✅ | 2026-11-28 進度：homelab 照接入契約套用（app-ziwei 10.123.0.0/24、兩個 Caddy 區塊、硬規則 3、備份）；postgres17 限權角色與 LiteLLM 金鑰（sonnet、US$10／30d）由 homelab session 直接寫入 ziwei 的 .env；`deploy.sh` 通過；已驗：`.home` 首頁／health／匿名排盤、偽造 Host（區網 80／443、tailnet、app-ziwei 內）全擋、重啟自回、pg_dump 可讀、無 Access 302。追加兩項：Access 過期提示（`22061de`）、管理頁 `/admin`（`3abcbc0`）。完整規格同上方派工單 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
 | W1-1 狀態上提 | ✅ | `agent/TalkProvider.tsx`（總覽、對話紀錄載入、分頁）內含 `ChatScope`（對話、草稿、`ask`），掛在桌機／手機分支之上；`ChatPanel` 拆成 `ChatThread`＋`ChatComposerBar`；`ask-bridge` 刪除；`useAgentChat` 換 thread 改在 render 中重設、不靠 key。段落格與字級只留型別（沒有消費端，W1-2／W1-5 再放進狀態）。畫面、CSS、testid 不變 | web 314 → 317（新 `talk-provider.test.tsx` 3 支；`overview` 追問那條改成驗真的對話紀錄、完全相等）；typecheck 0；匿名 e2e 10/10；命盤頁 chunk 58.24 → 58.50 KB、入口 118.73 不變。探針（主線重打）：provider 移進 `TalkColumn`，新測試紅在 `:207`（紀錄不見）與 `:238`（總覽被 abort） |
-| W1-2 版面 | ⬜ | 三層 flex（頂：分頁與工具｜中：唯一捲動容器｜底：輸入框）；大分頁、兩排八格段落格（鍵盤可走、帶段落狀態）；送出問題自動切到「問 AI」；點宮切到宮位格 | 輸入框的祖先鏈上可捲動元素只有面板一個；長對話不撐高整頁；八格在 340px 欄寬與三種字級下都完整可見；`account-ai` e2e 全過 |
+| W1-2 版面 | 🔄 | 三層 flex（頂：分頁與工具｜中：唯一捲動容器｜底：輸入框）；大分頁、兩排八格段落格（鍵盤可走、帶段落狀態）；送出問題自動切到「問 AI」；點宮切到宮位格 | 輸入框的祖先鏈上可捲動元素只有面板一個；長對話不撐高整頁；八格在 340px 欄寬與三種字級下都完整可見；`account-ai` e2e 全過 |
 | W1-3 保存列 | ⬜ | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |
 | W1-4 原文收合 | ⬜ | 每段引文預設收合，那一行寫則數、來源名稱與授權短標（取 `@ziwei/contracts`）；可行的話展開時才取原文 | 預設收合、收合行有來源與授權、展開後每則仍有標示、鍵盤可展開 |
 | W1-5 字級 | ⬜ | `useTalkTextSize`（照 `color-mode.ts`）；欄頂三階控制；先做 token 重新指派的探針，不行就退回 `--talk-scale` | 重新整理後還在、localStorage 丟例外時照常；三字級 × 欄寬 320／480／640 無橫向溢出 |

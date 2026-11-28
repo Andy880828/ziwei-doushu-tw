@@ -3,20 +3,22 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 第 0 波結案）**
+**最後更新：2026-11-28（P8 第 0 波結案，交接給第 1 波）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 已公開在 GitHub；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI 的 `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加：Access 過期提示、管理頁（使用者要求）。**下一步：等使用者決定是否先審第 0 波，再開始第 1 波（W1-1 起）**。本機部署是同一版。
-- **目前驗證基準（P7 結案）**：
-  - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
-  - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
-  - web 建置 gzip（P7 結案）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.5 KB／zstd 108.7，入口 JS br 97.7（P7 最終部署實量）。
-  - 引擎（P7 沒動引擎，數字沿用 P6）：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
-  - 知識圖譜（P7 沒動圖譜，沿用 P6）：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：① P8 第 0 波（W0-2 → W0-5，照順序）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。③ 本機部署庫的兩個舊 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`）不搬上正式機：正式庫是全新的。
-- **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
-- **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**使用者 2026-11-28 說「開始第 1 波」：下一包 W1-1（狀態上提，交給 `model: "opus"`）**，完整規格 `git log --grep "P8 派工單" --format=%B -1` 的 W1-1 段；W1-1 的驗收另加「保存後總覽只跑一次」（見待辦）。
+- **目前驗證基準（P8 第 0 波結案）**：
+  - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 314；`pnpm typecheck` 0。
+  - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 10/10（最後一次在管理頁上線後）。一次完整 e2e 約 US$0.24。
+  - web 建置 gzip：入口 118.73 KB、管理頁 3.57（延遲載入）；其餘 chunk 沿用 P7（命盤頁 58.13、排盤頁 59.08、CSS 220.31）。**實際傳輸**（api 送預壓縮檔）：首屏 CSS br 103,870 B、入口 JS br 100,106 B（W0-4 實量，與 P7 逐位元組相同）。
+  - SSE 最長靜默（W0-4 實量）：對話 2.6 秒、總覽 4.3 秒；api 每 15 秒送 heartbeat。
+  - 引擎、知識圖譜：P8 沒動，沿用 P6（全量差分不一致 0；`kg:check` 全部相等，圖譜 `4ac31193…`）。
+- **部署**：本機 `pnpm deploy:local:up`（只有 postgres／migrate／api，api 兼送前端）。正式機在 CUBI 跑 `~/services/ziwei-doushu-tw/deploy/cubi/deploy.sh`（先 push 再跑，它會 `git pull --ff-only`）；homelab 那邊的改動交給 homelab 的 Claude session（使用者開著 Remote Control 時，用 ListAgents 找它），不自己改 `/opt/homelab`。每一波結束：PROGRESS 該列寫數字、push、CUBI 重新部署。
+- **花費**：P8 真閘道上限 US$3，第 0 波約用 US$1（估，未對 LiteLLM 帳）。正式機 LiteLLM 金鑰 `ziwei`：只允許 `claude-sonnet-5-5`、US$10／30 天。
+- **舊的待決不變**：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。
+- **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）。本機部署庫目前 7 個帳號（含舊 e2e 帳號），正式庫是全新的、只有 `ziwei`。
+- **動手前只要讀**：`AGENTS.md` 全文；本節；「P8 派工單」索引與自己那一包的完整規格；前端包加讀 `apps/web/DESIGN.md`。
 
 ### 待辦（附重評觸發）
 

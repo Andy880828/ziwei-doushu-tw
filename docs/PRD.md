@@ -21,7 +21,7 @@
 | 項目 | 定義 |
 |---|---|
 | 使用者 | 台灣的一般使用者；人數未定，初期由管理員逐一核可 AI 使用權 |
-| 部署 | 自架（homelab Docker）；穩定後才推上 GitHub |
+| 部署 | 自架（homelab Docker，經 Cloudflare Tunnel 對外並掛 Access）；原始碼在 GitHub 公開，程式碼 MIT |
 | 需要 | 自管帳號密碼、每人額度、個資的刪除途徑 |
 | **明確不需要** | Email、第三方登入、金流、自助重設密碼、SEO 與伺服器端渲染 |
 

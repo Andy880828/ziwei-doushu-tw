@@ -19,7 +19,7 @@
 
 ## 上游與資料
 
-- 上游 clone 在 `E:\github_and_my_repo\ziwei-doushu`，**唯讀**：它是參照，也是新舊引擎差分的基準答案。不在裡面改檔、不對它 push（它的 `origin` 是原作者的 repo）。
+- 上游 clone 在本 repo 的同層目錄 `../ziwei-doushu`，**唯讀**：它是參照，也是新舊引擎差分的基準答案。不在裡面改檔、不對它 push（它的 `origin` 是原作者的 repo）。
 - `data/` 不進版控。原始壓縮檔在 `data/raw/v4/`，衍生物在 `data/derived/`。
 - **v4 壓縮檔用了 `zstd --long=27`。** 2026-11-22 實測：npm `fzstd` 在輸出約 128 MB 處開始解出壞位元組，而且不報錯。讀這批資料一律要：
   1. 用 libzstd 系的解壓（Node 22.15 以上的 `zlib.createZstdDecompress`、Python `zstandard`），窗口上限明確設成 27。libzstd 的預設上限正好是 27，實測不設也解得開；明確設定是為了不依賴預設值；

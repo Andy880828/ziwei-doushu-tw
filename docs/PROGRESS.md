@@ -46,7 +46,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | 包 | 狀態 | 範圍 | 驗收 |
 |---|---|---|---|
 | W0-1 清理 | ✅ | 刪 `pipelines/ontology/experiments/`（含未追蹤殘留）、`.env.example` 與本機 `.env` 的 NVIDIA 區塊、`bench-facts.ts`、`verify-render.ts`；`sources-nc-free`／`units-nc`／`sources-parse` 測試與 `common.ts` 註解的倪師原話換成自編句（`units-template` 沒有原話，未動）；AGENTS 的 OpenAI 相容例外刪掉 | 850 過 9 跳過（不變）；pipelines 13 檔 160 test（派工單寫 117 是誤記，改前實測就是 160）；typecheck 0；`git grep` 原句 0 命中；探針兩支（`units-nc` 拿掉標記、`sources-nc-free` 換掉「倪师说」）各紅 1 條、紅在該句，已還原。對照檔在 repo 外 `ziwei-p8-rewrite/replacements.txt`（W0-3 用） |
-| W0-2 授權與文件 | ⬜ | 根目錄 `LICENSE`（MIT）、README 授權節、各 `package.json` 的 license；文件裡的本機路徑拿掉；AGENTS「不可自己推遠端」改成現況 | `git ls-files` 有 `LICENSE`；文件搜不到使用者目錄路徑 |
+| W0-2 授權與文件 | 🔄 | ✅ `LICENSE`（MIT）、README 授權節（哪些內容不在 MIT 範圍）、10 份 `package.json` 的 `license`、三處本機路徑、PRD 部署列、阻塞中「授權」結案。⬜ AGENTS「部署」的「不可以自己推到遠端」改寫：主線的編輯被權限分類器擋下（判為放寬監督），等使用者決定措辭或自己改 | `git ls-files` 有 `LICENSE`；文件的使用者目錄路徑 0 命中；typecheck 0 |
 | W0-3 改寫歷史並推 | ⬜ | 先 `git bundle` 與 mirror 備份到 repo 外；`git filter-repo` 移除 W0-1 的路徑並替換原句；**使用者確認後**才 `remote add` 與 push | 全歷史 `git log --all -S` 逐句 0 命中、不再有被移除的路徑；HEAD 內容與改寫前相同；測試數字不變；`ls-remote` 與本機一致 |
 | W0-4 部署設定 | ⬜ | `deploy/compose.cubi.yml`（不起自帶 postgres、接外部網路、不發布埠）、Caddyfile 的 `trusted_proxies` 與 `APP_TRUST_PROXY` 改由 env 帶入、`deploy/cubi/deploy.sh`、`create-admin.sh`；SSE 靜默超過 100 秒會被 Cloudflare 切斷，量過後視需要加 heartbeat | 本機部署行為不變（匿名 e2e 10/10）；兩份 compose 疊起來 `config` 解析得過；migration 用非 superuser 角色跑得完 |
 | W0-5 CUBI 上線 | ⬜ | 建資料庫與角色、LiteLLM 專用金鑰、homelab 的網路／Caddy 兩個區塊（私人預覽與對外）、clone、搬知識圖譜檔、起服務、備份腳本與 homelab 文件 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
@@ -124,8 +124,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 
 需要使用者操作的事：
 
-1. **repo 授權已定 MIT**（使用者 2026-11-28）。授權檔與 README 的授權節在 P8 的 W0-2 落檔，落檔後這一條刪掉。上游、iztro、lunar-javascript 的 MIT 聲明照舊保留。
-2. **LiteLLM 在工具結果之後的回應會整段才送出**（P5-1b 實測），所以使用者看到的 AI 回答不會逐字出現。這要看你的 LiteLLM 設定或版本，例如只對工具結果請求生效的 callback、guardrail 或轉換路徑。repo 這邊有一個可以重跑的 smoke 測試，修好的話它會變紅。
+1. **LiteLLM 在工具結果之後的回應會整段才送出**（P5-1b 實測），所以使用者看到的 AI 回答不會逐字出現。這要看你的 LiteLLM 設定或版本，例如只對工具結果請求生效的 callback、guardrail 或轉換路徑。repo 這邊有一個可以重跑的 smoke 測試，修好的話它會變紅。
 
 ## 已知問題
 
@@ -156,7 +155,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 已定案、不要重新提案的決定：
 
 - 定位：公開、非商用起步、可能轉商用。授權分層是硬需求。
-- 新 repo 在 `E:\github_and_my_repo\ziwei-doushu-tw`，目前只在本機，穩定後使用者才提供 GitHub repo。**不要自行建立遠端或 push。**
+- 原始碼公開在 GitHub（程式碼 MIT，2026-11-28 定案）；推送規則見 AGENTS「部署」。
 - 前端純 React（不用 Next），後端 NestJS，資料庫 PostgreSQL 17。實驗在本機 Docker，正式部署到 homelab。
 - 內容簡化的方式：圖譜當依據，Claude 即時寫短解讀。
 - 檢索用條件鍵查表，不建向量庫。
@@ -167,7 +166,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 - 健康內容全部保留，加免責聲明。
 - 知識來源：v4 資料集、古籍原文、倪師原話 1,848 條、17 集康奈爾筆記。
 - AI 可以指盤、切換時間層、反問使用者；不做校正時辰。指盤是後端工具加共享狀態。
-- LiteLLM 的接法照 `C:\Users\Andy\Desktop\stockStudy\stock-analysis-app` 的 `backend/app/clients/llm/`：用途對應模型、額度帳本、SDK 不重試。
+- LiteLLM 的接法照使用者另一個專案 stock-analysis-app 的 `backend/app/clients/llm/`：用途對應模型、額度帳本、SDK 不重試。
 - **本專案的 key 只開放 `claude-sonnet-5-5` 與 `claude-haiku-5-5`**（沒有 opus）。解讀用 sonnet，輕量任務用 haiku；要換模型得先請使用者在 LiteLLM 調整這把 key 的允許清單。
 
 一次性探針的原始碼保存在 `data/derived/probes/`（不進版控，換機器就沒有）。

@@ -46,7 +46,7 @@ describe('時間軸：三態', () => {
     expect(onSelect).toHaveBeenLastCalledWith({layer: 'childhood', year: resolved.yearly.year});
     expect(segments().every((s) => s.getAttribute('aria-disabled') !== 'true')).toBe(true);
     const child = screen.getByTestId(TID.timeChildhood);
-    expect(child.getAttribute('aria-label')).toContain('童限，目前');
+    expect(child.getAttribute('aria-label')).toContain('童限，1 至 3 歲，目前');
   });
 
   it('第一限起始歲數 > 1 時多一段童限（在十二段之前）；點了帶年份', () => {
@@ -84,7 +84,17 @@ describe('時間軸：十二段大限', () => {
     expect(current).toHaveLength(1);
     expect(current[0]!.getAttribute('data-index')).toBe(String(CURRENT));
     expect(current[0]!.getAttribute('aria-label')).toContain('目前大限');
-    expect(current[0]!.getAttribute('aria-label')).toContain(`${resolved.decadal!.startAge}–${resolved.decadal!.endAge} 歲`);
+    expect(current[0]!.getAttribute('aria-label')).toContain(`${resolved.decadal!.startAge} 至 ${resolved.decadal!.endAge} 歲`);
+  });
+
+  it('無障礙名稱以可見文字開頭（WCAG 2.5.3 label in name）：十二段與童限都是', () => {
+    renderAxis(TIME_LAYERS);
+    const radios = segments();
+    expect(radios).toHaveLength(12);
+    for (const r of radios) {
+      const visible = r.querySelector('b')!.textContent! + r.querySelector('i')!.textContent!;
+      expect(r.getAttribute('aria-label')!.startsWith(visible), visible).toBe(true);
+    }
   });
 
   it('十二段全部可選，點哪段就帶那段的序號', () => {

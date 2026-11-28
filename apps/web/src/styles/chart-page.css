@@ -212,6 +212,8 @@
 }
 .time-tab {
   padding: var(--spacing-0-5) var(--spacing-2);
+  /* 桌機量到 23.5px，差半像素；撐到 24px（WCAG 2.5.8 最小目標）。矮視窗把 padding-block 收成 0 時也靠它守住 */
+  min-block-size: 1.5rem;
   text-align: start;
   font-size: var(--text-supporting-size);
   border-radius: 40% 60% 55% 45% / 60% 50% 50% 40%;
@@ -300,8 +302,8 @@
 .time-segment[aria-checked='true'] {
   background: var(--ziwei-ink-1);
   color: var(--ziwei-paper);
-  border-end-end-radius: 10px;
-  border-end-start-radius: 8px;
+  border-end-end-radius: var(--radius-page);
+  border-end-start-radius: var(--radius-page);
 }
 /* 時間軸的自然寬度約 44rem（TIME_AXIS_NATURAL_PX，ChartViewScreen）：比它窄就要橫向捲動（例如 1024 兩欄、800×600）。
    宮名是三個字，base 字級剛好填滿 3rem 的一格、相鄰兩格的字黏在一起（「田宅宮福德宮」，1024×768 實測）；
@@ -311,6 +313,12 @@
   .time-segments {
     grid-auto-columns: minmax(3.25rem, 1fr);
   }
+}
+/* 宮名縮一級的門檻比「放不下」寬（W3-2b #2）：分隔條拖到上限時時間軸剛好 44rem（talkMaxWidth 保留的自然寬度），
+   每格 3rem ＝ 三個字的 base 字級，上面那條 < 44rem 不成立，宮名就黏在一起（1280／1440 實測）。
+   在 44–52rem 之間縮成 sm：字 42px 落在 48px 格內、留 6px 空隙，不必橫向捲動；≥ 52rem 時 1fr 每格 ≥ 58px，base 字級本來就有 10px。
+   不去加大 TIME_AXIS_NATURAL_PX：那會讓解讀欄上限在 1280 少掉約 80px。 */
+@container time-axis (width < 52rem) {
   .time-segment i {
     font-size: var(--font-size-sm);
   }

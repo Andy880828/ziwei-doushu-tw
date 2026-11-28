@@ -442,7 +442,7 @@
   margin-inline-start: var(--spacing-1);
   padding-inline: var(--spacing-1);
   border: 1px solid var(--color-border-warning);
-  border-radius: 3px;
+  border-radius: var(--radius-container);
 }
 .card-followups,
 .talk-starters {
@@ -703,7 +703,7 @@
   padding: var(--spacing-1);
   min-inline-size: 7rem;
   border: 1px solid var(--ziwei-ink-4);
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--radius-page);
   background: var(--color-background-surface, var(--ziwei-paper));
   color: var(--ziwei-ink-1);
   box-shadow: 0 6px 20px color-mix(in srgb, var(--ziwei-ink-1) 18%, transparent);

@@ -24,11 +24,11 @@ colors:
   huaqing-dark: "#6FA3D6"
   huaqing-wash: "#2F5D8A47"
   huaqing-wash-dark: "#6FA3D640"
-  sihua-lu-shilv: "#4F8F6B"
+  sihua-lu-shilv: "#42785A"
   sihua-lu-shilv-dark: "#6DBE93"
   sihua-quan-zheshi: "#A5562B"
   sihua-quan-zheshi-dark: "#D98B5E"
-  sihua-ke-tenghuang: "#A67A1F"
+  sihua-ke-tenghuang: "#8C671A"
   sihua-ke-tenghuang-dark: "#D4A93F"
   sihua-ji-yanzhi: "#B23A48"
   sihua-ji-yanzhi-dark: "#E27A86"
@@ -173,7 +173,7 @@ components:
 - **花青**（`huaqing`，暈染用 `huaqing-wash`）：AI 指盤的暈染與宮格外框、AI 編號墨點、盤邊一行裡 AI 的那一句、小結卡宮位籤的編號與選中暈、引文左側筆觸、AI 可以接著回答的問題（追問與起手題目的花青底線）。暗色的暈改用 55% 的 `huaqing`（`huaqing-wash` 疊在墨底上像水漬）。
 
 ### Tertiary
-- **四化設色**（`sihua-lu-shilv` 石綠／`sihua-quan-zheshi` 赭石／`sihua-ke-tenghuang` 藤黃／`sihua-ji-yanzhi` 胭脂）：生年四化是實心小墨點加字（字色 `on-fill`），時間層四化是同色外框；路徑線與落點圓讀同一個變數。只過「大字／圖形 ≥ 3」，不給內文。
+- **四化設色**（`sihua-lu-shilv` 石綠／`sihua-quan-zheshi` 赭石／`sihua-ke-tenghuang` 藤黃／`sihua-ji-yanzhi` 胭脂）：生年四化是實心小墨點加字（字色 `on-fill`），時間層四化是同色外框；路徑線與落點圓讀同一個變數。祿、科要當 11px 粗體小字（`.star-sihua`）用，亮色已壓到文字級 ≥ 4.5（石綠 #4F8F6B→#42785A、藤黃 #A67A1F→#8C671A，只降明度）；權、忌本來就 ≥ 4.5，四色一律守文字級。
 - **錯誤與破壞**（Astryx 的 `--color-error`＝胭脂、字用 `error-text`）：欄位錯誤、頂端摘要、刪除類按鈕。
 - **警示框色**（Astryx 的 `--color-border-warning`）：只給倪師引文的側條與「非商用」小框、日光節約重疊選擇的側條。
 

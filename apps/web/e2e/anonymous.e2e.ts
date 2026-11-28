@@ -587,6 +587,33 @@ test.describe('匿名', () => {
     expect(Math.min(board.width, board.height), '盤的邊長').toBeGreaterThanOrEqual(400);
     await lastSegmentInside('1280 拖到上限', true);
     await shot(page, 'a9-talk-resize-max');
+    // W3-2b #2：拖到上限時時間軸剛好 44rem，十二宮名之間要有空隙（原本 base 字級 48px 填滿 48px 格、間隙 0 黏成一串）。1280 與 1440 各量一次
+    const minNameGap = () =>
+      page.getByTestId(TID.timeSegment).evaluateAll((segs) => {
+        const rects = segs.map((s) => {
+          const r = document.createRange();
+          r.selectNodeContents(s.querySelector('i')!);
+          return r.getBoundingClientRect();
+        });
+        let gap = Infinity;
+        for (let i = 1; i < rects.length; i++) gap = Math.min(gap, rects[i]!.left - rects[i - 1]!.right);
+        return Math.round(gap * 10) / 10;
+      });
+    const gap1280 = await minNameGap();
+    expect(gap1280, '1280 拖到上限：相鄰宮名間隙（px）').toBeGreaterThanOrEqual(4);
+    await page.setViewportSize({width: 1440, height: 900});
+    const max1440 = Number(await sep.getAttribute('aria-valuemax'));
+    const h1440 = await hit();
+    await page.mouse.move(h1440.x + h1440.w / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(1430, y, {steps: 12}); // 往右拖：欄變窄＝上限由左欄放得下完整時間軸決定的那端
+    await page.mouse.move(40, y, {steps: 12}); // 再往左拖到頭＝欄最寬
+    await page.mouse.up();
+    expect(await now(), '1440 拖到上限').toBe(max1440);
+    const gap1440 = await minNameGap();
+    expect(gap1440, '1440 拖到上限：相鄰宮名間隙（px）').toBeGreaterThanOrEqual(4);
+    info.annotations.push({type: 'a9-name-gap', description: `1280 間隙 ${gap1280}px、1440 間隙 ${gap1440}px（上限 ${max1440}）`});
+    await page.setViewportSize({width: 1280, height: 800});
     // 剛過 60rem 的 961 寬：上限退到 400、欄放不下完整時間軸，時間軸要能橫向捲到最後一宮（溢出而不是捲動就是 bug）
     await page.setViewportSize({width: 961, height: 800});
     await expect(sep).toHaveAttribute('aria-valuemax', '400');

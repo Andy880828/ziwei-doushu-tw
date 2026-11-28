@@ -28,9 +28,9 @@ export const ziweiColors = {
   // 花青：只給 AI 指盤
   huaqing: ['#2F5D8A', '#6FA3D6'],
   // 四化：祿、權、忌沿用草圖；科改藤黃（草圖的花青科與 AI 指盤撞色）
-  sihuaLu: ['#4F8F6B', '#6DBE93'],
+  sihuaLu: ['#42785A', '#6DBE93'],
   sihuaQuan: ['#A5562B', '#D98B5E'],
-  sihuaKe: ['#A67A1F', '#D4A93F'],
+  sihuaKe: ['#8C671A', '#D4A93F'],
   sihuaJi: ['#B23A48', '#E27A86'],
   // 四化圓點裡的字：亮色用白，暗色圓點變亮，字改墨底色
   onFill: ['#FFFFFF', '#131412'],

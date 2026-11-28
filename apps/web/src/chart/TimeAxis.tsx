@@ -179,7 +179,7 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
               data-current={child.isCurrent || undefined}
               aria-checked={layer.layer === 'childhood'}
               aria-disabled={!child.availability.ok || undefined}
-              aria-label={`${child.startAge}–${child.endAge} 歲　童限${child.isCurrent ? '，目前' : ''}`}
+              aria-label={`${child.startAge}–${child.endAge}童限，${child.startAge} 至 ${child.endAge} 歲${child.isCurrent ? '，目前' : ''}`}
               aria-describedby={child.availability.ok ? undefined : `${uid}-child`}
               tabIndex={stop === 'child' ? 0 : -1}
               onClick={() => {
@@ -202,7 +202,8 @@ export function TimeAxis({chart, timeLayers, layer, onSelect: select}: TimeAxisP
           {segments.map((s) => {
             const checked = selectedDecadal === s.index;
             const ok = s.availability.ok;
-            const name = `${s.startAge}–${s.endAge} 歲　${palaceFullName(chart.palaceNaming, s.palace)}`;
+            // 無障礙名稱要以可見文字（歲數＋宮名，無空白相連）開頭，語音控制說出畫面上的字才點得到（WCAG 2.5.3）；歲數的單位接在後面
+            const name = `${s.startAge}–${s.endAge}${palaceFullName(chart.palaceNaming, s.palace)}，${s.startAge} 至 ${s.endAge} 歲`;
             const reasonId = `${uid}-seg-${s.index}`;
             return (
               <button

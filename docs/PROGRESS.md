@@ -15,7 +15,7 @@
   - SSE 最長靜默（W0-4 實量）：對話 2.6 秒、總覽 4.3 秒；api 每 15 秒送 heartbeat。
   - 引擎、知識圖譜：P8 沒動，沿用 P6（全量差分不一致 0；`kg:check` 全部相等，圖譜 `4ac31193…`）。
 - **部署**：本機 `pnpm deploy:local:up`（只有 postgres／migrate／api，api 兼送前端）。正式機在 CUBI 跑 `~/services/ziwei-doushu-tw/deploy/cubi/deploy.sh`（先 push 再跑，它會 `git pull --ff-only`）；homelab 那邊的改動交給 homelab 的 Claude session（使用者開著 Remote Control 時，用 ListAgents 找它），不自己改 `/opt/homelab`。每一波結束：PROGRESS 該列寫數字、push、CUBI 重新部署。
-- **花費**：P8 真閘道上限 US$3，第 0 波約用 US$1（估，未對 LiteLLM 帳）。正式機 LiteLLM 金鑰 `ziwei`：只允許 `claude-sonnet-5-5`、US$10／30 天。
+- **花費**：P8 真閘道上限 US$3，第 0 波約用 US$1（估，未對 LiteLLM 帳）；第 1 波到 W1-7 巡看約 US$0.6（account-ai／ni-layer 各 3 次、完整 e2e 1 次、巡看的總覽生成 1 次 US$0.127；估）。正式機 LiteLLM 金鑰 `ziwei`：只允許 `claude-sonnet-5-5`、US$10／30 天。
 - **舊的待決不變**：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控）。本機部署庫目前 7 個帳號（含舊 e2e 帳號），正式庫是全新的、只有 `ziwei`。
 - **動手前只要讀**：`AGENTS.md` 全文；本節；「P8 派工單」索引與自己那一包的完整規格；前端包加讀 `apps/web/DESIGN.md`。
@@ -31,6 +31,7 @@
 | 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處（「總覽等待墨點寫死 1.6s」P8 W1-7 已改吃 token，剩 5 處）：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
 | 保存後總覽被中止重跑 | 2026-11-28 CUBI 實測：保存後約 4 秒前端斷線（api log「前端斷線，中止總覽生成」），接著總覽從頭重跑。W1-1 用假 api＋headless Chromium 重現：單純保存不會中止；保存後**跨 60rem 或關掉手機 sheet** 才會（狀態在欄裡、欄卸載就 abort）。W1-1 已修並有測試守。「從頭重跑」那一半與 CUBI 當時的動作未重現 | 第 1 波部署到 CUBI 後保存一張盤：api log 仍出現這則中止，就重開調查 |
+| 保存後焦點的時序 | W1-7 巡看：保存成功的瞬間 `activeElement` 是 body，約 100ms 後才到輸入框（三種路徑都重現，最終正確） | 報讀器使用者反映保存後焦點跑掉，或改動 `takeComposerFocus` 時一起收 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
 
 ## P8 派工單（2026-11-28，待派工）

@@ -3,18 +3,18 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-25（P7 結案）**
+**最後更新：2026-11-28（P8 派工單）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成並在主線驗收。**P7 等使用者統一審**：先看「結案摘要 → P7」裡「主線代使用者做的決定」那幾條。本機部署（`deploy/compose.yml`）是 P7 最終版（HEAD 之後重建過），`/api/health` knowledge ready。上 homelab 正式服由使用者決定時間，不可自己推遠端。
+- **交接狀態**：P0–P7 完成並在主線驗收；使用者 2026-11-28 審過 P7（畫面與主要功能認可）。**P8 待派工**：Opus 主線照下方「P8 派工單」從 W0-1 做起，Fable 只寫了派工單、沒有動程式。本機部署（`deploy/compose.yml`）仍是 P7 最終版，`/api/health` knowledge ready。還沒有設定任何 git 遠端；第一次推送在 W0-3（改寫歷史之後），推之前要停下來讓使用者確認。
 - **目前驗證基準（P7 結案）**：
   - `pnpm --filter @ziwei/web test` 296/296；`pnpm exec vitest run packages apps/api` 850 過 9 跳過；`pnpm typecheck` 0 錯（含 e2e 的 tsconfig）。
   - e2e（`pnpm e2e`，要 `E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`）：P7 最終一輪 15/15（桌機 10、手機 5），但是分三次跑齊：完整一次中 account-ai b 紅（帳號選單佔位鈕吞點擊，已修並由 b 守）、ni-layer f 有一筆無法重現的 401 `GET /api/charts`，各自重跑都過；修正後 account-ai 整份 4/4。axe 21 個畫面違規 0（W11a 那輪核對過數量）。只跑匿名（不花錢、不註冊）：`pnpm --filter @ziwei/web exec playwright test anonymous` 10/10。一次完整 e2e 真閘道約 US$0.24。
   - web 建置 gzip（P7 結案）：入口 118.53 KB、帳號選單 13.96（延遲載入）、命盤頁 58.13、排盤頁 59.08、帳號頁 8.89、fx 10.14（延遲載入）、CSS 220.31，紙紋貼圖 21 KB。**實際傳輸**（部署預壓縮後）：首屏 CSS br 101.5 KB／zstd 108.7，入口 JS br 97.7（P7 最終部署實量）。
   - 引擎（P7 沒動引擎，數字沿用 P6）：不帶 `--suite` 全量差分 2,895,762 筆不一致 0、未覆蓋無；`pnpm baseline self-test` 全過。
   - 知識圖譜（P7 沒動圖譜，沿用 P6）：`kg:check` 全量 674,976 盤、8,774,688 讀本集合全部相等（圖譜 `4ac31193…`）。
-- **下一步**：① 使用者審 P7（本機 `http://127.0.0.1:8080`）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）；本 repo 的授權條款。③ 部署庫有兩個 11-24 留下的 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`），上線前清。
+- **下一步**：① P8 第 0 波（W0-1 → W0-5，照順序）。② 舊的待決不變：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。③ 本機部署庫的兩個舊 e2e 帳號（`e2emwuh8lxy4te`、`e2enimwuu13p043n`）不搬上正式機：正式庫是全新的。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；使用者 2026-11-24 授權自建，上線前會全部清掉）。原本的 `e2eadmin` 密碼不明。
 - **動手前只要讀**：`AGENTS.md` 全文；做引擎加讀 ARCHITECTURE.md「引擎」與 `packages/engine/baseline/cli.ts` 檔頭；做 AI 互動加讀「AI 互動」；做前端加讀 `apps/web/DESIGN.md`。
 
@@ -28,9 +28,40 @@
 | WebGL 的 ReadPixels 警告 | e2e 窄放行「GPU stall due to ReadPixels」（headless＋本機 NVIDIA 才看過） | 在有真 GPU 的瀏覽器 console 看到同一則，就查 fx 是否有回讀 |
 | 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
 | e2e ni-layer 偶發 401 | P7 最終一輪 f 出現一筆 401 `GET /api/charts`（console 與 network），單獨重跑過、無法重現 | 再出現一次就查 f 重起 api（換倪師層設定）與前端請求的先後 |
-| 解讀欄重掛 | 視窗跨過 60rem 時桌機欄與手機抽屜互換，總覽與對話整個重掛、GET 重抓（自動生成已改成每分頁一次，不會重送 run） | 使用者反映旋轉平板或縮放視窗時對話閃一下、或 network 看到重複的 GET 影響額度 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；總覽等待墨點寫死 1.6s；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
+
+## P8 派工單（2026-11-28，待派工）
+
+Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，主線 `git apply --3way` 重套、重跑基準與探針後 commit）。**每包的完整規格（要改哪些檔、探針、判斷理由、參考做法）在派工單那筆 commit 的訊息裡**：`git log --grep "P8 派工單" --format=%B -1`。主線派每一包之前先讀那一包的完整規格；本節只是索引。CUBI 的連線方式與 homelab 慣例不寫進 repo（repo 是公開的），在使用者的專案記憶與 CUBI 的 `/opt/homelab`。
+
+**使用者已定案**：授權 MIT｜對外照 CUBI 既有做法（Cloudflare Tunnel → homelab Caddy 的對外埠），`ziwei.chlinandy.com` 必須掛 Access、政策同 stock（只放使用者本人），先建 Access 再加路由｜主線可直接 SSH 到 CUBI｜右欄：兩個大分頁「看解讀｜問 AI」＋兩排段落格（七段＋宮位）、一次一段、輸入框固定在底、單一捲動條｜存盤：右欄頂端保存列，不自動存｜原文：每段一行「依據 N 則原文（來源・授權）」點了才展開｜auto-ontology 實驗與倪師原話連 git 歷史一起清掉才推。
+
+**Fable 先定、使用者審查時可推翻**：點盤上的宮會把右欄切到「看解讀＞宮位」（AI 指盤與段標題聚焦不切）｜字級只影響解讀欄，三階 1／1.2／1.44 倍｜分隔條上限 `max(640px, 50vw)` 並記住寬度｜對話裡小結卡的引文不收合｜正式機用既有 PostgreSQL 裡的新資料庫、資料全新｜正式機的 LLM 金鑰預算 US$10／30 天｜正式機倪師層照本機現值｜每一波結束重新部署一次。
+
+**總則**：基準是 P7 結案數字（§0），每包改前重跑、改後比差額｜測試選擇器只用 role＋名稱或 `testids.ts`，既有 testid 的值不改｜看畫面用 headless Playwright（腳本放 scratchpad）｜新偵測器先注入探針｜**真閘道花費上限本輪 US$3**，超過就停下來問｜祕密只寫進 CUBI 上權限 600 的 `.env`，不回顯。
+
+**要停下來等使用者的時點**：W0-3 推送前（看改寫歷史的結果）｜W0-5 改 homelab 設定與建資料庫前（看 diff）｜W0-5 使用者在 Cloudflare 後台建 Access、加 Tunnel 路由｜W0-5 使用者自己打管理員密碼｜每一波結束（使用者可說「全部做完再審」）。
+
+| 包 | 狀態 | 範圍 | 驗收 |
+|---|---|---|---|
+| W0-1 清理 | ⬜ | 刪 `pipelines/ontology/experiments/`、`.env.example` 的 NVIDIA 區塊、`src/derive/bench-facts.ts`、`verify-render.ts`；四個 ontology 檔裡的倪師原話換成同格式自編句；AGENTS「LLM」節的 OpenAI 相容例外刪掉。`docker-compose.lab.yml`、`v4-brightness*.ts` 不可刪 | vitest 仍 850 過 9 跳過（pipelines 13 檔 117 test）；`rg` 搜不到原句；探針：自編句拿掉「倪师」標記，`units-nc` 要紅 |
+| W0-2 授權與文件 | ⬜ | 根目錄 `LICENSE`（MIT）、README 授權節、各 `package.json` 的 license；文件裡的本機路徑拿掉；AGENTS「不可自己推遠端」改成現況 | `git ls-files` 有 `LICENSE`；文件搜不到使用者目錄路徑 |
+| W0-3 改寫歷史並推 | ⬜ | 先 `git bundle` 與 mirror 備份到 repo 外；`git filter-repo` 移除 W0-1 的路徑並替換原句；**使用者確認後**才 `remote add` 與 push | 全歷史 `git log --all -S` 逐句 0 命中、不再有被移除的路徑；HEAD 內容與改寫前相同；測試數字不變；`ls-remote` 與本機一致 |
+| W0-4 部署設定 | ⬜ | `deploy/compose.cubi.yml`（不起自帶 postgres、接外部網路、不發布埠）、Caddyfile 的 `trusted_proxies` 與 `APP_TRUST_PROXY` 改由 env 帶入、`deploy/cubi/deploy.sh`、`create-admin.sh`；SSE 靜默超過 100 秒會被 Cloudflare 切斷，量過後視需要加 heartbeat | 本機部署行為不變（匿名 e2e 10/10）；兩份 compose 疊起來 `config` 解析得過；migration 用非 superuser 角色跑得完 |
+| W0-5 CUBI 上線 | ⬜ | 建資料庫與角色、LiteLLM 專用金鑰、homelab 的網路／Caddy 兩個區塊（私人預覽與對外）、clone、搬知識圖譜檔、起服務、備份腳本與 homelab 文件 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
+| W1-1 狀態上提 | ⬜ | 新 `TalkProvider` 掛在桌機／手機分支之上，持有總覽、對話、草稿、分頁、段落、字級；`ChatPanel` 拆成 `ChatThread` 與 `ChatComposerBar`；畫面不變。交給 `model: "opus"` | 既有測試全過且斷言不放寬；新測試：跨 60rem 對話與草稿還在、GET 不重發；探針：provider 放回分支內要紅 |
+| W1-2 版面 | ⬜ | 三層 flex（頂：分頁與工具｜中：唯一捲動容器｜底：輸入框）；大分頁、兩排八格段落格（鍵盤可走、帶段落狀態）；送出問題自動切到「問 AI」；點宮切到宮位格 | 輸入框的祖先鏈上可捲動元素只有面板一個；長對話不撐高整頁；八格在 340px 欄寬與三種字級下都完整可見；`account-ai` e2e 全過 |
+| W1-3 保存列 | ⬜ | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |
+| W1-4 原文收合 | ⬜ | 每段引文預設收合，那一行寫則數、來源名稱與授權短標（取 `@ziwei/contracts`）；可行的話展開時才取原文 | 預設收合、收合行有來源與授權、展開後每則仍有標示、鍵盤可展開 |
+| W1-5 字級 | ⬜ | `useTalkTextSize`（照 `color-mode.ts`）；欄頂三階控制；先做 token 重新指派的探針，不行就退回 `--talk-scale` | 重新整理後還在、localStorage 丟例外時照常；三字級 × 欄寬 320／480／640 無橫向溢出 |
+| W1-6 分隔條 | ⬜ | 交界中段靜止時就看得到的把手、按兩下回預設、鍵盤可調、`autoSaveId` 記住寬度、上限放寬 | 把手是具名的 separator、鍵盤能調、到上限停住；1280／1440／1920 拖到上限盤不壞 |
+| W1-7 收尾 | ⬜ | 全部基準、完整 e2e、axe、DESIGN.md 更新、push、CUBI 重新部署 | 數字寫回本列 |
+| W2-1 手機套用 | ⬜ | sheet 內同一個三層骨架且只有一個捲動容器；收起那一格放保存鈕或兩個分頁；點宮升半高並切到宮位格；螢幕鍵盤不蓋住輸入框 | 320 寬 × 特大字級不溢出；手機 e2e 全過 |
+| W2-2 巡檢與修 | ⬜ | 九種寬度 × 亮暗 × 三字級 × 三頁，加橫向手機，逐張看後派修正包 | 清單逐條關閉；全部組合沒有橫向捲動（寫成匿名 e2e）；axe 違規 0 |
+| W3-1 審 | ⬜ | 主線載入 `impeccable`（critique、audit、用字）與 `emil-design-eng`（本輪新增的互動與動畫），合併成一張清單 | 清單每條有「採不採、為什麼」 |
+| W3-2 修 | ⬜ | 依清單修；動畫只動 `transform`／`opacity`；用字全站一致 | 基準全過；audit 重跑 P0／P1 為 0 |
+| W3-3 結案 | ⬜ | DESIGN.md 重產、本節收成結案摘要、ROADMAP 標 ✅、最終部署、完整 e2e | 公開網址交給使用者審 |
 
 ## 結案摘要
 
@@ -68,7 +99,7 @@
 - 收尾審查（`impeccable-finish-reviewer`）採用的修正已做完；主線駁回：手機盤格隱藏雜曜（既有決定）、手機排盤鈕不在首屏（長表單）、改寫資料集引文的引號（CC BY 原文不可改字）。
 - **未驗**：只測 Chromium；真機與手機的 fx 流暢度；倪師層開啟時的小結卡真畫面；反問的真畫面（只有 vitest）；減少動態時墨點靜止只寫了 CSS；live region 沒用真報讀器驗；帳號頁暗色與手機只看過未登入；模型出小結卡是機率（各輪都出了，但樣本小、同一張盤）。
 
-### P7 第二輪前端改版（2026-11-25，等使用者統一審）
+### P7 第二輪前端改版（2026-11-25，使用者 2026-11-28 審過）
 
 使用者審完 P6 提的 8 點（LOGO 與導覽、桌機盤太小、用詞與操作、流年可調、固定結構的總覽與推薦提問、水墨多用、看不出 AG-UI、底紙像宣紙）拆成 18 包，由 Opus 主線派工、子 agent 在 worktree 實作、主線逐包重跑驗收與探針後 commit。每包的範圍、探針與判斷理由在各自的 commit message（`git log --grep "P7-"`）。真閘道花費合計約 US$4.12（P1 1.61、P2 0.80、W7a 0.23、W7b 0.19、W8 0.26、schema 驗證 0.07、e2e 約 1.0；部分 e2e 是估計）。
 
@@ -93,7 +124,7 @@
 
 需要使用者操作的事：
 
-1. **決定這個 repo 自己的授權條款**。上游、iztro、lunar-javascript 都是 MIT，改寫後必須保留它們的版權聲明；新程式碼用什麼授權還沒決定。不擋目前的工作，公開前要定。
+1. **repo 授權已定 MIT**（使用者 2026-11-28）。授權檔與 README 的授權節在 P8 的 W0-2 落檔，落檔後這一條刪掉。上游、iztro、lunar-javascript 的 MIT 聲明照舊保留。
 2. **LiteLLM 在工具結果之後的回應會整段才送出**（P5-1b 實測），所以使用者看到的 AI 回答不會逐字出現。這要看你的 LiteLLM 設定或版本，例如只對工具結果請求生效的 callback、guardrail 或轉換路徑。repo 這邊有一個可以重跑的 smoke 測試，修好的話它會變紅。
 
 ## 已知問題

@@ -741,11 +741,10 @@
   margin: 0;
   padding: var(--spacing-1);
   min-inline-size: 7rem;
-  border: 1px solid var(--ziwei-ink-4);
+  border: 1px solid var(--ziwei-ink-5);
   border-radius: var(--radius-page);
   background: var(--color-background-surface, var(--ziwei-paper));
   color: var(--ziwei-ink-1);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--ziwei-ink-1) 18%, transparent);
 }
 .talk-textsize-menu:popover-open {
   display: flex;

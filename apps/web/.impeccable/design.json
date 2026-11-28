@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-24T20:26:52.113Z",
+  "generatedAt": "2026-11-28T12:30:54.270Z",
   "title": "Design System: 紫微斗數台灣版",
   "extensions": {
     "colorMeta": {
@@ -307,7 +307,7 @@
       "sihua-lu-shilv": {
         "role": "tertiary",
         "displayName": "祿・石綠",
-        "canonical": "#4F8F6B",
+        "canonical": "#42785A",
         "tonalRamp": [
           "oklch(15% 0.024 157.7)",
           "oklch(25% 0.039 157.7)",
@@ -367,7 +367,7 @@
       "sihua-ke-tenghuang": {
         "role": "tertiary",
         "displayName": "科・藤黃",
-        "canonical": "#A67A1F",
+        "canonical": "#8C671A",
         "tonalRamp": [
           "oklch(15% 0.031 80.5)",
           "oklch(25% 0.052 80.5)",
@@ -576,6 +576,21 @@
         "name": "view-transition",
         "value": "page: fade-out fast + blur(2px)→clear medium；theme: radial ink spread slow",
         "purpose": "換頁與亮暗過場；不支援或減少動態時直接切換。"
+      },
+      {
+        "name": "press",
+        "value": "transform: scale(0.97) / var(--duration-fast) var(--ease-standard)",
+        "purpose": "墨點鈕、送出、追問、重試的 :active 按壓回饋；hover 只在 @media (hover: hover)。"
+      },
+      {
+        "name": "popover-fade",
+        "value": "@starting-style opacity 0→1 / var(--duration-fast)",
+        "purpose": "「Aa」字級選單開啟只淡入 opacity、不加 blur；關閉瞬間。"
+      },
+      {
+        "name": "reduced-motion",
+        "value": "responsive.css 全域 transition／animation 時間與延遲歸零",
+        "purpose": "維持全域歸零（每個狀態都有靜態呈現）；呼吸墨點另停在 opacity 0.6。"
       }
     ],
     "breakpoints": [
@@ -606,6 +621,22 @@
       {
         "name": "touch-type-scale",
         "value": "1024px (pointer: coarse)"
+      },
+      {
+        "name": "time-axis-shrink-name",
+        "value": "@container time-axis width < 52rem"
+      },
+      {
+        "name": "time-axis-scroll",
+        "value": "@container time-axis width < 44rem"
+      },
+      {
+        "name": "sheet-low-viewport",
+        "value": "height < 500px（data-low；不給半高、頂層不 sticky）"
+      },
+      {
+        "name": "hover-capable",
+        "value": "(hover: hover)"
       }
     ]
   },
@@ -680,7 +711,7 @@
       "refersTo": "palace-cell",
       "description": "命盤的一宮：無填色、清墨界格、楷體宮名、主星依亮度取墨階、四化小墨點、AI 編號墨點。",
       "html": "<div class=\"ds-palace\" tabindex=\"0\" aria-current=\"true\"><div class=\"ds-ph\"><span class=\"ds-pn\">命宮</span><span class=\"ds-anno\">1</span></div><div><span class=\"ds-major\">七殺<small>廟</small></span> <span class=\"ds-sihua\">祿</span></div><div class=\"ds-aux\">天府　蜚廉</div><div class=\"ds-pf\"><span>5–14</span><span>戊寅</span></div></div>",
-      "css": ".ds-palace{width:170px;min-height:150px;display:grid;grid-template-rows:auto 1fr auto;gap:4px;padding:8px 10px 6px;border-right:1.5px solid var(--ziwei-ink-5, #8A8A82);border-bottom:1.5px solid var(--ziwei-ink-5, #8A8A82);background:var(--ziwei-paper, #F1F1EC);cursor:pointer;outline-offset:-3px}.ds-palace:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C)}.ds-palace[aria-current=\"true\"]{box-shadow:inset 0 0 0 1px var(--ziwei-ink-2, #2B2B2B)}.ds-ph{display:flex;align-items:center}.ds-pn{font:700 16px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C);border-bottom:3px solid var(--ziwei-ink-1, #0C0C0C);border-radius:0 0 3px 1px}.ds-anno{margin-left:auto;width:1.4em;height:1.4em;display:grid;place-items:center;font:700 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-on-fill, #FFFFFF);background:var(--ziwei-huaqing, #2F5D8A);border-radius:46% 54% 50% 50% / 52% 46% 54% 48%}.ds-major{font:700 23px/1.2 \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-major small{font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);margin-left:1px}.ds-sihua{font:700 9px/1.35 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;padding:0 .32em;margin-left:2px;border-radius:42% 58% 52% 48% / 55% 50% 50% 45%;background:var(--ziwei-sihua-lu, #4F8F6B);color:var(--ziwei-on-fill, #FFFFFF);vertical-align:middle}.ds-aux{font:500 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-2, #2B2B2B)}.ds-pf{display:flex;justify-content:space-between;font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);font-variant-numeric:tabular-nums}"
+      "css": ".ds-palace{width:170px;min-height:150px;display:grid;grid-template-rows:auto 1fr auto;gap:4px;padding:8px 10px 6px;border-right:1.5px solid var(--ziwei-ink-5, #8A8A82);border-bottom:1.5px solid var(--ziwei-ink-5, #8A8A82);background:var(--ziwei-paper, #F1F1EC);cursor:pointer;outline-offset:-3px}.ds-palace:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C)}.ds-palace[aria-current=\"true\"]{box-shadow:inset 0 0 0 1px var(--ziwei-ink-2, #2B2B2B)}.ds-ph{display:flex;align-items:center}.ds-pn{font:700 16px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C);border-bottom:3px solid var(--ziwei-ink-1, #0C0C0C);border-radius:0 0 3px 1px}.ds-anno{margin-left:auto;width:1.4em;height:1.4em;display:grid;place-items:center;font:700 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-on-fill, #FFFFFF);background:var(--ziwei-huaqing, #2F5D8A);border-radius:46% 54% 50% 50% / 52% 46% 54% 48%}.ds-major{font:700 23px/1.2 \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-major small{font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);margin-left:1px}.ds-sihua{font:700 9px/1.35 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;padding:0 .32em;margin-left:2px;border-radius:42% 58% 52% 48% / 55% 50% 50% 45%;background:var(--ziwei-sihua-lu, #42785A);color:var(--ziwei-on-fill, #FFFFFF);vertical-align:middle}.ds-aux{font:500 13px \"LXGW WenKai TC\",\"Noto Serif TC\",serif;color:var(--ziwei-ink-2, #2B2B2B)}.ds-pf{display:flex;justify-content:space-between;font:400 9px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);font-variant-numeric:tabular-nums}"
     },
     {
       "name": "盤邊一行（AI／你）",
@@ -713,6 +744,38 @@
       "description": "「你問」不是泡泡：短濃墨線＋次要字色標籤，下接清墨線；AI 追問是花青底線字鈕。",
       "html": "<p class=\"ds-user\"><span class=\"ds-you\">你問</span>我的健康要注意什麼？</p><button class=\"ds-fu\">這和財運有關嗎？</button>",
       "css": ".ds-user{margin:0 0 12px;padding:8px 0 12px;border-bottom:1px solid var(--ziwei-ink-5, #8A8A82);max-width:38em;font:400 16px/1.75 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-ink-1, #0C0C0C)}.ds-you{display:inline-flex;align-items:center;gap:8px;margin-right:8px;font-size:13px;color:var(--color-text-secondary, #6C6C65)}.ds-you::before{content:\"\";width:16px;height:2px;border-radius:0 0 3px 1px;background:var(--ziwei-ink-2, #2B2B2B)}.ds-fu{background:transparent;border:0;border-bottom:1.5px solid var(--ziwei-huaqing, #2F5D8A);border-radius:0 0 3px 1px;padding:4px 0;font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--ziwei-huaqing, #2F5D8A);cursor:pointer}.ds-fu:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+    },
+    {
+      "name": "墨點送出鈕（含按壓）",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "送出、反問選項：焦墨底紙色字的不規則墨點；hover 只在可 hover 的裝置，按下縮 0.97。",
+      "html": "<button class=\"ds-ink-btn\">送出</button>",
+      "css": ".ds-ink-btn{background:var(--ziwei-ink-1, #0C0C0C);color:var(--ziwei-paper, #F1F1EC);border:0;padding:6px 16px;border-radius:40% 60% 55% 45% / 60% 50% 50% 40%;font:400 14px/1.4 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;cursor:pointer;transition:opacity 125ms cubic-bezier(0.24,1,0.4,1),transform 125ms cubic-bezier(0.24,1,0.4,1)}@media (hover:hover){.ds-ink-btn:hover{opacity:.85}}.ds-ink-btn:active{transform:scale(0.97)}.ds-ink-btn:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+    },
+    {
+      "name": "大分頁（含狀態點）",
+      "kind": "nav",
+      "refersTo": "segmented-on",
+      "description": "「看解讀｜問 AI」：等寬字分頁，選中焦墨加 3px 底線；「問 AI」墨點絕對定位，出現消失不推字。",
+      "html": "<div class=\"ds-tt\" role=\"tablist\"><button role=\"tab\" aria-selected=\"false\"><span>看解讀</span></button><button role=\"tab\" aria-selected=\"true\"><span>問 AI<i data-state=\"unread\"></i></span></button></div>",
+      "css": ".ds-tt{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--ziwei-ink-4, #7C7C75)}.ds-tt button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 0;font:400 19px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65);cursor:pointer;transition:color 125ms,border-color 125ms}.ds-tt span{position:relative}.ds-tt i{position:absolute;left:calc(100% + 6px);top:calc(50% - 4px);width:8px;height:8px;border-radius:46% 54% 50% 50% / 52% 46% 54% 48%;background:var(--ziwei-ink-1, #0C0C0C)}@media (hover:hover){.ds-tt button:hover{color:var(--ziwei-ink-1, #0C0C0C)}}.ds-tt button[aria-selected=\"true\"]{color:var(--ziwei-ink-1, #0C0C0C);font-weight:600;border-bottom-color:var(--ziwei-ink-1, #0C0C0C)}.ds-tt button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:2px}"
+    },
+    {
+      "name": "警示說明（TalkNotice）",
+      "kind": "custom",
+      "refersTo": "talk-notice",
+      "description": "帳號未核可、額度用完等「要等或要去找人」的說明：無框無底色，次要字加上緣清墨線；錯誤類另用 error Banner。",
+      "html": "<p class=\"ds-notice\" role=\"status\">帳號還在等管理員核可，核可後就能問 AI。</p>",
+      "css": ".ds-notice{margin:0;padding-top:8px;border-top:1px solid var(--ziwei-ink-5, #8A8A82);max-width:38em;font:400 13px/1.6 \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;color:var(--color-text-secondary, #6C6C65)}"
+    },
+    {
+      "name": "字級選單（Aa）",
+      "kind": "custom",
+      "refersTo": "textsize-menu",
+      "description": "解讀欄標題列的「Aa」彈出三個單選；目前值左側 3px 焦墨線；開啟只淡入 opacity。",
+      "html": "<div class=\"ds-tsm\" role=\"menu\"><button role=\"menuitemradio\" aria-checked=\"true\">標準</button><button role=\"menuitemradio\" aria-checked=\"false\">大</button><button role=\"menuitemradio\" aria-checked=\"false\">特大</button></div>",
+      "css": ".ds-tsm{display:inline-flex;flex-direction:column;min-width:7rem;padding:4px;border:1px solid var(--ziwei-ink-5, #8A8A82);border-radius:7px;background:var(--ziwei-surface, #F6F6F2);color:var(--ziwei-ink-1, #0C0C0C);animation:ds-tsm-in 125ms cubic-bezier(0.24,1,0.4,1)}@keyframes ds-tsm-in{from{opacity:0}}.ds-tsm button{display:flex;align-items:center;min-height:2.75rem;padding:8px 16px;border:0;border-left:3px solid transparent;background:transparent;color:var(--color-text-secondary, #6C6C65);font:400 16px \"Noto Sans TC Variable\",\"Noto Sans TC\",sans-serif;text-align:start;cursor:pointer}@media (hover:hover){.ds-tsm button:hover{color:var(--ziwei-ink-1, #0C0C0C)}}.ds-tsm button[aria-checked=\"true\"]{color:var(--ziwei-ink-1, #0C0C0C);border-left-color:var(--ziwei-ink-1, #0C0C0C);font-weight:700}.ds-tsm button:focus-visible{outline:2px solid var(--ziwei-ink-1, #0C0C0C);outline-offset:-2px}"
     }
   ],
   "narrative": {
@@ -768,7 +831,10 @@
       "**Do** 宮格文字永遠是 DOM；語義線在 SVG；裝飾在延遲載入、有能力閘門的 WebGL2，且靜態後備與 fx 畫同一張。",
       "**Do** 錯誤寫在欄位下方，表單頂端說有幾欄要補；破壞性動作用胭脂並與日常操作拉開距離。",
       "**Do** 用 ARIA role 加名稱或 `src/testids.ts` 的 testid 當測試選擇器，狀態用語意 `data-*`。",
-      "**Do** 手寫樣式依畫面分檔放在 `src/styles/`，`index.css` 只負責 import；捲動容器一律是定位元素。"
+      "**Do** 手寫樣式依畫面分檔放在 `src/styles/`，`index.css` 只負責 import；捲動容器一律是定位元素，解讀欄內只有分頁面板一個捲動容器。",
+      "**Do** 解讀欄內的字級一律取 `--font-size-*` 或 `--text-*-size`，寫死的字級不會跟著字級控制放大。",
+      "**Do** hover 包在 `@media (hover: hover)`；可按的墨點鈕給 `:active` `scale(0.97)` 的按壓回饋；會出現又消失的狀態點用絕對定位，不推字。",
+      "**Do** 警示類說明用無框的次要字加一條清墨線；只有錯誤用 Banner。"
     ],
     "donts": [
       "**Don't** 加卡片框、面板框、陰影、大圓角、漸層按鈕、對話泡泡或儀表板式排版。",
@@ -777,7 +843,8 @@
       "**Don't** 把聲明與警語放在操作畫面上；全部只在 `/about`。",
       "**Don't** 做仿古文創：做舊紙、滿版毛筆字、亂蓋印章；也不寫 AI 自述的文字。",
       "**Don't** 用 `shaders`（shaders.com）或 `@a2ui/react`；不可在能力閘門不成立時下載 fx chunk。",
-      "**Don't** 替 `.astryx-*` 寫 `::before／::after`（觸控熱區用掉了）；不用 CSS class 當測試選擇器。"
+      "**Don't** 替 `.astryx-*` 寫 `::before／::after`（觸控熱區用掉了）；不用 CSS class 當測試選擇器。",
+      "**Don't** 用色塊（warning Banner、黃底框）做提示；不在新動畫裡動 `transform`／`opacity` 以外的屬性。"
     ]
   }
 }

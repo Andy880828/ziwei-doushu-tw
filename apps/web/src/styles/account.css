@@ -133,6 +133,33 @@
   box-shadow: inset 0 0 0 1px var(--ziwei-ink-4);
 }
 
+/* ---------- 管理頁（/admin） ---------- */
+.admin-page {
+  max-width: 56rem;
+}
+.admin-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+}
+.admin-flag {
+  color: var(--color-text-error);
+  font-size: 0.8125rem;
+}
+/* 操作鈕放在說明文字下面（不放 endContent）：窄螢幕時 endContent 不換行，會把名稱擠成一字一行 */
+.admin-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-4);
+}
+
 /* ---------- 窄螢幕 ---------- */
 @media (max-width: 40rem) {
   .danger-list li {

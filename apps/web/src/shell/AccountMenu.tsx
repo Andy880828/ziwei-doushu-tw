@@ -68,6 +68,8 @@ export default function AccountMenu({user, initialOpen = false}: AccountMenuProp
       }
       items={[
         {label: '我的帳號', onClick: () => navigate('/account')},
+        // 入口只給管理員看；真正的權限在後端（403），不靠這個判斷
+        ...(user.role === 'admin' ? [{label: '管理', onClick: () => navigate('/admin')}] : []),
         {label: '登出', hasCloseOnSelect: false, onClick: () => void doLogout()},
       ]}
     />

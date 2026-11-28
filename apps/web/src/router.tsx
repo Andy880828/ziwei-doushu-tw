@@ -8,6 +8,8 @@ export const ROUTES = [
   {id: 'chart', path: '/chart', navLabel: '命盤', title: '命盤與解讀', nav: 'main'},
   {id: 'account', path: '/account', navLabel: '我的命盤', title: '帳號與命盤', nav: 'main'},
   {id: 'about', path: '/about', navLabel: '關於', title: '關於', nav: 'end'},
+  // 不進導覽列：只有管理員在帳號選單看得到入口（shell/AccountMenu.tsx）
+  {id: 'admin', path: '/admin', navLabel: '管理', title: '管理', nav: 'menu'},
 ] as const;
 
 export type RouteId = (typeof ROUTES)[number]['id'];

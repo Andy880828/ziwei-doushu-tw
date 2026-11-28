@@ -30,12 +30,16 @@ const SCREEN_LOADERS: Record<RouteId, () => Promise<{default: ComponentType}>> =
   chart: loaded('chart', () => import('./screens/ChartViewScreen').then((m) => m.ChartViewScreen)),
   account: loaded('account', () => import('./screens/AccountScreen').then((m) => m.AccountScreen)),
   about: loaded('about', () => import('./screens/AboutScreen').then((m) => m.AboutScreen)),
+  admin: loaded('admin', () => import('./screens/AdminScreen').then((m) => m.AdminScreen)),
 };
+/** 不預先下載的畫面：管理頁只有管理員會用，其他人閒置時不必付這個流量 */
+const NO_PREFETCH: ReadonlySet<RouteId> = new Set<RouteId>(['admin']);
 const SCREENS: Record<RouteId, ComponentType> = {
   input: lazy(SCREEN_LOADERS.input),
   chart: lazy(SCREEN_LOADERS.chart),
   account: lazy(SCREEN_LOADERS.account),
   about: lazy(SCREEN_LOADERS.about),
+  admin: lazy(SCREEN_LOADERS.admin),
 };
 /** 下載完的直接用元件本身，否則用 lazy 版（第一次載入或還沒預先下載完時） */
 const screenFor = (id: RouteId | undefined): ComponentType | null => (id === undefined ? null : (LOADED[id] ?? SCREENS[id]));
@@ -48,7 +52,7 @@ interface ShownScreen {
 /** 閒置時預先下載所有畫面；下載失敗不處理，真的換到那一頁時由 ScreenBoundary 顯示錯誤 */
 function prefetchScreens(): () => void {
   const run = () => {
-    for (const load of Object.values(SCREEN_LOADERS)) void load().catch(() => undefined);
+    for (const [id, load] of Object.entries(SCREEN_LOADERS)) if (!NO_PREFETCH.has(id as RouteId)) void load().catch(() => undefined);
   };
   if (typeof window.requestIdleCallback === 'function') {
     const id = window.requestIdleCallback(run);

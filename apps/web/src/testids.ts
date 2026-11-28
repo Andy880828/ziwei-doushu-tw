@@ -108,6 +108,11 @@ export const TID = {
   // P7-W9b（操作）
   /** 排盤表單頂端「有 N 欄要補」（role=status；data-count＝要處理的欄數） */
   formErrorSummary: 'form-error-summary',
+  // 管理頁
+  /** 使用者清單的一列（data-username；data-status：active／disabled；data-ai：approved／not-approved） */
+  adminRow: 'admin-row',
+  /** 非管理員開管理頁時的「沒有權限」說明 */
+  adminDenied: 'admin-denied',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

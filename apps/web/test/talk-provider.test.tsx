@@ -1,7 +1,7 @@
 // P8 W1-1 解讀欄狀態上提（TalkProvider）：
-//   1. 視窗跨過 60rem（窄→寬、寬→窄），桌機欄與手機 sheet 互換：對話紀錄與草稿還在；對話列表／對話內容／總覽的 GET 不重發；
+//   1. 視窗跨過兩欄/sheet 斷點（窄→寬、寬→窄），桌機欄與手機 sheet 互換：對話紀錄與草稿還在；對話列表／對話內容／總覽的 GET 不重發；
 //      進行中的總覽生成與對話的那一輪都不被中止、不重送。
-//   2. 保存命盤後（未保存 → 保存 → 總覽自動生成），生成中再跨過 60rem、關掉手機 sheet：總覽的生成請求只發一次、沒有被中止。
+//   2. 保存命盤後（未保存 → 保存 → 總覽自動生成），生成中再跨過兩欄/sheet 斷點、關掉手機 sheet：總覽的生成請求只發一次、沒有被中止。
 //      2026-11-28 CUBI 實測的「保存後總覽被中止重跑」，實機重現得到的觸發點就是這兩個（狀態放在欄裡時，欄一卸載就中止串流）。
 // 用真的 RouterProvider、ChartSessionProvider 與 ChartViewScreen；只假 fetch、登入狀態與 matchMedia（可以在測試中切換）。
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
@@ -17,6 +17,7 @@ import {ChartSessionProvider, useChartSession} from '../src/chart-session';
 import type {ChartSession} from '../src/chart-session';
 import {RouterProvider} from '../src/router';
 import {ChartViewScreen} from '../src/screens/ChartViewScreen';
+import {SHEET_QUERY} from '../src/chart/layout-query';
 import {resetAutoRanForTests} from '../src/overview/use-overview';
 import {TalkProvider} from '../src/agent/TalkProvider';
 import {OverviewPanel} from '../src/overview/OverviewPanel';
@@ -67,7 +68,7 @@ const isConvList = (c: Call) => c.method === 'GET' && c.url.includes('/conversat
 const isConvGet = (c: Call) => c.method === 'GET' && c.url.endsWith('/conversations/conv-1');
 const isAgentRun = (c: Call) => c.method === 'POST' && c.url.endsWith('/agent/run');
 
-/** 可以在測試中切換的 60rem 斷點（ChartViewScreen 的 useIsNarrow 聽 change 事件） */
+/** 可以在測試中切換的兩欄/sheet 斷點（ChartViewScreen 的 useIsNarrow 聽 change 事件） */
 let narrow = true;
 const narrowListeners = new Set<() => void>();
 function setNarrow(v: boolean): void {
@@ -84,7 +85,7 @@ beforeEach(() => {
   narrow = true;
   narrowListeners.clear();
   vi.stubGlobal('matchMedia', (q: string) => {
-    const isNarrowQuery = q.includes('max-width: 60rem');
+    const isNarrowQuery = q === SHEET_QUERY;
     return {
       get matches() {
         return isNarrowQuery ? narrow : q.includes('reduce');
@@ -192,7 +193,7 @@ function typeDraft(text: string): void {
 }
 const notAborted = (pred: (c: Call) => boolean): boolean[] => calls.filter(pred).map((c) => c.signal?.aborted ?? false);
 
-describe('解讀欄狀態上提：跨過 60rem', () => {
+describe('解讀欄狀態上提：跨過兩欄/sheet 斷點', () => {
   it('窄→寬→窄：紀錄與草稿都在；GET 不重發；進行中的總覽生成與對話都不中止、不重送', async () => {
     renderPage(SAVED);
     // 載入完成：舊紀錄畫出來、總覽自動生成開始
@@ -227,7 +228,7 @@ describe('解讀欄狀態上提：跨過 60rem', () => {
 });
 
 describe('解讀欄狀態上提：保存後的總覽', () => {
-  it('保存 → 總覽自動生成；生成中跨過 60rem、關掉手機 sheet 再打開：生成請求只發一次、沒有被中止', async () => {
+  it('保存 → 總覽自動生成；生成中跨過兩欄/sheet 斷點、關掉手機 sheet 再打開：生成請求只發一次、沒有被中止', async () => {
     renderPage(UNSAVED);
     fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
     await waitFor(() => expect(count(isOverviewRun)).toBe(1));
@@ -238,7 +239,7 @@ describe('解讀欄狀態上提：保存後的總覽', () => {
     expect(screen.queryByRole('dialog', {name: 'AI 解讀'})).toBeNull();
     fireEvent.click(screen.getByRole('button', {name: 'AI 解讀'}));
     await act(() => new Promise((ok) => setTimeout(ok, 30)));
-    // 跨過 60rem 兩次
+    // 跨過兩欄/sheet 斷點 兩次
     setNarrow(false);
     await act(() => new Promise((ok) => setTimeout(ok, 30)));
     setNarrow(true);
@@ -347,7 +348,7 @@ describe('手機收起那一格（W2-1）：只放一件最該做的事', () => 
     expect(screen.queryByTestId(TID.saveBar)).toBeNull();
     expect(screen.queryByTestId(TID.talkComposer)).toBeNull();
     fireEvent.click(screen.getByTestId(TID.talkPeekSave));
-    expect(sheetSpace()).toBe('50dvh');
+    expect(sheetSpace()).toBe('max(50dvh, 380px)');
     expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
     const name = await screen.findByRole('textbox', {name: '命盤名稱'});
     await waitFor(() => expect(document.activeElement).toBe(name));
@@ -363,7 +364,7 @@ describe('手機收起那一格（W2-1）：只放一件最該做的事', () => 
     ]);
     expect(screen.queryByTestId(TID.talkPanel)).toBeNull();
     fireEvent.click(tabs[1]!);
-    expect(sheetSpace()).toBe('50dvh');
+    expect(sheetSpace()).toBe('max(50dvh, 380px)');
     expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
     expect(screen.getByRole('tab', {name: '問 AI'}).getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByTestId(TID.talkPanel).map((p) => [p.getAttribute('data-panel'), p.hidden])).toEqual([['read', true], ['ask', false]]);
@@ -489,7 +490,7 @@ describe('解讀欄字級（W1-5）', () => {
     expect(document.activeElement).toBe(trigger());
   });
 
-  it('跨過 60rem 欄重掛：字級偏好不丟（狀態在 TalkProvider）', async () => {
+  it('跨過兩欄/sheet 斷點 欄重掛：字級偏好不丟（狀態在 TalkProvider）', async () => {
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
     pick('大');

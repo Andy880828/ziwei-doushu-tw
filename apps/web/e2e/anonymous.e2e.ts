@@ -710,7 +710,8 @@ test.describe('匿名', () => {
         const sc = document.querySelector('[role="group"]') as HTMLElement;
         sc.scrollTop = sc.scrollHeight;
       });
-      expect((await composerBox())!.y, `${panel}：捲到底後輸入框位置`).toBeCloseTo(before!.y, 0);
+      // 容許 1px：解讀欄頂（分頁列 48.5px 等）有小數高度，捲到最底時 sticky 的位置會被像素對齊吃掉 0.5px（W2-2 加大觸控目標後才量到，不是版面位移）
+      expect(Math.abs((await composerBox())!.y - before!.y), `${panel}：捲到底後輸入框位置`).toBeLessThanOrEqual(1);
       const tabsTop = await page.getByRole('tablist', {name: '解讀欄'}).evaluate((el) => el.getBoundingClientRect().top);
       expect(tabsTop, `${panel}：捲到底後分頁列仍在 sheet 內可見`).toBeGreaterThan((await sheetTop()) - 1);
       expect(tabsTop).toBeLessThan(844 / 2 + 100);
@@ -828,12 +829,15 @@ test.describe('匿名', () => {
   const TOUCH_EXEMPT: ReadonlyArray<{name: string; why: string}> = [
     {name: '跳到主要內容', why: 'skip-link 平常移出畫面，只在鍵盤聚焦時才露出，不是觸控目標'},
   ];
-  const measureTouch = (page: Page) =>
-    page.evaluate((exempt) => {
-      const sel = 'button, a[href], [role=tab], [role=radio], [role=switch], [role=combobox], [role=checkbox], [role=menuitem], input, select, textarea, summary';
+  // scope：page＝sheet 以外的整頁（盤、時間軸）；sheet＝BottomSheet（dialog）裡面。半高時盤的下半被 sheet 蓋住，兩邊要分開量，
+  // 否則被蓋住的元素會因為「中心點點到 sheet」而被誤判成點擊區太小
+  const measureTouch = (page: Page, scope: 'page' | 'sheet' = 'page') =>
+    page.evaluate(({exempt, scope}) => {
+      const sel = 'button, a[href], [role=tab], [role=radio], [role=switch], [role=combobox], [role=checkbox], [role=menuitem], [role=menuitemradio], input, select, textarea, summary';
       const out: Array<{name: string; role: string; w: number; h: number}> = [];
       const exemptSeen: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+        if ((el.closest('dialog') !== null) !== (scope === 'sheet')) continue;
         const name = (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 20);
         if (exempt.includes(name)) {
           exemptSeen.push(name);
@@ -864,7 +868,7 @@ test.describe('匿名', () => {
         out.push({name, role: el.getAttribute('role') ?? el.tagName.toLowerCase(), w: Math.round(r.width + lf + rt), h: Math.round(r.height + up + dn)});
       }
       return {out, exemptSeen};
-    }, TOUCH_EXEMPT.map((e) => e.name));
+    }, {exempt: TOUCH_EXEMPT.map((e) => e.name), scope});
 
   test('a12 手機 390：排盤頁與匿名帳號頁的觸控目標 ≥ 44×44', async ({page}, info) => {
     test.skip(info.project.name !== 'mobile', '手機專案（觸控、390 寬）');
@@ -887,6 +891,130 @@ test.describe('匿名', () => {
     }
     // 死條目檢查：豁免清單每一筆都要在掃過的頁面出現過
     for (const e of TOUCH_EXEMPT) expect(exemptSeen.has(e.name), `豁免「${e.name}」（${e.why}）沒出現在任何掃過的頁面`).toBe(true);
+    await log.check(info);
+  });
+
+  // P8 W2-2 a13：命盤頁版面矩陣。規則（獨立於程式碼重寫一次，不 import layout-query）：
+  //   兩欄 ＝ 寬 > 960，或（寬 > 768 且橫向（寬 ≥ 高）且高 ≥ 600）；其餘走 sheet。
+  // 每個尺寸：整頁不橫向溢出、版面是預期的那一種；兩欄時盤寬 ≥ MIN_BOARD_PX、解讀欄在、時間軸的捲動容器不撐出整頁；
+  // sheet 時：低矮視窗（高 < 500）展開直接全高，其餘半高，中間面板（分頁列下緣到輸入框上緣）可視高度 ≥ PANEL_MIN_PX，sheet 拉滿視窗寬。
+  const MATRIX: ReadonlyArray<readonly [number, number]> = [[320, 568], [375, 667], [390, 844], [844, 390], [768, 1024], [960, 600], [800, 600], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]];
+  /** 盤的最小寬度（W1-6 的 MIN_BOARD_PX，ChartViewScreen）：矮視窗下盤再窄就比高度還小、字糊在一起 */
+  const MIN_BOARD_PX = 400;
+  /** 中間面板可視高度的下限：約五行字。量到的最小值：844×390 全高 131、320×568 特大半高 163（見 DESIGN.md 手機段） */
+  const PANEL_MIN_PX = 120;
+  const expectedTwoColumn = (w: number, h: number) => w > 960 || (w > 768 && w >= h && h >= 600);
+
+  test('a13 命盤頁版面矩陣（P8 W2-2）：11 種視窗都不橫向溢出、版面符合斷點規則、sheet 面板讀得了、兩欄盤夠寬', async ({page}, info) => {
+    test.skip(info.project.name !== 'chromium', '桌機專案；視窗大小自己設');
+    const log = new ProblemLog(page);
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    const sheetCount = MATRIX.filter(([w, h]) => !expectedTwoColumn(w, h)).length;
+    // 空跑防護：矩陣兩種版面都有，斷言才有意義
+    expect(sheetCount, 'sheet 版面的尺寸數').toBeGreaterThanOrEqual(4);
+    expect(MATRIX.length - sheetCount, '兩欄版面的尺寸數').toBeGreaterThanOrEqual(4);
+    const panelVisible = () =>
+      page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="talk-composer"]')!.getBoundingClientRect().top - document.querySelector('[role="tablist"]')!.getBoundingClientRect().bottom);
+    const measured: string[] = [];
+    for (const [w, h] of MATRIX) {
+      const tag = `${w}×${h}`;
+      await page.setViewportSize({width: w, height: h});
+      await page.waitForTimeout(500);
+      const expand = page.getByRole('button', {name: '展開', exact: true});
+      const twoCol = expectedTwoColumn(w, h);
+      if (twoCol) {
+        await expect(expand, `${tag} 應是兩欄（沒有 sheet 的展開鈕）`).toHaveCount(0);
+        await expect(page.getByRole('region', {name: 'AI 解讀'}), `${tag} 解讀欄在`).toBeVisible();
+        const boardW = (await page.getByRole('figure', {name: /十二宮命盤/}).boundingBox())!.width;
+        expect(boardW, `${tag} 兩欄的盤寬`).toBeGreaterThanOrEqual(MIN_BOARD_PX);
+        // 時間軸：相鄰兩段的宮名字之間要有空隙（1024×768 在 W2-2 之前是「田宅宮福德宮」黏成一串）；放不下時可橫向捲動、但不撐出整頁（下面的溢出斷言）
+        const axis = await page.getByTestId(TID.timeSegment).evaluateAll((segs) => {
+          const rects = segs.map((s) => {
+            const r = document.createRange();
+            r.selectNodeContents(s.querySelector('i')!);
+            return r.getBoundingClientRect();
+          });
+          let gap = Infinity;
+          for (let i = 1; i < rects.length; i++) gap = Math.min(gap, rects[i]!.left - rects[i - 1]!.right);
+          const sc = segs[0]!.parentElement!;
+          return {gap: Math.round(gap), scrolls: sc.scrollWidth > sc.clientWidth, count: segs.length};
+        });
+        expect(axis.count, `${tag} 時間軸大限段數`).toBe(12);
+        expect(axis.gap, `${tag} 相鄰宮名之間的空隙（px）`).toBeGreaterThanOrEqual(6);
+        measured.push(`${tag} 兩欄 盤寬 ${Math.round(boardW)}、宮名間隙 ${axis.gap}、時間軸${axis.scrolls ? '橫捲' : '放得下'}`);
+      } else {
+        await expect(page.getByRole('region', {name: 'AI 解讀'}), `${tag} 應是 sheet（沒有常駐的解讀欄）`).toHaveCount(0);
+        // 收起那一格 → 展開（低矮視窗直接全高，其餘半高）
+        await page.evaluate(() => scrollTo(0, 0));
+        const shrink = page.getByRole('button', {name: '收起', exact: true});
+        // 標題列的按鈕：半高叫「展開」、全高叫「收起」
+        await expect(expand).toBeVisible();
+        await expand.click();
+        await expect(page.getByRole('button', {name: /^(展開|收起)$/})).toBeVisible();
+        await page.waitForTimeout(700);
+        const pv = await panelVisible();
+        expect(pv, `${tag} sheet 中間面板可視高度`).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+        // sheet 不蓋住導覽列：低矮視窗若仍給「半高 ≥ 380px」，會比全高（視窗扣頁首）還高、把導覽列也蓋掉
+        // 頁首會被 keep-palace 的捲動帶走，所以只取它的高度（sheet 全高的上緣 ＝ 頁首高度）
+        const bannerBottom = (await page.getByRole('banner').boundingBox())!.height;
+        const sheetTopY = (await page.locator('[role="group"]').first().boundingBox())!.y;
+        expect(sheetTopY, `${tag} sheet 上緣不高過導覽列下緣`).toBeGreaterThanOrEqual(bannerBottom - 1);
+        const groupW = (await page.locator('[role="group"]').first().boundingBox())!.width;
+        expect(groupW, `${tag} sheet 拉滿視窗寬（兩側不露出盤的殘片）`).toBeGreaterThanOrEqual(w - 4);
+        measured.push(`${tag} sheet 面板 ${Math.round(pv)}`);
+        // 特大字級：最窄最矮的組合（320×568）在 W2-2 之前半高只剩一行
+        if (w === 320) {
+          await page.getByRole('button', {name: '解讀字級'}).click();
+          await page.getByRole('menuitemradio', {name: /特大/}).click();
+          await page.waitForTimeout(400);
+          const pvXl = await panelVisible();
+          expect(pvXl, `${tag} 特大字級的面板可視高度`).toBeGreaterThanOrEqual(PANEL_MIN_PX);
+          measured.push(`${tag} 特大 面板 ${Math.round(pvXl)}`);
+          await page.getByRole('button', {name: '解讀字級'}).click();
+          await page.getByRole('menuitemradio', {name: /標準/}).click();
+        }
+        // 收回收起那一格，下一個尺寸從同一個起點開始
+        // 一路展開到全高再收起，回到收起那一格
+        for (let i = 0; i < 3 && !(await shrink.isVisible()); i++) await expand.click();
+        await shrink.click();
+        await expect(page.getByTestId(TID.talkPeek)).toBeVisible();
+      }
+      expect(await noPageOverflow(page), `${tag} 整頁橫向溢出`).toBeLessThanOrEqual(0);
+    }
+    info.annotations.push({type: 'matrix', description: measured.join('；')});
+    await log.check(info);
+  });
+
+  test('a14 命盤頁觸控目標（P8 W2-2）：390 的盤下開關、時間軸、解讀欄（收起／半高兩個分頁）真實點擊區 ≥ 44×44', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', '手機專案（觸控、390 寬）');
+    const log = new ProblemLog(page);
+    await mobileChart(page, {width: 390, height: 844});
+    const check = async (label: string, scope: 'page' | 'sheet', min: number) => {
+      await page.waitForTimeout(500);
+      const {out} = await measureTouch(page, scope);
+      // 空跑防護：掃到的可點元素數不能掉到下限以下
+      expect(out.length, `${label} 掃到的可點元素數`).toBeGreaterThanOrEqual(min);
+      const small = out.filter((x) => x.w < TOUCH_MIN - TOUCH_TOLERANCE || x.h < TOUCH_MIN - TOUCH_TOLERANCE);
+      expect(small, `${label} 點擊區小於 44×44：${small.map((x) => `${x.role}「${x.name}」${x.w}×${x.h}`).join('；')}`).toEqual([]);
+    };
+    // 收起：盤下開關、重看排盤過程、時間軸（本命／大限／流年與十三段）、年份控制、收起那一格的按鈕
+    await check('收起·盤與時間軸', 'page', 20);
+    await check('收起·sheet', 'sheet', 1);
+    // 半高：解讀欄（字級鈕、展開、兩個分頁、保存列連結、輸入框與送出鈕），兩個分頁各量一次
+    await page.getByRole('button', {name: '展開', exact: true}).click();
+    await expect(page.getByRole('button', {name: '解讀字級'})).toBeVisible();
+    for (const t of ['看解讀', '問 AI']) {
+      await page.getByRole('tab', {name: t}).click();
+      await check(`半高·${t}`, 'sheet', 6);
+    }
+    // 字級選單展開時，三個選項也要夠大
+    await page.getByRole('button', {name: '解讀字級'}).click();
+    await expect(page.getByRole('menuitemradio', {name: /特大/})).toBeVisible();
+    await check('半高·字級選單', 'sheet', 9);
     await log.check(info);
   });
 

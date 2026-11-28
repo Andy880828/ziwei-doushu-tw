@@ -1,6 +1,6 @@
 // 解讀欄頂端的命盤總覽：骨架（盤面事實）立即出現、匿名也有；已登入且額度可用者第一次打開已保存的盤會自動生成白話。
 // 放在 TalkSection 之外：對話面板不在（匿名、沒保存、載入中）時總覽照樣能看，固定追問則停用（useChat().ask 是 null）。
-// 狀態（useOverview）在 TalkProvider：這個元件跨 60rem 或手機 sheet 關掉時會卸載，生成中的串流不能跟著被中止。
+// 狀態（useOverview）在 TalkProvider：這個元件跨兩欄/sheet 斷點 或手機 sheet 關掉時會卸載，生成中的串流不能跟著被中止。
 import {useRef} from 'react';
 import type {Dispatch, KeyboardEvent, ReactNode, SetStateAction} from 'react';
 import {OVERVIEW_GENERATED_SECTIONS, OVERVIEW_SECTIONS} from '@ziwei/contracts';

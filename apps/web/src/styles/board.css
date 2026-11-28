@@ -591,7 +591,7 @@
 }
 
 /* 矮的桌機視窗（與 chart-page.css 同一個門檻）：格內留白與行高收緊，字級不動（下限照舊） */
-@media (width > 60rem) and (height <= 56rem) {
+@media ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) and (height <= 56rem) {
   .palace {
     padding-block: var(--spacing-1);
     gap: var(--spacing-0-5);

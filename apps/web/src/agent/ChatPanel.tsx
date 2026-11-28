@@ -298,8 +298,8 @@ const noop = () => {};
 
 /**
  * 欄底固定的輸入框（P8 W1-1 由 ChatPanel 拆出、W1-2 搬到欄底）：不在任何捲動容器裡，兩個分頁下都看得到。
- * 在「看解讀」送出 → 經 ask 切到「問 AI」並捲到底。草稿在 ChatScope，跨 60rem 重掛也還在。
- * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨 60rem 重掛都不搶）。
+ * 在「看解讀」送出 → 經 ask 切到「問 AI」並捲到底。草稿在 ChatScope，跨兩欄/sheet 斷點 重掛也還在。
+ * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨兩欄/sheet 斷點 重掛都不搶）。
  */
 function ActiveComposer({chat}: {chat: AgentChat}) {
   const {draft, setDraft, ask, takeComposerFocus} = useChat();

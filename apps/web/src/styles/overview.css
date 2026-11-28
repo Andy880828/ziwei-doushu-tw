@@ -142,6 +142,13 @@
   outline: 2px solid var(--ziwei-ink-1);
   outline-offset: 2px;
 }
+/* 觸控目標（P8 W2-2；規則說明見 base.css 的 --touch-target）：段名按鈕上下各撐 0.625rem、負 margin 抵銷，版面不動 */
+@media (max-width: 48rem), (pointer: coarse) {
+  .ov-title-btn {
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+}
 .ov-facts,
 .ov-keywords,
 .ov-points {

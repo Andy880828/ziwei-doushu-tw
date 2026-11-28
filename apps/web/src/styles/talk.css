@@ -24,7 +24,7 @@
   position: relative;
   min-inline-size: 0;
 }
-@media (width > 60rem) {
+@media ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) {
   .talk-panel {
     flex: 1 1 0;
     min-block-size: 0;
@@ -520,7 +520,7 @@
 }
 
 /* ---------- 窄螢幕 ---------- */
-@media (max-width: 60rem) {
+@media not ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) {
   .chart-talk {
     position: static;
   }
@@ -556,12 +556,51 @@
   .talk-peek > :first-child {
     flex: 1 1 auto;
     min-inline-size: 0;
-    /* 平板寬度（≤ 60rem 都是 sheet）不要拉成一條橫跨整個 sheet 的長條 */
+    /* 平板寬度（sheet 版面）不要拉成一條橫跨整個 sheet 的長條 */
     max-inline-size: 28rem;
   }
   /* 主要按鈕與「展開」撐到 44px（Astryx 的 lg 鈕只有 36px，它的 44px 熱區是觸控時才用偽元素補的，量不到） */
   .talk-peek :is(a, button) {
     min-block-size: var(--spacing-11);
+  }
+}
+/* ---------- 觸控目標（P8 W2-2；規則說明見 base.css 的 --touch-target） ----------
+   解讀欄（桌機欄與手機 sheet）：標題列的字級鈕與收起、分頁、送出、保存列的連結，真實點擊區 ≥ 44×44。 */
+@media (max-width: 48rem), (pointer: coarse) {
+  .talk-column .astryx-button {
+    min-block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+  }
+  .talk-tab,
+  .ov-tab {
+    min-block-size: var(--touch-target);
+  }
+  /* 墨點形按鈕（送出、反問選項）：用透明 border 上下各撐 6px（背景只畫到 padding-box），墨點大小不變 */
+  .talk-ink-btn,
+  .talk-send {
+    border-block: 0.375rem solid transparent;
+    margin-block: -0.375rem;
+    background-clip: padding-box;
+    min-inline-size: var(--touch-target);
+  }
+  /* 底線型按鈕（起手題、追問、重試、分類）：底線留在原位，只往上撐 11px；列與列之間留 12px，上方撐出的區才不吃到前一個的點擊區 */
+  .card-followup,
+  .card-retry,
+  .talk-starter-cat {
+    border-block-start: 0.6875rem solid transparent;
+    margin-block-start: -0.6875rem;
+    background-clip: padding-box;
+  }
+  .card-followups,
+  .talk-starters,
+  .talk-starter-cats {
+    row-gap: var(--spacing-3);
+  }
+  /* 文字連結：上下各 10px 的 padding、負 margin 抵銷；內嵌連結用 inline-block 才吃得到 padding */
+  .talk-guest-link {
+    display: inline-block;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
   }
 }
 .save-form {

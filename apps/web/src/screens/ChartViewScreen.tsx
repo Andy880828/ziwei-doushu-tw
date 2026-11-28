@@ -12,6 +12,7 @@ import {BoardCenter} from '../chart/BoardCenter';
 import {ChartBoard} from '../chart/ChartBoard';
 import {PalaceDetail} from '../chart/PalaceDetail';
 import {TimeAxis} from '../chart/TimeAxis';
+import {SHEET_QUERY} from '../chart/layout-query';
 import {palaceFullName, sihuaName, starName, stemName} from '../chart/labels';
 import {applyUserUpdate, branchOf, defaultBoardState, focusPalace, resolveLayerView, selectTimeLayer, toggleSanfang, toggleSihuaPath} from '../chart/board-state';
 import type {BoardState, BoardTimeLayer} from '../chart/board-state';
@@ -90,8 +91,8 @@ function BoardPointer({chart, timeLayers, view, state}: BoardPointerProps) {
   );
 }
 
-/** 窄螢幕（與 chart-page.css 的 60rem 斷點同一個）：解讀改成底部 sheet */
-const NARROW_QUERY = '(max-width: 60rem)';
+/** sheet 版面（兩欄條件的反面，唯一決定點在 chart/layout-query.ts，CSS 逐字同一串）：解讀改成底部 sheet */
+const NARROW_QUERY = SHEET_QUERY;
 
 /**
  * 手機 sheet 的三個高度：收起、半高、全高。BottomSheet 的最高一格就是它自己的 height，
@@ -100,12 +101,23 @@ const NARROW_QUERY = '(max-width: 60rem)';
  * 時間軸捲得到 sheet 上方。全高＝視窗扣掉頁首，頂端停在導覽列下方。
  */
 const SHEET_PEEK = '76px';
-const SHEET_HALF = '50%';
+/**
+ * 半高＝視窗一半，但不低於 SHEET_HALF_MIN_PX（W2-2）：sheet 內三層（頂：標題列加大分頁、底：輸入框）本身就約 SHEET_CHROME_PX 高，
+ * 320×568 特大字級的一半是 284px，中間面板只剩一行被切；380px 起面板至少放得下幾行（量值見 e2e a13）。
+ */
+const SHEET_HALF_MIN_PX = 380;
+const SHEET_HALF = `max(50dvh, ${SHEET_HALF_MIN_PX}px)`;
+/**
+ * 低矮視窗（高 < SHEET_LOW_VIEWPORT_PX，例如橫向手機 844×390）不給半高這一格，收起之後直接全高：
+ * 半高 195px 扣掉頂與輸入框，中間面板高度是 0（W2-2 巡檢實測）；全高（視窗扣頁首）是這種視窗唯一讀得了解讀的高度。
+ * 500 的由來：半高下限 380px 在 500 高時蓋住 76%，再矮就是半高等於全高，不如不要多這一格。
+ */
+const SHEET_LOW_VIEWPORT_PX = 500;
 const sheetFull = (navHeight: number): string => `calc(100dvh - ${navHeight}px)`;
-/** 各格 sheet 實際蓋住視窗底部多少（px）。半高的 50% 是對視窗高度算的 */
-const sheetCoverPx = (stop: number, vh: number): number => (stop === 0 ? parseFloat(SHEET_PEEK) : vh * (parseFloat(SHEET_HALF) / 100));
+/** 各格 sheet 實際蓋住視窗底部多少（px）。半高對視窗高度算 */
+const sheetCoverPx = (stop: number, vh: number): number => (stop === 0 ? parseFloat(SHEET_PEEK) : Math.max(vh * 0.5, SHEET_HALF_MIN_PX));
 /** 頁底要留多少空間，盤才捲得到 sheet 上方（CSS 的 --sheet-space） */
-const sheetSpace = (stop: number): string => (stop === 0 ? SHEET_PEEK : `${parseFloat(SHEET_HALF)}dvh`);
+const sheetSpace = (stop: number): string => (stop === 0 ? SHEET_PEEK : SHEET_HALF);
 /** 選中的宮與 sheet 上緣之間留的空隙 */
 const SHEET_GAP_PX = 12;
 
@@ -268,6 +280,16 @@ function useViewportWidth(): number {
   return w;
 }
 
+function useViewportHeight(): number {
+  const [h, setH] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const on = () => setH(window.innerHeight);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return h;
+}
+
 function useIsNarrow(): boolean {
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
   useEffect(() => {
@@ -356,7 +378,7 @@ function TalkAwareBoard({onFocusPalace, ...rest}: ComponentProps<typeof ChartBoa
 /**
  * 解讀欄（P8 W1-2）：直向三層——頂（標題列與大分頁）／中（目前分頁的面板，欄內唯一的捲動容器）／底（輸入框，永遠看得到）。
  * 「看解讀」面板是逐項看盤（八格段落格，最後一格「宮位」是聚焦宮位的詳情）；「問 AI」面板是對話。
- * 跨 60rem、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
+ * 跨兩欄/sheet 斷點、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
  */
 function TalkColumn({session, board, setBoard, view, detailBranch, action, sheet}: TalkColumnProps) {
   const {textSize, palaceSeq} = useTalk();
@@ -428,10 +450,13 @@ function ChartView({session}: {session: ChartSession}) {
   // Astryx 的按兩下是收合／展開；這裡改成回到預設寬（收合鈕另有「收起」）
   const resetTalkWidth = useCallback(() => rz.resize(Math.min(talkDefaultWidth(), talkMaxWidth(window.innerWidth))), [rz]);
   const [sheetOpen, setSheetOpen] = useState(true);
-  const [stop, setStop] = useState(0);
+  const [rawStop, setStop] = useState(0);
   const bannerHeight = useBannerHeight();
-  const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
+  // 低矮視窗只有收起與全高兩格（見 SHEET_LOW_VIEWPORT_PX）；視窗在兩種高度間變動時，目前這格夾回範圍內
+  const lowViewport = useViewportHeight() < SHEET_LOW_VIEWPORT_PX;
+  const sheetStops = lowViewport ? [SHEET_PEEK, sheetFull(bannerHeight)] : [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)];
   const fullStop = sheetStops.length - 1;
+  const stop = Math.min(rawStop, fullStop);
   useKeepPalaceAboveSheet(narrow, stop, fullStop, detailBranch);
   const keyboardInset = useKeyboardInset(narrow);
   const openHalf = useCallback(() => setStop((i) => (i === 0 ? 1 : i)), []);
@@ -500,7 +525,7 @@ function ChartView({session}: {session: ChartSession}) {
                     setBoard={setBoard}
                     view={view}
                     detailBranch={detailBranch}
-                    action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
+                    action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (Math.min(i, fullStop) === fullStop ? 0 : Math.min(i, fullStop) + 1))}}
                     sheet={{peek: stop === 0, onOpen: openHalf}}
                   />
                 </div>

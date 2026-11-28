@@ -3,7 +3,7 @@
 
 .chart-page {
   max-width: 120rem;
-  /* 窄螢幕（≤ 60rem）沿用：盤是方的，邊長不超過視窗高度扣掉導覽與時間軸 */
+  /* sheet 版面（兩欄斷點的反面，見 src/chart/layout-query.ts）沿用：盤是方的，邊長不超過視窗高度扣掉導覽與時間軸 */
   --chart-chrome: 12.5rem;
   --board-size: min(100%, calc(100dvh - var(--chart-chrome)));
 }
@@ -183,6 +183,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
+  /* 讓下面的 @container 量時間軸自己的寬度（不是視窗）：放不下十三段時宮名縮一級、靠橫向捲動兜底 */
+  container-type: inline-size;
+  container-name: time-axis;
 }
 .time-axis-main {
   display: flex;
@@ -299,6 +302,18 @@
   color: var(--ziwei-paper);
   border-end-end-radius: 10px;
   border-end-start-radius: 8px;
+}
+/* 時間軸的自然寬度約 44rem（TIME_AXIS_NATURAL_PX，ChartViewScreen）：比它窄就要橫向捲動（例如 1024 兩欄、800×600）。
+   宮名是三個字，base 字級剛好填滿 3rem 的一格、相鄰兩格的字黏在一起（「田宅宮福德宮」，1024×768 實測）；
+   縮成 sm 並把每格加寬到 3.25rem（52px，字 42px，格與格之間約 10px），反正這個寬度本來就要橫向捲動。
+   這條只在「放不下」時才生效，放得下的寬度（≥ 44rem）不受影響。要寫在上面 .time-segments／.time-segment i 的基本規則之後，同權重靠順序勝出。 */
+@container time-axis (width < 44rem) {
+  .time-segments {
+    grid-auto-columns: minmax(3.25rem, 1fr);
+  }
+  .time-segment i {
+    font-size: var(--font-size-sm);
+  }
 }
 
 .year-step {
@@ -431,7 +446,7 @@
   justify-content: center;
   z-index: 5;
 }
-@media (max-width: 60rem) {
+@media not ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) {
   .chart-page {
     --board-size: 100%;
     /* sheet 目前蓋住多高，頁底就留多高（值由 ChartViewScreen 的 sheetSpace 給：收起是 SHEET_PEEK、半高是 50dvh）：
@@ -457,6 +472,10 @@
   .talk-column .talk-head {
     padding-block: var(--spacing-1);
   }
+  /* Astryx 的 BottomSheet 預設最寬 640px 並置中：768 直向的平板上兩側會露出盤與時間軸的殘片（W2-2 巡檢）。sheet 版面一律拉滿寬 */
+  .chart-page .astryx-bottom-sheet {
+    max-inline-size: none;
+  }
   /* 被捲動到（焦點、錨點、scrollIntoView）的標題停在黏住的頂下方，不被它蓋住 */
   .talk-column :is(h2, h3, section) {
     scroll-margin-block-start: calc(var(--spacing-12) * 2);
@@ -472,13 +491,13 @@
 }
 
 /*
- * 桌機（> 60rem）：盤改橫向長方形，一屏看完（P7-W4）。
+ * 兩欄版面（斷點見 src/chart/layout-query.ts）：盤改橫向長方形，一屏看完（P7-W4）。
  * 左欄（工具列＋盤＋時間軸）的高度＝視窗扣掉頁首（--banner-h，ChartViewScreen 量 header 的實際高度）與上下留白；
  * 盤吃掉工具列與時間軸以外的全部高度，寬度占滿左欄。格子內容放不下時列會撐高、頁面捲動，不裁字。
  * --board-fit-h 給盤內字級用（board.css 的 --board-u）：盤高的估計值換算成「寬高比 1.4 時的 1cqi」，
  * 讓字級同時受盤寬與視窗高度限制；用視窗高度而不是盤的實高，換時間層時（時間軸多一列）字級不跳。
  */
-@media (width > 60rem) {
+@media ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) {
   .chart-page {
     --chart-stage-h: calc(100dvh - var(--banner-h, 3.5rem) - var(--spacing-5) - var(--spacing-4));
     --board-fit-h: calc((var(--chart-stage-h) - 9rem) * 0.014);
@@ -518,7 +537,7 @@
 }
 
 /* 矮的桌機視窗（例如 1280×720）：盤的每一列只剩約 125px，收緊盤外的留白，把高度讓給盤（格內的收緊在 board.css 同一個門檻） */
-@media (width > 60rem) and (height <= 56rem) {
+@media ((width > 60rem) or ((width > 48rem) and (orientation: landscape) and (height >= 37.5rem))) and (height <= 56rem) {
   .chart-page {
     --chart-stage-h: calc(100dvh - var(--banner-h, 3.5rem) - var(--spacing-1) - var(--spacing-1));
     padding-block: var(--spacing-1);
@@ -574,5 +593,40 @@
 @media (prefers-reduced-motion: reduce) {
   .talk-grip {
     transition: none;
+  }
+}
+
+/* ---------- 觸控目標（P8 W2-2；規則說明見 base.css 的 --touch-target） ----------
+   窄螢幕（≤ 48rem）與觸控為主的裝置：盤下的開關、時間軸分頁、重看排盤過程的真實點擊區 ≥ 44×44，桌機外觀不變。
+   做法：用透明 border 加等量負 margin 撐大點擊區（背景只畫到 padding-box，墨色的藥丸不變大）；
+   不替 .astryx-* 寫偽元素（觸控時 Astryx 自己用它畫熱區）。 */
+@media (max-width: 48rem), (pointer: coarse) {
+  /* 三方四正／四化路徑：字下一條墨線就是狀態，線要留在原位，所以只往上撐（線在盒子最下緣） */
+  .ink-switch {
+    border-block-start: 0.6875rem solid transparent;
+    margin-block-start: -0.6875rem;
+    min-inline-size: var(--touch-target);
+    background-clip: padding-box;
+  }
+  .board-tools .astryx-button {
+    min-block-size: var(--touch-target);
+  }
+  /* 本命／大限／流年：直排三個 25px 高的字撐不出 44px，改成橫排一列（在十三段之上），每個上下各多撐約 10px */
+  .time-axis-main {
+    flex-direction: column;
+    gap: var(--spacing-3);
+  }
+  .time-tabs {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--spacing-3);
+    min-inline-size: 0;
+  }
+  .time-tab {
+    border-block: 0.625rem solid transparent;
+    margin-block: -0.625rem;
+    background-clip: padding-box;
+    min-inline-size: var(--touch-target);
+    text-align: center;
   }
 }

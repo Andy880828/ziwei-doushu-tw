@@ -1,7 +1,7 @@
 // 命盤頁右側的 AI 解讀區：大分頁（看解讀／問 AI）、兩個分頁面板（欄內唯一的捲動容器），以及「問 AI」面板裡依登入、
 // 保存與對話紀錄的載入狀態決定畫什麼的 TalkSection。
 // 保存列（SaveBar，欄頂）管「登入、保存」；TalkSection 只管已保存的盤的對話紀錄載入中／載入失敗／對話（ChatThread）。
-// 載入與對話本身都在 TalkProvider（解讀欄之上），這裡只畫，跨 60rem 重掛不重抓、不中斷。
+// 載入與對話本身都在 TalkProvider（解讀欄之上），這裡只畫，跨兩欄/sheet 斷點 重掛不重抓、不中斷。
 import {useEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
 import {Button} from '@astryxdesign/core/Button';

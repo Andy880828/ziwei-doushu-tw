@@ -1,9 +1,10 @@
-// 命盤頁外殼（P7-W11c，收尾審查第 6 條）：手機（≤ 60rem）點了宮位，解讀 sheet 要從收起升到半高並切到宮位那一格；
-// 桌機點宮不動版面。sheet 蓋住多高由頁面上的 --sheet-space 表示（收起 76px、半高 50dvh），用它判斷 sheet 在哪一格。
+// 命盤頁外殼（P7-W11c，收尾審查第 6 條）：手機（sheet 版面）點了宮位，解讀 sheet 要從收起升到半高並切到宮位那一格；
+// 桌機點宮不動版面。sheet 蓋住多高由頁面上的 --sheet-space 表示（收起 76px、半高 max(50dvh, 380px)），用它判斷 sheet 在哪一格。
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ChartSession} from '../src/chart-session';
 import {ChartViewScreen} from '../src/screens/ChartViewScreen';
+import {SHEET_QUERY} from '../src/chart/layout-query';
 import {TID} from '../src/testids';
 import {CHART, TIME_LAYERS} from './fixture';
 import raw from './fixtures/compute-1990-taiwan.json';
@@ -25,7 +26,7 @@ vi.mock('../src/chart-session', () => ({
 let narrow = true;
 beforeEach(() => {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes('max-width: 60rem') ? narrow : q.includes('reduce'),
+    matches: q === SHEET_QUERY ? narrow : q.includes('reduce'),
     media: q,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -73,7 +74,7 @@ describe('命盤頁：手機點宮位', () => {
     expect(screen.getByTestId(TID.talkPeek).getAttribute('data-kind')).toBe('guest');
     expect(screen.getByTestId(TID.talkPeekSave).getAttribute('href')).toBe('/account');
     fireEvent.click(careerCell());
-    expect(sheetSpace()).toBe('50dvh');
+    expect(sheetSpace()).toBe('max(50dvh, 380px)');
     expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
     await act(() => new Promise((ok) => setTimeout(ok, 10)));
     expect(screen.getByRole('tab', {name: '宮位'}).getAttribute('aria-selected')).toBe('true');

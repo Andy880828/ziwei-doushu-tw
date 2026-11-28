@@ -87,12 +87,12 @@
 
 ### P8 公開與上線、解讀欄改版
 
-使用者 2026-11-28 審完 P7：畫面與主要功能認可，要推上 GitHub（公開、MIT）、部署到 homelab 並掛 Cloudflare Access，同時改命盤頁右欄的使用體驗。派工單在 PROGRESS「P8 派工單」。
+使用者 2026-11-28 審完 P7：畫面與主要功能認可，要推上 GitHub（公開、MIT）、部署到 homelab 並掛 Cloudflare Access，同時改命盤頁右欄的使用體驗。派工單在 `git log --grep "P8 派工單" --format=%B -1`，結案摘要在 PROGRESS「結案摘要」的 P8 節。
 
 - ✅ 第 0 波：移除 auto-ontology 實驗與倪師原話（連 git 歷史）、MIT 授權檔、第一次推送、homelab 上線（Tunnel＋Access）
 - ✅ 第 1 波：解讀欄改版（看解讀／問 AI 兩個分頁、段落格、固定輸入框、單一捲動條、頂端保存列、原文收合、字級三階、看得見的分隔條）
 - ✅ 第 2 波：手機與平板套用同一套概念，逐斷點巡檢
-- ⬜ 第 3 波：設計、動畫、用字精修（impeccable 與 emil-design-eng），結案
+- ✅ 第 3 波：設計、動畫、用字精修（impeccable 與 emil-design-eng），結案（2026-11-28，等使用者審）
 
 ## 可能的方向（尚未承諾）
 

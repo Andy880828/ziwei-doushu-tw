@@ -262,3 +262,12 @@
     animation: none !important;
   }
 }
+
+/* ---------- 觸控目標（P8 W2-2） ----------
+   窄螢幕（≤ 48rem）與觸控為主的裝置，可點元素的真實點擊區要 ≥ 44×44。
+   視覺不變的做法：給元素 padding、再用等量負 margin 抵銷，版面與字的位置都不動，只有點擊區變大
+   （不可替 .astryx-* 寫 ::after／::before：觸控裝置上 Astryx 用它畫 44px 熱區）。
+   各畫面的規則放在各自的樣式檔檔尾（shell.css、input.css、account.css），尺寸都取這個變數。 */
+:root {
+  --touch-target: 2.75rem;
+}

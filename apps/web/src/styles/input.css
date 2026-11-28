@@ -117,3 +117,50 @@
   padding-inline-start: var(--spacing-4);
   border-inline-start: 2px solid var(--color-border-warning);
 }
+
+/* ---------- 觸控目標（P8 W2-2；規則說明見 base.css 的 --touch-target） ----------
+   控制件本身的外觀與位置不動：padding 撐大點擊區，等量負 margin 抵銷（24px 的控制件上下各 10px → 44px）。 */
+@media (max-width: 48rem), (pointer: coarse) {
+  .input-form .astryx-segmented-control-item,
+  .input-form :is(.astryx-text-input, .astryx-number-input, .astryx-time-input) input {
+    box-sizing: content-box;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+  /* 下拉鈕本身只有 20px 高 */
+  .input-form .astryx-selector button {
+    box-sizing: content-box;
+    padding-block: 0.75rem;
+    margin-block: -0.75rem;
+  }
+  /* 選項寬只有 32px（兩個字）：兩側各 6px，負 margin 抵銷，選項間距不變 */
+  .input-form .astryx-segmented-control-item {
+    padding-inline: 0.375rem;
+    margin-inline: -0.375rem;
+  }
+  /* 性別選項的細框畫在選項本身，padding＋負 margin 的做法會連框一起撐大，所以這一組直接放大實體（高 44、寬 ≥ 44）。
+     這是本頁唯一視覺有變的控制件，只在窄螢幕／觸控；桌機不套用。 */
+  .input-form .gender-field .astryx-segmented-control-item {
+    box-sizing: border-box;
+    padding-block: 0;
+    margin: 0;
+    padding-inline: var(--spacing-3);
+    min-block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+    justify-content: center;
+  }
+  /* 時間選擇鈕（16×16 的時鐘圖示）：四邊各 14px */
+  .input-form .astryx-time-input button {
+    box-sizing: content-box;
+    padding: 0.875rem;
+    margin: -0.875rem;
+  }
+  .input-form .advanced > button,
+  .input-form .advanced [aria-expanded] {
+    padding-block: 0.8125rem;
+    margin-block: -0.8125rem;
+  }
+  .input-submit .astryx-button {
+    min-block-size: var(--touch-target);
+  }
+}

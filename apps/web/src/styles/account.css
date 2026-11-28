@@ -168,3 +168,23 @@
     gap: var(--spacing-2);
   }
 }
+
+/* ---------- 觸控目標（P8 W2-2；規則說明見 base.css 的 --touch-target） ---------- */
+@media (max-width: 48rem), (pointer: coarse) {
+  .account-form :is(.astryx-text-input, .astryx-number-input) input {
+    box-sizing: content-box;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+  .account-form .astryx-button,
+  .danger-action .astryx-button[data-variant='secondary'],
+  .dialog-actions .astryx-button {
+    min-block-size: var(--touch-target);
+  }
+  /* 文字連結（去排盤、命盤名稱）：上下各 10px 的 padding、負 margin 抵銷；內嵌連結用 inline-block 才吃得到 padding */
+  .account-page a {
+    display: inline-block;
+    padding-block: 0.625rem;
+    margin-block: -0.625rem;
+  }
+}

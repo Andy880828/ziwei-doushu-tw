@@ -768,4 +768,76 @@ test.describe('匿名', () => {
     await log.check(info);
   });
 
+  // P8 W2-2：390 寬的排盤頁與匿名帳號頁，每個可點元素的真實點擊區 ≥ 44×44。
+  // 量法：從元素中心往四個方向走，直到 elementFromPoint 不再回到它（或它的 label），加上元素自己的寬高。
+  // 不看 CSS：Astryx 在觸控裝置用偽元素畫的熱區、我們用 padding 撐的區，量到的都是同一件事。
+  const TOUCH_MIN = 44;
+  // elementFromPoint 以整數像素取樣，44px 的熱區會量成 43：容許 1px 的取樣誤差
+  const TOUCH_TOLERANCE = 1;
+  // 具名豁免：{名稱, 理由}。每筆都要真的出現過，否則是死條目（見下面的斷言）
+  const TOUCH_EXEMPT: ReadonlyArray<{name: string; why: string}> = [
+    {name: '跳到主要內容', why: 'skip-link 平常移出畫面，只在鍵盤聚焦時才露出，不是觸控目標'},
+  ];
+  const measureTouch = (page: Page) =>
+    page.evaluate((exempt) => {
+      const sel = 'button, a[href], [role=tab], [role=radio], [role=switch], [role=combobox], [role=checkbox], [role=menuitem], input, select, textarea, summary';
+      const out: Array<{name: string; role: string; w: number; h: number}> = [];
+      const exemptSeen: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+        const name = (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 20);
+        if (exempt.includes(name)) {
+          exemptSeen.push(name);
+          continue;
+        }
+        if (el.closest('[aria-hidden=true]') || getComputedStyle(el).visibility === 'hidden') continue;
+        let r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        if (r.top < 0 || r.bottom > innerHeight) {
+          el.scrollIntoView({block: 'center'});
+          r = el.getBoundingClientRect();
+        }
+        const tx = r.left + r.width / 2;
+        const ty = r.top + r.height / 2;
+        const lab = el.closest('label');
+        const hit = (dx: number, dy: number) => {
+          const x = tx + dx;
+          const y = ty + dy;
+          if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+          const t = document.elementFromPoint(x, y);
+          return !!t && (el.contains(t) || (!!lab && lab.contains(t)));
+        };
+        let up = 0, dn = 0, lf = 0, rt = 0;
+        while (up < 40 && hit(0, -r.height / 2 - up - 1)) up++;
+        while (dn < 40 && hit(0, r.height / 2 + dn + 1)) dn++;
+        while (lf < 40 && hit(-r.width / 2 - lf - 1, 0)) lf++;
+        while (rt < 40 && hit(r.width / 2 + rt + 1, 0)) rt++;
+        out.push({name, role: el.getAttribute('role') ?? el.tagName.toLowerCase(), w: Math.round(r.width + lf + rt), h: Math.round(r.height + up + dn)});
+      }
+      return {out, exemptSeen};
+    }, TOUCH_EXEMPT.map((e) => e.name));
+
+  test('a12 手機 390：排盤頁與匿名帳號頁的觸控目標 ≥ 44×44', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', '手機專案（觸控、390 寬）');
+    const log = new ProblemLog(page);
+    const pages: ReadonlyArray<{path: string; ready: () => Promise<void>; min: number}> = [
+      {path: '/', ready: () => expect(page.getByRole('heading', {name: '排一張命盤', level: 1})).toBeVisible(), min: 20},
+      {path: '/account', ready: () => expect(page.getByRole('heading', {name: '帳號與命盤', level: 1})).toBeVisible(), min: 8},
+    ];
+    const exemptSeen = new Set<string>();
+    for (const p of pages) {
+      await page.goto(p.path);
+      await p.ready();
+      await page.waitForTimeout(500);
+      const {out, exemptSeen: seen} = await measureTouch(page);
+      seen.forEach((n) => exemptSeen.add(n));
+      // 空跑防護：掃到的元素數不能掉到下限以下（選擇器或頁面壞了就不會假綠）
+      expect(out.length, `${p.path} 掃到的可點元素數`).toBeGreaterThanOrEqual(p.min);
+      const small = out.filter((x) => x.w < TOUCH_MIN - TOUCH_TOLERANCE || x.h < TOUCH_MIN - TOUCH_TOLERANCE);
+      expect(small, `${p.path} 點擊區小於 44×44：${small.map((x) => `${x.role}「${x.name}」${x.w}×${x.h}`).join('；')}`).toEqual([]);
+    }
+    // 死條目檢查：豁免清單每一筆都要在掃過的頁面出現過
+    for (const e of TOUCH_EXEMPT) expect(exemptSeen.has(e.name), `豁免「${e.name}」（${e.why}）沒出現在任何掃過的頁面`).toBe(true);
+    await log.check(info);
+  });
+
 });

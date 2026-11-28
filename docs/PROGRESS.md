@@ -3,11 +3,11 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 結案，等使用者審）**
+**最後更新：2026-11-28（P8 結案，使用者審過）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P8 完成，**P8 等使用者審**（使用者 2026-11-28 說「整個 PHASE 全部做完再審」）。repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，倪師層 on），管理員 `ziwei`、管理頁 `/admin`，CUBI 目前是 `8f14915`。P8 做了什麼、主線代做的決定、未驗：見「結案摘要」的 P8 節。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P8 完成並經使用者審過（P8 於 2026-11-28 審過結案）。repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，倪師層 on），管理員 `ziwei`、管理頁 `/admin`，CUBI 目前是 `8f14915`。P8 做了什麼、主線代做的決定、未驗：見「結案摘要」的 P8 節。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 結案）**：
   - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330；P8 第 1–3 波沒動後端）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 376；`pnpm typecheck` 0。
   - e2e（`pnpm e2e`，對本機部署 `http://127.0.0.1:8080`）：完整 25 過 9 跳過（W3-3，`account-ai`／`ni-layer` 因密碼檔路徑重跑一次），axe 違規 0；匿名 19 過 9 跳過（本機與私人網址相同）。一次完整 e2e 約 US$0.24。
@@ -19,7 +19,7 @@
 - **花費**：P8 真閘道上限 US$3，累計約 US$2.15（第 0 波 1、第 1 波 0.6、第 2 波 0.3、第 3 波約 0.25；皆為估計、未對 LiteLLM 帳）。正式機 LiteLLM 金鑰 `ziwei`：只允許 `claude-sonnet-5-5`、US$10／30 天。
 - **舊的待決不變**：是否修辛年以外九個年干的【经典出处】星序（4,256 份兩行對調）；LiteLLM 工具結果後整段送出（見「阻塞中」）。
 - **e2e 的管理員**是 `e2eadmin2`，密碼檔 `data/derived/e2e/admin-password.txt`（不進版控；`E2E_ADMIN_PASSWORD_FILE` 要給**絕對路徑**）。本機部署庫目前 7 個帳號（含舊 e2e 帳號），正式庫只有 `ziwei`。
-- **下一步**：等使用者審 P8（公開網址＋私人網址）。審完的意見拆成新的工作包；ROADMAP 沒有排定的下一個 Phase。
+- **下一步**：ROADMAP 沒有排定的下一個 Phase；等使用者提新需求，再拆成工作包。
 - **動手前只要讀**：`AGENTS.md` 全文；本節；前端工作加讀 `apps/web/DESIGN.md`。
 
 ### 待辦（附重評觸發）
@@ -93,7 +93,7 @@
 
 **未驗**：只測 Chromium（Safari／Firefox 的 View Transitions、`paint-order`、`scrollIntoView` 沒看過）；真機與手機觸控拖抽屜；真報讀器（安星每步約 0.6 秒，polite 播報可能互蓋）；總覽 stale／failed／重試／「更新今年」只用改寫回應看過；已登入畫面的 390 與暗色只有模擬截圖；2015 年後出生的盤後段流年超出曆法表的畫面只有測試；模型仍可能只指一處（提示詞是唯一手段）；W11c 修正後已登入畫面沒有真帳號再拍一次。
 
-### P8 公開上線與解讀欄改版（2026-11-28，待使用者審）
+### P8 公開上線與解讀欄改版（2026-11-28，使用者 2026-11-28 審過）
 
 Fable 寫派工單（`git log --grep "P8 派工單" --format=%B -1`）、Opus 主線派工：子 agent 在 worktree 實作，主線 `git apply --3way` 重套、重跑基準與探針後 commit。四波共 20 包，每包的範圍、探針與數字在各自的 commit message（`git log --grep "W0-\|W1-\|W2-\|W3-"`）。
 

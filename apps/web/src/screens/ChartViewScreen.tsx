@@ -186,11 +186,31 @@ const TALK_RESIZE_HINT = {title: '拖曳調整寬度，按兩下回到預設'} a
 /** localStorage 鍵（Astryx 會加 astryx-resizable: 前綴）：記住寬度與收合狀態 */
 export const TALK_AUTOSAVE_ID = 'ziwei-talk-width';
 
-/** 解讀欄的上限：max(640px, 50vw)，但永遠讓盤保有 MIN_BOARD_PX（窄視窗時這條優先，下限 TALK_MIN_WIDTH） */
+/**
+ * 時間軸的自然寬度（W1-7 實量 @1280：.time-segments scrollWidth 626 > 可用 516，最後兩宮被捲到看不見）：
+ * 十三段（童限＋十二宮）各 minmax(3rem, 1fr) ＝ 13 × 48 ＋ 邊框與取整 4（量到 scrollWidth 628）；左側本命／大限／流年欄 4rem ＝ 64；兩者間距 12。
+ * 以 16px 為 1rem（使用者放大根字級時需求更大，那時橫向捲動兜底）。
+ */
+const TIME_AXIS_NATURAL_PX = 13 * 48 + 4 + 64 + 12;
+/** 左欄（.chart-main）比時間軸多出的左右內距，量到 16 */
+const CHART_MAIN_PAD_PX = 16;
+/** 欄寬加上左欄以外的橫向占用（頁面左右留白、分隔線與熱區）：實量 1280 寬 640 欄 → 左欄 608，1280 − 640 − 608 = 32 */
+const STAGE_SIDE_PX = 32;
+/** 視窗太窄、放不下完整時間軸時，欄至少還留這麼多可拖的範圍（此時時間軸靠橫向捲動兜底，仍可捲到每一宮） */
+const TALK_RESIZE_ROOM_PX = 400;
+
+/**
+ * 解讀欄的上限：max(640px, 50vw)，但
+ * ① 永遠讓盤保有 MIN_BOARD_PX；
+ * ② 拖到上限時左欄放得下完整時間軸（十二宮都看得到），除非視窗窄到連這都做不到，那時退到 TALK_RESIZE_ROOM_PX 保留可拖範圍。
+ * 下限 TALK_MIN_WIDTH。
+ */
 export function talkMaxWidth(viewportWidth: number): number {
+  const page = Math.min(viewportWidth, PAGE_MAX_PX);
   const wanted = Math.max(640, viewportWidth * 0.5);
-  const keepBoard = Math.min(viewportWidth, PAGE_MAX_PX) - MIN_BOARD_PX - TALK_CHROME_PX;
-  return Math.round(Math.max(TALK_MIN_WIDTH, Math.min(wanted, keepBoard)));
+  const keepBoard = page - MIN_BOARD_PX - TALK_CHROME_PX;
+  const keepAxis = Math.max(TALK_RESIZE_ROOM_PX, page - TIME_AXIS_NATURAL_PX - CHART_MAIN_PAD_PX - STAGE_SIDE_PX);
+  return Math.round(Math.max(TALK_MIN_WIDTH, Math.min(wanted, keepBoard, keepAxis)));
 }
 
 function useViewportWidth(): number {

@@ -509,27 +509,67 @@ test.describe('匿名', () => {
     expect(first.w, '熱區寬').toBeGreaterThanOrEqual(16);
     expect(first.h, '熱區有高度（Layout auto 高度下曾經是 0）').toBeGreaterThan(300);
     const start = await now();
-    expect(await sep.getAttribute('aria-valuemax')).toBe('640');
-    // 拖到最左：停在上限 640，盤至少 400 邊長
+    // 1280 寬的上限：左欄要放得下完整時間軸（1280 − 752 = 528；W1-7 以前是 640，最後兩宮被擠出可視範圍）
+    expect(await sep.getAttribute('aria-valuemax')).toBe('528');
+    // 時間軸最後一段（十二宮的最末宮）的右緣要在軸容器內、點得到；容器本身橫向捲動兜底，所以捲到最後一段後也要驗
+    // fitsWithoutScroll：不必捲動就整段在軸內（欄放得下完整時間軸時成立；視窗窄到放不下時只要求捲得到）
+    const lastSegmentInside = async (label: string, fitsWithoutScroll: boolean) => {
+      const last = page.getByTestId(TID.timeSegment).last();
+      const inside = async () => {
+        const axis = (await page.getByTestId(TID.timeAxis).boundingBox())!;
+        const lb = (await last.boundingBox())!;
+        return lb.x + lb.width - (axis.x + axis.width);
+      };
+      if (fitsWithoutScroll) expect(await inside(), `${label}：最後一段右緣不超出時間軸`).toBeLessThanOrEqual(1);
+      await last.click(); // Playwright 會先捲到可點
+      await expect(last, `${label}：點得到最後一段`).toHaveAttribute('aria-checked', 'true');
+      expect(await inside(), `${label}：點完最後一段在時間軸內`).toBeLessThanOrEqual(1);
+    };
+    // 拖曳期間不選字（W1-7 巡看：掃過解讀欄段落會反白）：拖的過程中每一步都量
     const y = 400;
     await page.mouse.move(first.x + first.w / 2, y);
     await page.mouse.down();
+    const selected = async () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+    // 不選字由 Astryx 負責：拖曳期間 resizeGesture 把 document.body.style.userSelect 設成 none、放開還原（W1-7 查過，本專案不另寫）。
+    // 這裡守住它：升級 Astryx 或誰覆寫掉了，拖曳中解讀欄的 computed user-select 就不是 none（欄是 body 的後代，會繼承）
+    const userSelect = () => page.getByRole('region', {name: 'AI 解讀'}).evaluate((el) => getComputedStyle(el).userSelect);
+    await page.mouse.move(first.x + first.w / 2 + 200, y, {steps: 8}); // 往右掃過解讀欄的文字
+    expect(await userSelect(), '拖曳中頁面不可選字').toBe('none');
+    expect(await selected(), '拖曳中不選字').toBe('');
     await page.mouse.move(40, y, {steps: 12});
+    expect(await selected(), '拖曳中不選字（往左掃過盤）').toBe('');
     await page.mouse.up();
-    expect(await now()).toBe(640);
+    expect(await userSelect(), '放開後恢復可選字').not.toBe('none');
+    expect(await now()).toBe(528);
     const board = (await page.getByRole('figure', {name: /十二宮命盤/}).boundingBox())!;
     expect(Math.min(board.width, board.height), '盤的邊長').toBeGreaterThanOrEqual(400);
+    await lastSegmentInside('1280 拖到上限', true);
     await shot(page, 'a9-talk-resize-max');
+    // 剛過 60rem 的 961 寬：上限退到 400、欄放不下完整時間軸，時間軸要能橫向捲到最後一宮（溢出而不是捲動就是 bug）
+    await page.setViewportSize({width: 961, height: 800});
+    await expect(sep).toHaveAttribute('aria-valuemax', '400');
+    const h961 = await hit();
+    await page.mouse.move(h961.x + h961.w / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(40, y, {steps: 12});
+    await page.mouse.up();
+    expect(await now()).toBe(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), '961 寬頁面沒有橫向溢出').toBeLessThanOrEqual(0);
+    await lastSegmentInside('961 拖到上限', false);
+    await shot(page, 'a9-talk-resize-961');
+    await page.setViewportSize({width: 1280, height: 800});
+    await expect(sep).toHaveAttribute('aria-valuemax', '528');
+    await expect.poll(now).toBe(400);
     // 離開命盤頁再回來（頁面整個重新掛載；整頁重新整理會丟掉分頁內的命盤，沒辦法用它驗）：寬度還在（autoSaveId）
     await page.getByRole('link', {name: '排盤', exact: true}).click();
     await expect(page.getByRole('heading', {name: '排一張命盤', level: 1})).toBeVisible();
     await page.getByRole('link', {name: '命盤', exact: true}).click();
     await expect(page.getByRole('figure', {name: /十二宮命盤/})).toBeVisible();
-    await expect(sep).toHaveAttribute('aria-valuenow', '640');
+    await expect(sep).toHaveAttribute('aria-valuenow', '400');
     // 鍵盤：右鍵變窄、Home 到下限；按兩下回預設
     await sep.focus();
     await page.keyboard.press('ArrowRight');
-    expect(await now()).toBe(630);
+    expect(await now()).toBe(390);
     await page.keyboard.press('Home');
     expect(await now()).toBe(320);
     // Home 之後欄寬有過渡動畫：等欄真的量到 320 寬（aria-valuenow 比畫面先到），再量熱區位置

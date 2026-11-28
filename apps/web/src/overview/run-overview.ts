@@ -9,7 +9,7 @@
 import {A2UI_SURFACE_ACTIVITY_TYPE} from '@ziwei/contracts';
 import type {OverviewSectionId, OverviewSectionMeta} from '@ziwei/contracts';
 import {sectionMetasOf} from '../api/account';
-import {API_BASE, errorCodeOf} from '../api/client';
+import {API_BASE, errorCodeOf, isGateRedirect} from '../api/client';
 
 export interface OverviewSnapshot {
   operations: unknown;
@@ -24,6 +24,8 @@ export type RunResult =
   | {kind: 'rejected'; status: number; code: string | null}
   | {kind: 'server-error'; status: number}
   | {kind: 'network-error'}
+  /** 被閘門（Cloudflare Access）轉址擋下：驗證過期 */
+  | {kind: 'gate-redirect'}
   | {kind: 'aborted'};
 
 export interface RunOptions {
@@ -57,6 +59,7 @@ export async function runOverview(chartId: string, o: RunOptions): Promise<RunRe
   try {
     res = await doFetch(`${API_BASE}/charts/${encodeURIComponent(chartId)}/overview/run`, {
       method: 'POST',
+      redirect: 'manual',
       headers: {'Content-Type': 'application/json', Accept: 'text/event-stream'},
       body: JSON.stringify(o.sections === undefined ? {} : {sections: o.sections}),
       ...(o.signal ? {signal: o.signal} : {}),
@@ -64,6 +67,7 @@ export async function runOverview(chartId: string, o: RunOptions): Promise<RunRe
   } catch (err) {
     return err instanceof DOMException && err.name === 'AbortError' ? {kind: 'aborted'} : {kind: 'network-error'};
   }
+  if (isGateRedirect(res)) return {kind: 'gate-redirect'};
   if (res.status >= 500 && res.status !== 503) return {kind: 'server-error', status: res.status};
   if (res.status !== 200) {
     let code: string | null = null;

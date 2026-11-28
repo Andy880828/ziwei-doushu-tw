@@ -3,7 +3,8 @@ import {birthInputSchema, BIRTH_INPUT_FIX_REASONS} from '@ziwei/contracts';
 import type {ChartStarDto, ComputeChartResponse} from '@ziwei/contracts';
 import {localDateAsOf} from '../src/api/as-of';
 import {fetchSession} from '../src/api/account';
-import {computeChart} from '../src/api/client';
+import {computeChart, GATE_EXPIRED_TEXT} from '../src/api/client';
+import {opaqueRedirect} from './gate-redirect';
 import {displayedBrightness} from '../src/chart/brightness';
 import {lunarDayName, palaceFullName} from '../src/chart/labels';
 import {layerView} from '../src/chart/time-layers';
@@ -151,6 +152,13 @@ describe('API client 的錯誤分類', () => {
   });
   it('斷線是 network-error（可重試）', async () => {
     expect(await computeChart(req, {fetchImpl: async () => Promise.reject(new TypeError('Failed to fetch'))})).toEqual({kind: 'network-error'});
+  });
+  it('閘門轉址（opaqueredirect）是 gate-redirect，不是 network-error；請求一律帶 redirect: manual', async () => {
+    let seen: RequestInit | undefined;
+    const out = await computeChart(req, {fetchImpl: async (_u, init) => ((seen = init), opaqueRedirect())});
+    expect(out).toEqual({kind: 'gate-redirect'});
+    expect(seen?.redirect).toBe('manual');
+    expect(GATE_EXPIRED_TEXT).toContain('重新整理');
   });
   it('400 取出 fields', async () => {
     const out = await computeChart(req, {fetchImpl: reply(400, {error: {code: 'validation_failed', fields: [{path: 'asOf', code: 'out_of_range', message: '超出'}]}})});

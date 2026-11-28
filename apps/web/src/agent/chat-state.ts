@@ -10,6 +10,7 @@ import type {BaseEvent, Interrupt} from '@ag-ui/core';
 import type {PalaceId} from '@ziwei/domain';
 import {parseSummaryCard} from '../a2ui/summary-card';
 import {ASK_ADMIN_TEXT, QUOTA_STATUS_TEXT} from '../api/account';
+import {GATE_EXPIRED_TEXT, GATE_REDIRECT_CODE} from '../api/client';
 
 export type Segment =
   | {kind: 'text'; messageId: string; text: string}
@@ -37,6 +38,7 @@ export type Answer = {status: 'resolved'; text: string} | {status: 'cancelled'};
  *   quota-exhausted  額度用完，去找管理員加發
  *   ask-admin        其他要找管理員的情況（沒發額度、帳號停用）
  *   sign-in          重新登入
+ *   gate-expired     閘門（Cloudflare Access）驗證過期，重新整理頁面
  *   retry-later      稍後再試（503、網路、閘道忙碌、上一輪還沒結束）
  *   run-error        這一輪做到一半失敗（RUN_ERROR），依 code 給固定文案
  *   chart-missing    命盤不在了（被刪除）
@@ -46,6 +48,7 @@ export type ChatFailure =
   | {kind: 'quota-exhausted'}
   | {kind: 'ask-admin'; code: string | null}
   | {kind: 'sign-in'}
+  | {kind: 'gate-expired'}
   | {kind: 'retry-later'; code: string | null}
   | {kind: 'run-error'; code: string}
   | {kind: 'chart-missing'};
@@ -92,6 +95,8 @@ export function failureText(f: ChatFailure): string {
       return ASK_ADMIN_TEXT;
     case 'sign-in':
       return '登入已經失效，請重新登入。';
+    case 'gate-expired':
+      return GATE_EXPIRED_TEXT;
     case 'retry-later':
       if (f.code === 'run_in_progress') return '上一輪回答還沒結束，請等它結束或先取消。';
       if (f.code === 'knowledge_unavailable') return 'AI 解讀暫停中，請稍後再試；命盤照常可看。';
@@ -105,6 +110,8 @@ export function failureText(f: ChatFailure): string {
 
 /** HTTP 層被擋下（開串流之前）：狀態碼與後端的 error.code → 分類。見 apps/api agent.controller.ts 的擋法順序。 */
 export function failureFromHttp(status: number | null, code: string | null): ChatFailure {
+  // 閘門轉址由 gateAwareFetch 包成 401＋這個 code；要先於 401 判斷
+  if (code === GATE_REDIRECT_CODE) return {kind: 'gate-expired'};
   if (status === 401) return {kind: 'sign-in'};
   if (status === 403) {
     if (code === 'ai_not_approved') return {kind: 'needs-approval'};

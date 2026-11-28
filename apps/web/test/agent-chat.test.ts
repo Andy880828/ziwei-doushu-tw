@@ -5,6 +5,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {BaseEvent} from '@ag-ui/core';
 import {chatReducer, emptyChat, failureFromHttp, failureText, resumeEntries} from '../src/agent/chat-state';
 import type {ChatAction, ChatState} from '../src/agent/chat-state';
+import {GATE_EXPIRED_TEXT} from '../src/api/client';
+import {opaqueRedirect} from './gate-redirect';
 import {startTurn} from '../src/agent/run-turn';
 import {chatFromConversation, itemsFromTranscript} from '../src/agent/transcript';
 import {mergeWire, parseWire, toWire} from '../src/agent/ui-state';
@@ -250,6 +252,18 @@ describe('一輪 AG-UI（@ag-ui/client HttpAgent）', () => {
     const fetchImpl = async () => new Response(JSON.stringify({error: {code: 'ai_not_approved', message: '需要核可'}}), {status: 403, headers: {'content-type': 'application/json; charset=utf-8'}});
     await startTurn({threadId: T, state: WIRE, pending: [], message: {id: 'u1', text: '你好'}}, {...h.deps, fetchImpl}).done;
     expect(h.actions).toContainEqual({type: 'run-failed', failure: {kind: 'needs-approval'}});
+    expect(err).not.toHaveBeenCalled();
+  });
+
+  it('閘門轉址：分類成 gate-expired、文案是 GATE_EXPIRED_TEXT；請求帶 redirect: manual；不寫 console.error', async () => {
+    const err = vi.spyOn(console, 'error');
+    const h = harness();
+    let seen: RequestInit | undefined;
+    const fetchImpl = async (_u: string, init: RequestInit) => ((seen = init), opaqueRedirect());
+    await startTurn({threadId: T, state: WIRE, pending: [], message: {id: 'u1', text: '你好'}}, {...h.deps, fetchImpl}).done;
+    expect(h.actions).toContainEqual({type: 'run-failed', failure: {kind: 'gate-expired'}});
+    expect(seen?.redirect).toBe('manual');
+    expect(failureText({kind: 'gate-expired'})).toBe(GATE_EXPIRED_TEXT);
     expect(err).not.toHaveBeenCalled();
   });
 

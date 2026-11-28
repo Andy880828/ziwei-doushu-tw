@@ -17,7 +17,7 @@ import type {BirthInputDto, ComputeChartResponse, OverlapChoiceId} from '@ziwei/
 import {BRANCHES, CHART_PROFILES, GENDERS, PALACE_NAMES, TAIWAN_CITIES} from '@ziwei/domain';
 import type {ChartProfileId, GenderId} from '@ziwei/domain';
 import {localDateAsOf} from '../api/as-of';
-import {computeChart} from '../api/client';
+import {computeChart, GATE_EXPIRED_TEXT} from '../api/client';
 import {branchName, clockLabel, lunarDayName, lunarMonthName, profileName} from '../chart/labels';
 import {useChartSession} from '../chart-session';
 import {buildBirthInput, buildRequest, errorSummary, fixErrors, INITIAL_FORM, invalidErrors, YEAR_SYSTEM_ORDER, YEAR_SYSTEMS} from '../input/birth-form';
@@ -55,7 +55,8 @@ type Notice =
   | {kind: 'none'}
   | {kind: 'rate-limited'; seconds: number | null}
   | {kind: 'server-error'}
-  | {kind: 'network-error'};
+  | {kind: 'network-error'}
+  | {kind: 'gate-redirect'};
 
 /**
  * 把第一個有錯的欄位捲到畫面中間再聚焦。先捲再 focus({preventScroll})：直接 focus 只會捲到剛好露出輸入框，
@@ -118,6 +119,7 @@ export function ChartInputScreen() {
       // rejected（401／403／404／409）不會出現在匿名排盤上；真的出現就是前後端版本不一致，同樣只能稍後再試
       if (out.kind === 'server-error' || out.kind === 'bad-response' || out.kind === 'rejected') return setNotice({kind: 'server-error'});
       if (out.kind === 'network-error') return setNotice({kind: 'network-error'});
+      if (out.kind === 'gate-redirect') return setNotice({kind: 'gate-redirect'});
       if (out.kind === 'invalid') return showErrors(invalidErrors(out.fields), 'server');
       const r = out.response;
       if (r.kind === 'needs-overlap-choice') {
@@ -210,6 +212,9 @@ export function ChartInputScreen() {
           )}
           {notice.kind === 'server-error' && (
             <Banner status="error" title="伺服器出了問題" description="你填的內容還在，請稍後再按「排盤」。" collapsible={false} />
+          )}
+          {notice.kind === 'gate-redirect' && (
+            <Banner status="warning" title="登入驗證已過期" description={GATE_EXPIRED_TEXT} collapsible={false} />
           )}
           {notice.kind === 'network-error' && (
             <Banner

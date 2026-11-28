@@ -8,7 +8,8 @@ import {parseOverview, sectionTitle} from '../src/a2ui/overview';
 import {AskBridgeProvider, useRegisterAsk} from '../src/overview/ask-bridge';
 import {OverviewPanel} from '../src/overview/OverviewPanel';
 import {runOverview} from '../src/overview/run-overview';
-import {resetAutoRanForTests} from '../src/overview/use-overview';
+import {problemOf, resetAutoRanForTests} from '../src/overview/use-overview';
+import {opaqueRedirect} from './gate-redirect';
 import {defaultBoardState} from '../src/chart/board-state';
 import type {ChartSession} from '../src/chart-session';
 import {TID} from '../src/testids';
@@ -140,6 +141,14 @@ describe('runOverview（事件重播）', () => {
     expect(out).toEqual({kind: 'finished'});
     expect(seen).toHaveLength(3);
     expect(parseOverview(seen[2])!.sections).toHaveLength(7);
+  });
+
+  it('閘門轉址是 gate-redirect，problemOf 對到 gate-expired；請求帶 redirect: manual', async () => {
+    let seen: RequestInit | undefined;
+    const out = await runOverview('c1', {onSnapshot: () => {}, fetchImpl: async (_u, init) => ((seen = init), opaqueRedirect())});
+    expect(out).toEqual({kind: 'gate-redirect'});
+    expect(seen?.redirect).toBe('manual');
+    expect(problemOf(out)).toEqual({kind: 'gate-expired'});
   });
 
   it('串流在結束事件之前斷了不算成功；RUN_ERROR 帶 code', async () => {

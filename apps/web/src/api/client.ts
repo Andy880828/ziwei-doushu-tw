@@ -24,6 +24,7 @@ export interface ApiFieldError {
  *   server-error  5xx：伺服器出錯，使用者能做的只有稍後再試
  *   bad-response  伺服器回了不認得的東西（前後端版本不一致），同樣只能稍後再試
  *   network-error 連不上：檢查網路後重試
+ *   gate-redirect 被前面的閘門（Cloudflare Access）轉址擋下：驗證過期，重新整理頁面
  */
 export type ApiOutcome<T> =
   | {kind: 'response'; response: T}
@@ -32,7 +33,32 @@ export type ApiOutcome<T> =
   | {kind: 'rate-limited'; retryAfterSeconds: number | null}
   | {kind: 'server-error'; status: number}
   | {kind: 'bad-response'; status: number}
-  | {kind: 'network-error'};
+  | {kind: 'network-error'}
+  | {kind: 'gate-redirect'};
+
+/**
+ * 閘門（Cloudflare Access）session 過期的唯一說法。本專案的 api 從不回 3xx，所以收到轉址一定是前面的閘門擋下的；
+ * 預設的 redirect: 'follow' 會因跨網域轉址讓 fetch 丟 TypeError，被誤分成「連不上」。各畫面一律取這句，不另寫字串。
+ */
+export const GATE_EXPIRED_TEXT = '登入驗證已過期，請重新整理頁面後再試。';
+
+/** redirect: 'manual' 時，被轉址的回應 type 是 opaqueredirect（status 0） */
+export const isGateRedirect = (res: Response): boolean => res.type === 'opaqueredirect';
+
+/** 後端錯誤格式的 code：給 AG-UI 這種「只能經 HttpAgent 回報 HTTP 錯誤」的路徑，把閘門轉址包成它看得懂的回應 */
+export const GATE_REDIRECT_CODE = 'gate_redirect';
+
+/**
+ * 包一層 fetch：一律 redirect: 'manual'；遇到閘門轉址就換成 401＋GATE_REDIRECT_CODE 的合成回應（HttpAgent 無法表達 opaqueredirect）。
+ * 分類看 code、不看狀態碼（chat-state.ts 的 failureFromHttp）。
+ */
+export function gateAwareFetch(base: FetchLike = (input, init) => fetch(input, init)): FetchLike {
+  return async (input, init) => {
+    const res = await base(input, {...init, redirect: 'manual'});
+    if (!isGateRedirect(res)) return res;
+    return new Response(JSON.stringify({error: {code: GATE_REDIRECT_CODE}}), {status: 401, headers: {'Content-Type': 'application/json'}});
+  };
+}
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -90,13 +116,14 @@ export async function callApi<T>(
   const doFetch: FetchLike = options.fetchImpl ?? ((input, i) => fetch(input, i));
   let res: Response;
   try {
-    res = await doFetch(`${API_BASE}${path}`, {...init, ...(options.signal ? {signal: options.signal} : {})});
+    res = await doFetch(`${API_BASE}${path}`, {...init, redirect: 'manual', ...(options.signal ? {signal: options.signal} : {})});
   } catch (err) {
     // 使用者自己取消的不算斷線，交給呼叫端忽略
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     return {kind: 'network-error'};
   }
 
+  if (isGateRedirect(res)) return {kind: 'gate-redirect'};
   if (res.status === 429) return {kind: 'rate-limited', retryAfterSeconds: parseRetryAfter(res.headers.get('Retry-After'))};
   if (res.status >= 500) return {kind: 'server-error', status: res.status};
   if (res.status === okStatus && schema === null) return {kind: 'response', response: undefined as T};

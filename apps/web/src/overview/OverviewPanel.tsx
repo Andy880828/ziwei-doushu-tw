@@ -7,6 +7,7 @@ import {OverviewView} from '../a2ui/OverviewView';
 import {useAuth} from '../account/auth';
 import {ASK_ADMIN_TEXT, aiBlockedText} from '../api/account';
 import {focusPalace} from '../chart/board-state';
+import {GATE_EXPIRED_TEXT} from '../api/client';
 import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
 import {TID} from '../testids';
@@ -18,6 +19,7 @@ import type {RunProblem} from './use-overview';
 const PROBLEM_TEXT: Record<Exclude<RunProblem['kind'], 'ask-admin'>, string> = {
   'retry-later': '白話暫時生成不了，請稍後再試。已經寫好的段落都保留著。',
   'sign-in': '登入已經失效，請重新登入。',
+  'gate-expired': GATE_EXPIRED_TEXT,
 };
 
 interface Props {

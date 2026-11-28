@@ -12,7 +12,7 @@
 // @ag-ui/client（連同 rxjs、protobuf 編碼器）約占 gzip 70 KB，只有真的要問 AI 時才載入（動態 import，另成一個 chunk）。
 import type {AgentSubscriber, HttpAgent, HttpAgentFetchFn} from '@ag-ui/client';
 import type {Interrupt, Message} from '@ag-ui/core';
-import {API_BASE, errorCodeOf} from '../api/client';
+import {API_BASE, errorCodeOf, gateAwareFetch} from '../api/client';
 import {failureFromHttp} from './chat-state';
 import type {ChatAction} from './chat-state';
 import {parseWire} from './ui-state';
@@ -84,7 +84,7 @@ export function startTurn(input: TurnInput, deps: TurnDeps): Turn {
       url: `${API_BASE}${AGENT_RUN_PATH}`,
       threadId: input.threadId,
       initialState: input.state as unknown as Record<string, unknown>,
-      ...(deps.fetchImpl ? {fetch: deps.fetchImpl} : {}),
+      fetch: gateAwareFetch(deps.fetchImpl),
     });
     agent.pendingInterrupts = [...input.pending];
     const messages: Message[] = input.message ? [{id: input.message.id, role: 'user', content: input.message.text}] : [];

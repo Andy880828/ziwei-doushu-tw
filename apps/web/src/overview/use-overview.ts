@@ -25,7 +25,8 @@ export type OverviewSource = 'account' | 'local';
 export type RunProblem =
   | {kind: 'ask-admin'; code: string | null}
   | {kind: 'retry-later'; code: string | null}
-  | {kind: 'sign-in'};
+  | {kind: 'sign-in'}
+  | {kind: 'gate-expired'};
 
 export interface OverviewState {
   status: 'loading' | 'ready' | 'failed';
@@ -63,6 +64,8 @@ export function problemOf(r: RunResult): RunProblem | null {
       return {kind: 'retry-later', code: String(r.status)};
     case 'network-error':
       return {kind: 'retry-later', code: null};
+    case 'gate-redirect':
+      return {kind: 'gate-expired'};
   }
 }
 

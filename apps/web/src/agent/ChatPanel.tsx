@@ -34,6 +34,7 @@ const FAILURE_TONE: Record<ChatFailure['kind'], 'warning' | 'error'> = {
   'quota-exhausted': 'warning',
   'ask-admin': 'warning',
   'sign-in': 'warning',
+  'gate-expired': 'warning',
   'retry-later': 'error',
   'run-error': 'error',
   'chart-missing': 'error',

@@ -1,4 +1,4 @@
-// 端到端驗收（P5-2）：對著本機部署（deploy/compose.yml 的 Caddy）跑，不起 dev server。
+// 端到端驗收（P5-2）：對著本機部署（deploy/compose.yml 的 api，兼送前端與 /api）跑，不起 dev server。
 // 需要部署、真閘道與 docker（資料庫斷言與倪師層重起 api），所以不在 pnpm test 裡：
 //   vitest 只撿 test/**/*.test.{ts,tsx}（apps/web/vitest.config.ts），e2e 的檔名是 *.e2e.ts，兩邊都對不上。
 //

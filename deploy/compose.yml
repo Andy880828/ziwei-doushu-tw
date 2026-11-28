@@ -1,5 +1,6 @@
-# 產品服務的完整部署：PostgreSQL ＋ migration（一次性）＋ api ＋ web（Caddy：反向代理與前端靜態檔）。
-# 本機與正式環境用同一份；差異只在 .env 的設定值（見 .env.example 的「部署」一節）。
+# 產品服務的部署：PostgreSQL ＋ migration（一次性）＋ api。api 同時送前端靜態檔與 /api（apps/api/src/http/static-site.ts），
+# 單一 HTTP 服務、不自帶反向代理：HTTPS、網域、對外入口由前面的平台負責（正式環境見 compose.cubi.yml 與 docs/ARCHITECTURE.md）。
+# 本機與正式環境跑同一個映像；差異只在 .env 的設定值（見 .env.example 的「部署」一節）。
 #
 #   起：pnpm deploy:local:up     （= docker compose -f deploy/compose.yml --env-file .env up -d --build --wait）
 #   停：pnpm deploy:local:down   （不帶 -v，資料庫 volume 保留）
@@ -50,11 +51,11 @@ services:
     build: *api-build
     environment:
       <<: *db-env
-      # 容器內要綁所有介面，代理才連得到；api 的埠不對外發布，只有 compose 網路內的 web 連得到
+      # 容器內要綁所有介面，發布的埠才連得到
       APP_HOST: 0.0.0.0
       APP_PORT: "3100"
-      # 只信任一層代理（web 的 Caddy）：速率限制要看真正的用戶端位址，不是代理的位址
-      APP_TRUST_PROXY: "1"
+      # APP_TRUST_PROXY 刻意不設：本機直連，不信任任何代理，速率限制看真正的對端位址（偽造的 X-Forwarded-For 無效）。
+      # 放在代理後面時由 compose.cubi.yml 帶入（不設的話全站共用代理的一個額度）。
       LLM_GATEWAY_URL: ${LLM_GATEWAY_URL:-}
       LLM_GATEWAY_KEY: ${LLM_GATEWAY_KEY:-}
       LLM_MODEL_MAIN: ${LLM_MODEL_MAIN:-}
@@ -66,50 +67,21 @@ services:
       APP_NI_LAYER: ${APP_NI_LAYER:-}
     volumes:
       - ${KNOWLEDGE_GRAPH_DIR:-../data/derived/knowledge}:/srv/knowledge:ro
-    expose:
-      - "3100"
+    ports:
+      # 本機只綁 127.0.0.1、只開 http。要對外就改 DEPLOY_BIND（TLS 由前面的代理負責）
+      - "${DEPLOY_BIND:-127.0.0.1}:${DEPLOY_HTTP_PORT:-8080}:3100"
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      # 未登入打 /me 回 401：HTTP、路由與守衛都在運作，又不碰資料庫、不吃速率限制的額度
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/me').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]
+      # 首頁 200（前端靜態檔有送出）且 /api/me 未登入回 401（/api 前綴、路由與守衛都在運作，又不碰資料庫、不吃速率限制的額度）
+      test: ["CMD", "node", "-e", "Promise.all([fetch('http://127.0.0.1:3100/'),fetch('http://127.0.0.1:3100/api/me')]).then(([h,m])=>process.exit(h.status===200&&m.status===401?0:1),()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       start_period: 30s
       retries: 5
     restart: unless-stopped
 
-  web:
-    image: ziwei-deploy-web:local
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: web
-    environment:
-      SITE_ADDRESS: ${DEPLOY_SITE_ADDRESS:-:80}
-      API_UPSTREAM: api:3100
-    ports:
-      # 本機只綁 127.0.0.1、只開 http。正式環境改 DEPLOY_BIND 與 DEPLOY_SITE_ADDRESS（網域），並發布 443
-      - "${DEPLOY_BIND:-127.0.0.1}:${DEPLOY_HTTP_PORT:-8080}:80"
-      - "${DEPLOY_BIND:-127.0.0.1}:${DEPLOY_HTTPS_PORT:-8443}:443"
-    volumes:
-      # Caddy 的憑證與狀態；本機只用 http 時是空的，正式環境的憑證住這裡，重建容器不必重新申請
-      - caddy-data:/data
-    depends_on:
-      api:
-        condition: service_healthy
-    healthcheck:
-      # 前端首頁與 /api 代理都要通：/api/me 未登入回 401 才算健康
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/ && wget -S -q -O /dev/null http://127.0.0.1:80/api/me 2>&1 | grep -q ' 401 '"]
-      interval: 10s
-      timeout: 5s
-      start_period: 10s
-      retries: 5
-    restart: unless-stopped
-
 volumes:
   pgdata:
     name: ziwei-deploy-pgdata
-  caddy-data:
-    name: ziwei-deploy-caddy-data

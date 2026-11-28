@@ -22,7 +22,7 @@ export async function startServer(overrides: AppOverrides = {}): Promise<void> {
     if (agent.kind === "unconfigured") log.warn("AI 閘道沒有設定，AI 端點會回 503 ai_unavailable", { reason: agent.reason });
     // 知識圖譜：只在啟動時載入一次；失敗時 AI 解讀停用、其餘照常（不讓 API 掛掉）
     const knowledge = loadKnowledgeRuntime(cfg.knowledgeGraphPath, cfg.niLayer, root.child("knowledge"));
-    const app = await createApp(db, root, agent, knowledge, overrides);
+    const app = await createApp(db, root, agent, knowledge, { staticDir: cfg.staticDir, ...overrides });
     // createApp 預設不信任代理；在反向代理後面時由 APP_TRUST_PROXY 打開（見 config.ts）
     app.set("trust proxy", cfg.trustProxy);
     app.enableShutdownHooks();

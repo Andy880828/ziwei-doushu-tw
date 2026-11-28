@@ -92,8 +92,17 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
+/** 由靜態檔中介（static-site.ts）處理的請求。log 記成 "(static)"，不和真的沒對到路由的 "(unmatched)" 混在一起 */
+const staticRequests = new WeakSet<Request>();
+
+/** 靜態檔中介接手一個請求時呼叫（不論送出檔案或回 404） */
+export function markStatic(req: Request): void {
+  staticRequests.add(req);
+}
+
 /** log 用的路由樣板（/charts/:id），不用實際路徑，避免把路徑參數以外的東西帶進 log。 */
 export function routeOf(req: Request): string {
+  if (staticRequests.has(req)) return "(static)";
   const route = (req as { route?: { path?: unknown } }).route;
   return typeof route?.path === "string" ? (req.baseUrl ?? "") + route.path : "(unmatched)";
 }

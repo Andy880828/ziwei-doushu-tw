@@ -1,8 +1,8 @@
 // 執行期設定：只從環境變數讀。repo 根目錄的 .env 若存在會先載入（已存在的環境變數優先，不會被 .env 蓋掉）。
 // 必填值缺少時直接丟出 ConfigError，不帶預設值啟動：密碼沒設就用空字串連線，錯誤會變成難懂的認證失敗。
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { isIP } from "node:net";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class ConfigError extends Error {
@@ -39,6 +39,8 @@ export interface AppConfig {
   niLayer: boolean;
   /** 知識圖譜編譯檔的路徑（KNOWLEDGE_GRAPH_PATH）；null＝沒設，AI 解讀停用（knowledge/runtime.ts） */
   knowledgeGraphPath: string | null;
+  /** 前端靜態檔目錄（APP_STATIC_DIR，見 readStaticDir）；null＝沒設，api 只提供 API */
+  staticDir: string | null;
 }
 
 function intEnv(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
@@ -96,6 +98,24 @@ export function readNiLayer(env: NodeJS.ProcessEnv = process.env): boolean {
   throw new ConfigError(`APP_NI_LAYER 只能是 on 或 off，目前是「${raw}」`);
 }
 
+/**
+ * APP_STATIC_DIR：web dist 所在的目錄（容器內是 /app/web）。設了，api 就兼送前端與處理 /api 前綴（http/static-site.ts）；
+ * 不設＝只提供 API（開發與整合測試）。設了卻不是含 index.html 的目錄就拒絕啟動：
+ * 靜默退成「只有 API」會讓首頁 404 卻看不出原因。
+ */
+export function readStaticDir(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.APP_STATIC_DIR?.trim();
+  if (raw === undefined || raw === "") return null;
+  let ok = false;
+  try {
+    ok = statSync(join(raw, "index.html")).isFile();
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new ConfigError(`APP_STATIC_DIR「${raw}」底下沒有 index.html：請指向 Vite 的建置輸出目錄（apps/web/dist）`);
+  return raw;
+}
+
 export function readAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     db: readDbConfig(env),
@@ -104,5 +124,6 @@ export function readAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: readTrustProxy(env),
     niLayer: readNiLayer(env),
     knowledgeGraphPath: env.KNOWLEDGE_GRAPH_PATH?.trim() || null,
+    staticDir: readStaticDir(env),
   };
 }

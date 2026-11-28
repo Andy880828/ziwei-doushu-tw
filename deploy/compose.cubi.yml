@@ -1,0 +1,38 @@
+# 正式環境（CUBI 的 homelab）的疊加設定，疊在 compose.yml 上：
+#   docker compose -f deploy/compose.yml -f deploy/compose.cubi.yml --env-file .env up -d --build --wait
+# 與本機的差異：
+#   - 不起自己的 postgres：連 homelab 共用的 PostgreSQL（外部網路 postgres_default 上的 postgres17，資料庫 ziwei）。
+#   - api 不發布埠：只加入 homelab 擁有的外部網路 app-ziwei，由 homelab 的反向代理連 ziwei-api:3100。
+#   - APP_TRUST_PROXY 由 .env 帶入，值是 homelab 釘住的 app-ziwei 子網。
+# 這個 repo 是公開的：位址、子網、帳密一律不寫在這裡，由 CUBI 上的 .env 提供（變數說明見 .env.example 的「部署」一節）。
+services:
+  postgres:
+    # 用了共用資料庫，這裡的 postgres 不啟動（沒指定 profile 時 compose 不會起它）
+    profiles: ["local-db-only"]
+
+  migrate:
+    # 不再等本機 postgres；連不上共用資料庫時 migrate 會失敗，api 因此不啟動
+    depends_on: !reset {}
+    environment:
+      APP_PG_HOST: postgres17
+    networks:
+      - postgres_default
+
+  api:
+    container_name: ziwei-api
+    # 本機用的發布埠清掉：入口只有 homelab 的反向代理
+    ports: !reset []
+    environment:
+      APP_PG_HOST: postgres17
+      # 只信任 homelab 反向代理所在的子網：速率限制要看經由代理轉來的真正用戶端位址
+      APP_TRUST_PROXY: ${APP_TRUST_PROXY:?請在 .env 設定 APP_TRUST_PROXY：homelab 釘住的 app-ziwei 子網（CIDR）}
+      LLM_GATEWAY_URL: http://litellm:4000
+    networks:
+      - postgres_default
+      - app-ziwei
+
+networks:
+  postgres_default:
+    external: true
+  app-ziwei:
+    external: true

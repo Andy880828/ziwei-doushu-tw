@@ -42,7 +42,7 @@ PostgreSQL 17
 （掛掉：無法登入與存取已存命盤；匿名排盤與圖譜內容仍可用）
 ```
 
-**現況（P7）**：瀏覽器與 NestJS 之間是 repo 自帶的 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。**P8 W0-4 起**改成單一服務：api 自己送預壓縮的靜態檔與 `/api`，repo 不再有代理容器；正式機前面只有 homelab 的 Caddy（Cloudflare Tunnel → Caddy `:8081` → `ziwei-api`），本機部署則直接連 api。理由見「重要技術決策」。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與知識圖譜管線的中間表。
+部署是單一 HTTP 服務：api（NestJS／express）自己送前端靜態檔與 `/api`（`apps/api/src/http/static-site.ts`；`/api` 前綴的剝除規則在 `@ziwei/contracts` 的 `stripApiPrefix`，與 vite 開發代理共用），repo 不自帶代理容器。前端靜態檔在映像建置時就以最高等級預壓縮成 brotli／gzip（`deploy/api/precompress.mjs`），api 依 `Accept-Encoding` 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）。正式機前面只有 homelab 的 Caddy（Cloudflare Tunnel → Caddy `:8081` → `ziwei-api`），本機部署則直連 api（`deploy/compose.yml`；正式機疊 `deploy/compose.cubi.yml`）。理由見「重要技術決策」。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與知識圖譜管線的中間表。
 
 ## 分層
 

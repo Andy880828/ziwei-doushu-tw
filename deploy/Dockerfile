@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # 產品服務的映像（多階段建置）。建置 context 是 repo 根目錄，白名單在 /.dockerignore。
-#   target api：NestJS 後端（預先打包的 dist/*.mjs ＋ 只含 --prod 相依的 node_modules），以 node 使用者執行
-#   target web：Caddy 反向代理＋前端靜態檔（Vite build 的 dist），以非 root 使用者執行
+#   target api：NestJS 後端（預先打包的 dist/*.mjs ＋ 只含 --prod 相依的 node_modules）＋前端靜態檔（Vite build 的 dist，
+#               含預壓縮的 .br／.gz，放在 /app/web），以 node 使用者執行。api 兼送前端與 /api（APP_STATIC_DIR=/app/web），
+#               所以本機與正式機是同一個映像、同一個入口；不自帶反向代理（理由見 docs/ARCHITECTURE.md 部署拓撲）。
 # 由 deploy/compose.yml 建置；單獨建置：docker build -f deploy/Dockerfile --target api .
 
 # Node 版本與開發機一致（engines 要求 >=22.15；開發與測試都跑在 26）
 ARG NODE_IMAGE=node:26.13.1-slim
-ARG CADDY_IMAGE=caddy:2.11.9-alpine
 
 # ─── pnpm：映像沒有 corepack（Node 25 起不再附帶），用 npm 只裝 pnpm 本身；專案相依一律由 pnpm 安裝 ───
 FROM ${NODE_IMAGE} AS pnpm
@@ -50,8 +50,8 @@ RUN node deploy/api/build.mjs /out
 
 FROM build-deps AS web-build
 COPY apps/web/ apps/web/
-COPY deploy/caddy/precompress.mjs deploy/caddy/precompress.mjs
-RUN pnpm --filter @ziwei/web build && node deploy/caddy/precompress.mjs apps/web/dist
+COPY deploy/api/precompress.mjs deploy/api/precompress.mjs
+RUN pnpm --filter @ziwei/web build && node deploy/api/precompress.mjs apps/web/dist
 
 # ─── target api ───
 FROM ${NODE_IMAGE} AS api
@@ -59,6 +59,9 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=api-prod-deps /deploy/node_modules ./node_modules
 COPY --from=api-build /out/ ./
+# 前端靜態檔（含預壓縮）。APP_STATIC_DIR 預設指到這裡；開發時不設，api 只提供 API
+COPY --from=web-build /repo/apps/web/dist/ ./web/
+ENV APP_STATIC_DIR=/app/web
 # 引擎由上游 MIT 程式碼改寫，散布時附上上游的授權聲明
 COPY packages/engine/LICENSES/ ./LICENSES/
 COPY deploy/api/check-runtime.mjs ./check-runtime.mjs
@@ -67,13 +70,3 @@ RUN node check-runtime.mjs && rm check-runtime.mjs
 USER node
 EXPOSE 3100
 CMD ["node", "--enable-source-maps", "dist/main.mjs"]
-
-# ─── target web ───
-FROM ${CADDY_IMAGE} AS web
-RUN addgroup -S -g 10001 caddy && adduser -S -D -H -u 10001 -G caddy caddy \
- && chown -R caddy:caddy /data /config
-COPY deploy/caddy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=web-build /repo/apps/web/dist/ /srv/
-# 映像內的 caddy 執行檔帶有 cap_net_bind_service，非 root 也能綁 80／443
-USER caddy
-EXPOSE 80 443

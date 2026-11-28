@@ -18,6 +18,7 @@ import type { Db } from "./db/pool.ts";
 import { AuthGuard } from "./http/auth.guard.ts";
 import { ApiExceptionFilter, routeOf } from "./http/errors.ts";
 import { RateLimiter } from "./http/rate-limit.ts";
+import { apiPrefix, securityHeaders, staticSite } from "./http/static-site.ts";
 import { AGENT_RUNTIME, CHART_COMPUTE, DB, KNOWLEDGE, LOGGER, RATE_LIMITS } from "./http/tokens.ts";
 import type { KnowledgeRuntime } from "./knowledge/runtime.ts";
 import { SourcesController } from "./knowledge/sources.controller.ts";
@@ -63,6 +64,8 @@ export interface AppOverrides {
   limits?: RateLimits;
   /** 排盤管線；只有測試的故障注入入口（test/fault-entry.ts）會換掉 */
   computeChart?: ComputeChart;
+  /** 前端靜態檔目錄（APP_STATIC_DIR）。給了才掛靜態檔與 /api 前綴；不給＝只提供 API */
+  staticDir?: string | null;
 }
 
 export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, knowledge: KnowledgeRuntime, overrides: AppOverrides = {}): Promise<NestExpressApplication> {
@@ -84,6 +87,8 @@ export async function createApp(db: Db, log: Logger, agent: AgentRuntimeResult, 
     });
     requestContext.run({ requestId }, next);
   });
+  // 部署時 api 兼送前端：安全標頭 → 剝 /api 前綴 → 靜態檔（/api 的請求放行給路由）。沒設目錄就完全不掛
+  if (overrides.staticDir) app.use(securityHeaders, apiPrefix, staticSite(overrides.staticDir));
   // body parser 自己掛，才能讓它的錯誤（JSON 壞掉、太大）也走統一的錯誤格式
   app.useBodyParser("json", { limit: "256kb" });
   app.useGlobalFilters(new ApiExceptionFilter(log.child("http")));

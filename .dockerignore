@@ -28,7 +28,6 @@
 !packages/engine/LICENSES/
 
 !deploy/api/
-!deploy/caddy/
 
 # 白名單目錄底下也可能有不該進來的東西
 **/node_modules

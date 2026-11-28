@@ -117,6 +117,8 @@
 - **四條 CSS 陷阱由 `apps/web/test/css-contract.test.ts` 擋**（P7-W11c、P8 W1-2、W1-5 實測）：① 有捲動的容器一定要是定位元素，否則裡面 `.visually-hidden` 的包含塊跑到外面，把整頁撐出幾千 px 空白；② 不可替 `.astryx-*` 寫 `::after`／`::before`：觸控裝置上 Astryx 用它畫 44px 熱區，疊上去的樣式會被置中位移帶走（只在觸控壞，桌機看不出來）；③ 解讀欄裡只有 `.talk-panel` 可以捲動，欄、對話紀錄、總覽、卡片再捲就是兩條捲動條或輸入框被捲走。④ 解讀欄字級靠重新指派 Astryx 的字級 token：只改 `--font-size-*` 不夠，`--text-*-size` 在主題根上已算成定值，每一階都要整組重宣告（清單取自 `astryx.css`，升級後新增的 token 也要補）。
 - **子 agent 對自己的程式跑 e2e 用 `vite preview`（proxy 到本機部署），不用 vite dev**：dev 模式的 StrictMode 會讓排盤 effect 跑兩次，每支測試都多一個 `ERR_ABORTED POST /api/charts/compute`，會被誤判成回歸（P8 W1-2 實測）。
 - **Astryx 的 `LayoutPanel resizable` 不畫把手**，要自己放 `ResizeHandle`；在 `Layout height="auto"` 下它的 `height: 100%` 找不到有高度的父層，把手與熱區高度是 0、拖不動，要補 `align-self: stretch`。它的按兩下預設是收合，本專案覆寫成回預設寬（P8 W1-6 實測，0.7.17）。
+- **Astryx `BottomSheet` 的螢幕鍵盤處理只在 `height="tall"` 生效**；本專案用字串高度，鍵盤避讓是自己量 `visualViewport`（`useKeyboardInset`）。沒有真機驗證過（P8 W2-1）。
+- **Playwright 的 `toBeVisible()` 不看捲動位置**：元素被捲出捲動容器的可視範圍仍算 visible。要驗「使用者看得到」就量 bounding box 落在容器可視範圍內（P8 W2-1 實測：點宮後宮位詳情在半高 sheet 外，`toBeVisible` 照樣過）。
 - 手寫樣式依責任分檔，放 `apps/web/src/styles/`，`index.css` 只負責 import；改哪個畫面就動哪個檔，不要把規則加回 `index.css`。
 - **語義在 SVG，裝飾在 shader。** 四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西不可只存在於 canvas 裡。
 

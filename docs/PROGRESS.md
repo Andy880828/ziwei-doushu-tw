@@ -3,7 +3,7 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 W1-1、W1-2 完成）**
+**最後更新：2026-11-28（P8 W1-1、W1-2 完成；W1-3、W1-4 平行實作中）**
 
 ## §0 接手速覽
 
@@ -54,8 +54,8 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W0-5 CUBI 上線 | ✅ | 2026-11-28 進度：homelab 照接入契約套用（app-ziwei 10.123.0.0/24、兩個 Caddy 區塊、硬規則 3、備份）；postgres17 限權角色與 LiteLLM 金鑰（sonnet、US$10／30d）由 homelab session 直接寫入 ziwei 的 .env；`deploy.sh` 通過；已驗：`.home` 首頁／health／匿名排盤、偽造 Host（區網 80／443、tailnet、app-ziwei 內）全擋、重啟自回、pg_dump 可讀、無 Access 302。追加兩項：Access 過期提示（`22061de`）、管理頁 `/admin`（`3abcbc0`）。完整規格同上方派工單 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
 | W1-1 狀態上提 | ✅ | `agent/TalkProvider.tsx`（總覽、對話紀錄載入、分頁）內含 `ChatScope`（對話、草稿、`ask`），掛在桌機／手機分支之上；`ChatPanel` 拆成 `ChatThread`＋`ChatComposerBar`；`ask-bridge` 刪除；`useAgentChat` 換 thread 改在 render 中重設、不靠 key。段落格與字級只留型別（沒有消費端，W1-2／W1-5 再放進狀態）。畫面、CSS、testid 不變 | web 314 → 317（新 `talk-provider.test.tsx` 3 支；`overview` 追問那條改成驗真的對話紀錄、完全相等）；typecheck 0；匿名 e2e 10/10；命盤頁 chunk 58.24 → 58.50 KB、入口 118.73 不變。探針（主線重打）：provider 移進 `TalkColumn`，新測試紅在 `:207`（紀錄不見）與 `:238`（總覽被 abort） |
 | W1-2 版面 | ✅ | 欄改三層 flex：標題＋大分頁／`.talk-panel`（欄內唯一捲動容器，兩面板都掛著、非目前的 `hidden`）／`ChatComposerBar`；大分頁與段落格都自己寫 `role=tablist`（Astryx TabList 實測讓命盤頁 chunk 多 4.7 KB）；段落格狀態進 provider；點宮切宮位格；在看解讀送出切到「問 AI」並捲到底；「問 AI」墨點（進行中／未讀）；停用時 placeholder 寫原因。手機 sheet 的長對話捲動留給 W2-1 | web 317 → 324；typecheck 0；匿名 e2e 11 過 1 跳過（新 `a7`：八格在 1280／欄寬 340 不溢出、方向鍵、點宮、輸入框往上 0 個可捲動祖先、整頁高度不變）；`account-ai` 4/4、`ni-layer` 1/1；`css-contract` 新增 ③「欄內只有 `.talk-panel` 捲動」，空跑門檻 4 → 3（少了 `.chart-talk`、`.talk-log` 兩個，多 `.talk-panel` 一個）；命盤頁 58.50 → 60.01 KB、CSS 220.36 → 220.64。探針：加回 `.talk-log` 的捲動 → ③ 紅在 `talk.css: .talk-log`；拿掉 `.talk-panel` 的捲動 → `a7` 紅在面板那條。順帶修 `about.test` 偶發失敗（預載命盤頁 chunk） |
-| W1-3 保存列 | ⬜ | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |
-| W1-4 原文收合 | ⬜ | 每段引文預設收合，那一行寫則數、來源名稱與授權短標（取 `@ziwei/contracts`）；可行的話展開時才取原文 | 預設收合、收合行有來源與授權、展開後每則仍有標示、鍵盤可展開 |
+| W1-3 保存列 | 🔄 | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |
+| W1-4 原文收合 | 🔄 | 每段引文預設收合，那一行寫則數、來源名稱與授權短標（取 `@ziwei/contracts`）；可行的話展開時才取原文 | 預設收合、收合行有來源與授權、展開後每則仍有標示、鍵盤可展開 |
 | W1-5 字級 | ⬜ | `useTalkTextSize`（照 `color-mode.ts`）；欄頂三階控制；先做 token 重新指派的探針，不行就退回 `--talk-scale` | 重新整理後還在、localStorage 丟例外時照常；三字級 × 欄寬 320／480／640 無橫向溢出 |
 | W1-6 分隔條 | ⬜ | 交界中段靜止時就看得到的把手、按兩下回預設、鍵盤可調、`autoSaveId` 記住寬度、上限放寬 | 把手是具名的 separator、鍵盤能調、到上限停住；1280／1440／1920 拖到上限盤不壞 |
 | W1-7 收尾 | ⬜ | 全部基準、完整 e2e、axe、DESIGN.md 更新、push、CUBI 重新部署 | 數字寫回本列 |

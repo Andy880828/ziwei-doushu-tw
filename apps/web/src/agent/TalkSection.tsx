@@ -209,13 +209,7 @@ export function TalkTabs({peek}: {peek?: {onPick: () => void}} = {}) {
       ))}
     </div>
   );
-  if (peek) return tabs;
-  return (
-    <div className="talk-tabbar">
-      {tabs}
-      <TalkTextSizeControl />
-    </div>
-  );
+  return tabs;
 }
 
 /** 手機收起那一格要不要顯示「保存命盤」主要按鈕：訪客與已登入但沒保存的盤要；其餘（已保存、登入狀態查不到）顯示兩個分頁 */
@@ -273,46 +267,99 @@ const TEXT_SIZES: readonly {id: TalkTextSize; label: string}[] = [
 ];
 
 /**
- * 解讀字級：三個由小到大的「字」，role=radiogroup（方向鍵移動並選取，roving tabindex，同大分頁的行為）。
- * 字本身用固定字級（--fs0-*，不跟著欄內字級放大），名稱走 aria-label，所以報讀器念的是「標準／大／特大」。
+ * 解讀字級：標題列上一顆小小的「Aa」，點了才彈出「標準／大／特大」三個單選（role=menu＋menuitemradio，目前值 aria-checked）。
+ * 不用 Astryx 的 DropdownMenu：實測它約 24 KB gzip（AccountMenu 為此特地延遲載入），三個選項不值這個價錢；
+ * 這裡用瀏覽器原生 popover（light dismiss、Esc 關閉都是原生），位置由 JS 依觸發鈕算（top layer 不吃祖先的定位）。
+ * 鍵盤：開啟後焦點落在目前值，上下／Home／End 移動焦點，Enter／Space 選取並關閉；Esc 或選取後焦點回觸發鈕。
+ * 選項字級固定標準字（popover 在 top layer，CSS 寫死 1rem，不跟著欄內字級放大）。
  */
-function TalkTextSizeControl() {
+export function TalkTextSizeMenu() {
   const {textSize, setTextSize} = useTalk();
-  const refs = useRef(new Map<TalkTextSize, HTMLButtonElement>());
-  const go = (index: number) => {
-    const to = TEXT_SIZES[(index + TEXT_SIZES.length) % TEXT_SIZES.length]!;
-    setTextSize(to.id);
-    refs.current.get(to.id)?.focus();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const items = useRef(new Map<TalkTextSize, HTMLButtonElement>());
+  const current = TEXT_SIZES.find((t) => t.id === textSize)!;
+  // Astryx Button 沒有 title 屬性（它的 tooltip 是另一個元件）：直接寫在 DOM 上，滑過就看得到目前值
+  useEffect(() => {
+    trigger.current?.setAttribute('title', `解讀字級：${current.label}`);
+  }, [current.label]);
+  const place = () => {
+    const t = trigger.current;
+    const m = menu.current;
+    if (!t || !m) return;
+    const r = t.getBoundingClientRect();
+    m.style.insetBlockStart = `${r.bottom + 4}px`;
+    m.style.insetInlineEnd = `${Math.max(8, document.documentElement.clientWidth - r.right)}px`;
+  };
+  const toggle = () => {
+    const m = menu.current;
+    if (!m) return;
+    if (open) m.hidePopover();
+    else {
+      place();
+      m.showPopover();
+    }
   };
   const onKeyDown = (e: KeyboardEvent, index: number) => {
-    const target = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? index + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TEXT_SIZES.length - 1 : null;
+    if (e.key === 'Tab') {
+      menu.current?.hidePopover();
+      return;
+    }
+    const target = e.key === 'ArrowDown' ? index + 1 : e.key === 'ArrowUp' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TEXT_SIZES.length - 1 : null;
     if (target === null) return;
     e.preventDefault();
-    go(target);
+    items.current.get(TEXT_SIZES[(target + TEXT_SIZES.length) % TEXT_SIZES.length]!.id)?.focus();
   };
   return (
-    <div className="talk-textsize" role="radiogroup" aria-label="解讀字級">
-      {TEXT_SIZES.map((t, i) => (
-        <button
-          key={t.id}
-          ref={(el) => {
-            if (el) refs.current.set(t.id, el);
-            else refs.current.delete(t.id);
-          }}
-          type="button"
-          role="radio"
-          className="talk-textsize-opt"
-          data-size={t.id}
-          aria-label={t.label}
-          aria-checked={t.id === textSize}
-          tabIndex={t.id === textSize ? 0 : -1}
-          onClick={() => setTextSize(t.id)}
-          onKeyDown={(e) => onKeyDown(e, i)}
-        >
-          字
-        </button>
-      ))}
-    </div>
+    <>
+      <Button
+        ref={trigger}
+        label="Aa"
+        aria-label="解讀字級"
+        size="sm"
+        variant="ghost"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+      />
+      <div
+        ref={menu}
+        popover="auto"
+        role="menu"
+        aria-label="解讀字級"
+        className="talk-textsize-menu"
+        onToggle={(e) => {
+          const isOpen = (e as unknown as {newState: string}).newState === 'open';
+          setOpen(isOpen);
+          if (isOpen) items.current.get(textSize)?.focus();
+          // 關閉（Esc、點外面、選取）後焦點回觸發鈕；Safari 點按鈕不會給它焦點，所以不靠瀏覽器還原
+          else if (!document.activeElement || document.activeElement === document.body || menu.current?.contains(document.activeElement)) trigger.current?.focus();
+        }}
+      >
+        {TEXT_SIZES.map((t, i) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              if (el) items.current.set(t.id, el);
+              else items.current.delete(t.id);
+            }}
+            type="button"
+            role="menuitemradio"
+            className="talk-textsize-item"
+            aria-checked={t.id === textSize}
+            tabIndex={t.id === textSize ? 0 : -1}
+            onClick={() => {
+              setTextSize(t.id);
+              menu.current?.hidePopover();
+            }}
+            onKeyDown={(e) => onKeyDown(e, i)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

@@ -24,7 +24,7 @@ import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {ChatComposerBar} from '../agent/ChatPanel';
-import {PeekBar, SaveBar, TalkPanel, TalkSection, TalkTabs, scrollerOf} from '../agent/TalkSection';
+import {PeekBar, SaveBar, TalkPanel, TalkSection, TalkTabs, TalkTextSizeMenu, scrollerOf} from '../agent/TalkSection';
 import {TalkProvider, useTalk} from '../agent/TalkProvider';
 import {OverviewPanel} from '../overview/OverviewPanel';
 import {sectionPanelId} from '../a2ui/overview';
@@ -389,7 +389,10 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action, sheet
             <Heading level={2} id="talk-heading">
               AI 解讀
             </Heading>
-            {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
+            <div className="talk-head-actions">
+              <TalkTextSizeMenu />
+              {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
+            </div>
           </div>
           <TalkTabs />
         </div>

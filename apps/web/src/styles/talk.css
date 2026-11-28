@@ -6,6 +6,11 @@
   flex-direction: column;
   gap: var(--spacing-3);
 }
+.talk-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
 .talk-head {
   display: flex;
   flex-direction: column;
@@ -35,6 +40,7 @@
 .talk-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block-end: 1px solid var(--ziwei-ink-4);
 }
 .talk-tab {
   display: inline-flex;
@@ -649,54 +655,48 @@
   --text-display-3-size: var(--font-size-3xl);
 }
 
-/* 字級控制：欄頂大分頁右側的三個「字」，由小到大，目前值下一條濃墨線（與分頁同一個選中文法）。字用固定字級（--fs0-*），不跟著放大 */
-.talk-tabbar {
+/* 字級控制：標題列「收起」左邊一顆「Aa」，點了彈出三個單選（TalkTextSizeMenu，原生 popover，在 top layer）。
+   選項固定標準字級（popover 在 top layer，寫 1rem，不跟著 .talk-scale 放大）；目前值左側一條 3px 濃墨線，與分頁同一個選中文法 */
+.talk-textsize-menu {
+  /* UA 的 [popover] 是 inset: 0；不清掉的話 inset-inline-start: 0 會壓過 JS 設的 inline-end，選單跑到畫面左緣 */
+  inset: auto;
+  margin: 0;
+  padding: var(--spacing-1);
+  min-inline-size: 7rem;
+  border: 1px solid var(--ziwei-ink-4);
+  border-radius: var(--radius-md, 6px);
+  background: var(--color-background-surface, var(--ziwei-paper));
+  color: var(--ziwei-ink-1);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ziwei-ink-1) 18%, transparent);
+}
+.talk-textsize-menu:popover-open {
   display: flex;
-  /* 窄欄 × 特大字級放不下「兩個分頁＋字級控制」時，字級控制換到下一列靠右（分頁不折行、不溢出；P8 W2-1，320 寬實測） */
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: stretch;
-  border-block-end: 1px solid var(--ziwei-ink-4);
+  flex-direction: column;
 }
-.talk-tabbar .talk-tabs {
-  flex: 1 1 11rem;
-  min-inline-size: min-content;
-  border-block-end: 0;
-}
-.talk-textsize {
+.talk-textsize-item {
   display: flex;
-  flex: none;
-  align-items: stretch;
-}
-.talk-textsize-opt {
-  min-inline-size: 2.25rem;
-  padding: var(--spacing-2) var(--spacing-1);
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding: var(--spacing-2) var(--spacing-4);
   border: 0;
-  border-block-end: 3px solid transparent;
+  border-inline-start: 3px solid transparent;
   background: transparent;
   color: var(--color-text-secondary);
-  font-family: var(--ziwei-font-kai);
-  line-height: 1;
+  font: inherit;
+  font-size: 1rem;
+  text-align: start;
+  white-space: nowrap;
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard);
 }
-.talk-textsize-opt[data-size='md'] {
-  font-size: var(--fs0-sm);
-}
-.talk-textsize-opt[data-size='lg'] {
-  font-size: var(--fs0-lg);
-}
-.talk-textsize-opt[data-size='xl'] {
-  font-size: var(--fs0-2xl);
-}
-.talk-textsize-opt:hover,
-.talk-textsize-opt[aria-checked='true'] {
+.talk-textsize-item:hover,
+.talk-textsize-item[aria-checked='true'] {
   color: var(--ziwei-ink-1);
 }
-.talk-textsize-opt[aria-checked='true'] {
-  border-block-end-color: var(--ziwei-ink-1);
+.talk-textsize-item[aria-checked='true'] {
+  border-inline-start-color: var(--ziwei-ink-1);
+  font-weight: var(--font-weight-bold);
 }
-.talk-textsize-opt:focus-visible {
+.talk-textsize-item:focus-visible {
   outline: 2px solid var(--ziwei-ink-1);
   outline-offset: -2px;
 }

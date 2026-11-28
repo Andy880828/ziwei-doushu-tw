@@ -373,21 +373,62 @@ describe('手機收起那一格（W2-1）：只放一件最該做的事', () => 
 describe('解讀欄字級（W1-5）', () => {
   const KEY = 'ziwei.talk-text-size';
   const scale = (): HTMLElement => screen.getByTestId(TID.talkScale);
-  const radio = (name: string): HTMLElement => within(screen.getByRole('radiogroup', {name: '解讀字級'})).getByRole('radio', {name});
+  const trigger = (): HTMLElement => screen.getByRole('button', {name: '解讀字級'});
+  // 字級選單是原生 popover；jsdom 沒有 showPopover／hidePopover，這裡補最小行為（開／關並送 toggle 事件）。
+  // Esc、點外面關閉是瀏覽器原生行為，jsdom 驗不到，由 e2e a8 在真瀏覽器守。
+  const popoverPolyfill = () => {
+    const fire = (el: HTMLElement, newState: 'open' | 'closed') => {
+      const ev = new Event('toggle');
+      Object.assign(ev, {newState});
+      el.dispatchEvent(ev);
+    };
+    HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+      this.style.display = 'flex'; // jsdom 的預設樣式把沒開的 [popover] 設成 display: none，focus() 會被它擋掉
+      fire(this, 'open');
+    };
+    HTMLElement.prototype.hidePopover = function (this: HTMLElement) {
+      this.style.display = '';
+      fire(this, 'closed');
+    };
+  };
+  // 補在畫面掛好之後才裝：Astryx 的 BottomSheet 會偵測 showPopover，提早裝會改變它的行為
+  const open = () => {
+    popoverPolyfill();
+    fireEvent.click(trigger());
+  };
+  const radio = (name: string): HTMLElement => within(screen.getByRole('menu', {hidden: true})).getByRole('menuitemradio', {name, hidden: true});
+  const pick = (name: string) => {
+    open();
+    fireEvent.click(radio(name));
+  };
 
-  beforeEach(() => window.localStorage.removeItem(KEY));
-  afterEach(() => window.localStorage.removeItem(KEY));
+  beforeEach(() => {
+    window.localStorage.removeItem(KEY);
+  });
+  const removePolyfill = () => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+    delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
+  };
+  afterEach(() => {
+    window.localStorage.removeItem(KEY);
+    removePolyfill();
+  });
 
   it('沒存過＝標準；切換後 data-text-size 與 localStorage 都變；重新掛載（等同重整）後還在', async () => {
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
     expect(scale().getAttribute('data-text-size')).toBe('md');
     expect(radio('標準').getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(radio('特大'));
+    expect(trigger().getAttribute('title')).toBe('解讀字級：標準');
+    expect(screen.getByRole('menu', {hidden: true}).getAttribute('aria-label')).toBe('解讀字級');
+    pick('特大');
     expect(scale().getAttribute('data-text-size')).toBe('xl');
     expect(radio('特大').getAttribute('aria-checked')).toBe('true');
+    expect(trigger().getAttribute('title')).toBe('解讀字級：特大');
+    expect(document.activeElement).toBe(trigger());
     expect(window.localStorage.getItem(KEY)).toBe('xl');
     cleanup();
+    removePolyfill();
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
     expect(scale().getAttribute('data-text-size')).toBe('xl');
@@ -412,7 +453,7 @@ describe('解讀欄字級（W1-5）', () => {
       renderPage(SAVED);
       await screen.findByText('先前的回答內容');
       expect(scale().getAttribute('data-text-size')).toBe('md');
-      fireEvent.click(radio('大'));
+      pick('大');
       expect(scale().getAttribute('data-text-size')).toBe('lg');
       expect(setSpy).toHaveBeenCalled();
       expect(getSpy).toHaveBeenCalled();
@@ -422,27 +463,36 @@ describe('解讀欄字級（W1-5）', () => {
     }
   });
 
-  it('radiogroup 鍵盤：方向鍵與 Home／End 移動並選取，焦點跟著；只有目前值在 tab 順序裡', async () => {
+  it('選單鍵盤：開啟後焦點在目前值；上下與 Home／End 移動焦點但不選取；Enter 選取並關閉、焦點回觸發鈕；只有目前值在 tab 順序裡', async () => {
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
+    expect(trigger().getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    open();
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(radio('標準'));
     expect(radio('標準').getAttribute('tabindex')).toBe('0');
     expect(radio('大').getAttribute('tabindex')).toBe('-1');
-    fireEvent.keyDown(radio('標準'), {key: 'ArrowRight'});
+    fireEvent.keyDown(radio('標準'), {key: 'ArrowDown'});
     expect(document.activeElement).toBe(radio('大'));
-    expect(scale().getAttribute('data-text-size')).toBe('lg');
     fireEvent.keyDown(radio('大'), {key: 'End'});
     expect(document.activeElement).toBe(radio('特大'));
+    fireEvent.keyDown(radio('特大'), {key: 'ArrowDown'});
+    expect(document.activeElement).toBe(radio('標準'));
+    fireEvent.keyDown(radio('標準'), {key: 'ArrowUp'});
+    expect(document.activeElement).toBe(radio('特大'));
+    expect(scale().getAttribute('data-text-size')).toBe('md'); // 只移動焦點，還沒選
+    // Enter／Space 在原生 button 上就是 click
+    fireEvent.click(radio('特大'));
     expect(scale().getAttribute('data-text-size')).toBe('xl');
-    fireEvent.keyDown(radio('特大'), {key: 'ArrowRight'});
-    expect(scale().getAttribute('data-text-size')).toBe('md');
-    fireEvent.keyDown(radio('標準'), {key: 'ArrowLeft'});
-    expect(scale().getAttribute('data-text-size')).toBe('xl');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger());
   });
 
   it('跨過 60rem 欄重掛：字級偏好不丟（狀態在 TalkProvider）', async () => {
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
-    fireEvent.click(radio('大'));
+    pick('大');
     setNarrow(false);
     await act(() => new Promise((ok) => setTimeout(ok, 30)));
     expect(scale().getAttribute('data-text-size')).toBe('lg');

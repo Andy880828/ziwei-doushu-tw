@@ -411,12 +411,37 @@ test.describe('匿名', () => {
     await fillSolar(page, SOLAR);
     await submitChart(page);
     await skipReveal(page);
-    const group = page.getByRole('radiogroup', {name: '解讀字級'});
-    const opt = (name: string) => group.getByRole('radio', {name, exact: true});
+    const trigger = page.getByRole('button', {name: '解讀字級'});
+    const menu = page.getByRole('menu', {name: '解讀字級'});
+    const opt = (name: string) => menu.getByRole('menuitemradio', {name, exact: true});
+    // 先開選單再選；選了選單關、焦點回觸發鈕
+    const pick = async (name: string) => {
+      await trigger.click();
+      await opt(name).click();
+      await expect(menu).toBeHidden();
+    };
+    await trigger.click();
+    await expect(opt('標準')).toHaveAttribute('aria-checked', 'true');
+    // 選單貼在觸發鈕正下方、右緣對齊（UA 的 [popover] 是 inset: 0，沒清掉會跑到畫面左緣）
+    const mb = (await menu.boundingBox())!;
+    const tb = (await trigger.boundingBox())!;
+    expect(Math.abs(mb.x + mb.width - (tb.x + tb.width)), '選單右緣對齊觸發鈕').toBeLessThanOrEqual(2);
+    expect(mb.y - (tb.y + tb.height), '選單在觸發鈕下方').toBeGreaterThanOrEqual(0);
+    await page.keyboard.press('Escape');
     const scale = page.getByTestId(TID.talkScale);
     const cells = page.getByTestId(TID.overview).getByRole('tab');
     await expect(scale).toHaveAttribute('data-text-size', 'md');
-    await expect(opt('標準')).toHaveAttribute('aria-checked', 'true');
+
+    // 分頁列回到兩格等寬、同一列（字級鈕搬走後不再擠分頁）
+    const tabBoxes = await page.getByRole('tablist', {name: '解讀欄'}).getByRole('tab').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+    expect(tabBoxes).toHaveLength(2);
+    expect(Math.abs(tabBoxes[0]!.width - tabBoxes[1]!.width), '兩個分頁等寬').toBeLessThanOrEqual(1);
+    expect(Math.abs(tabBoxes[0]!.top - tabBoxes[1]!.top), '兩個分頁同一列').toBeLessThanOrEqual(1);
+    // 觸發鈕在「收起」左邊、同一列
+    const aa = (await trigger.boundingBox())!;
+    const fold = (await page.getByRole('button', {name: '收起', exact: true}).boundingBox())!;
+    expect(aa.x + aa.width, '「Aa」在「收起」左邊').toBeLessThanOrEqual(fold.x + 1);
+    expect(Math.abs(aa.y + aa.height / 2 - (fold.y + fold.height / 2)), '同一列').toBeLessThanOrEqual(4);
 
     const fontSize = (loc: Locator) => loc.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     // 探針：欄內三種來源的字級——盤面事實小字（吃 --text-supporting-size，只改 --font-size-* 會漏掉它）、
@@ -428,9 +453,14 @@ test.describe('匿名', () => {
     });
     const sizes: Record<string, Awaited<ReturnType<typeof probes>>> = {};
     for (const [key, name] of [['md', '標準'], ['lg', '大'], ['xl', '特大']] as const) {
-      await opt(name).click();
+      await pick(name);
       await expect(scale).toHaveAttribute('data-text-size', key);
+      await expect(trigger).toHaveAttribute('title', `解讀字級：${name}`);
+      await trigger.click();
       await expect(opt(name)).toHaveAttribute('aria-checked', 'true');
+      // 選項固定標準字級：不隨欄內字級放大
+      expect(await fontSize(opt(name)), `選項字級（${key}）`).toBe(16);
+      await page.keyboard.press('Escape');
       expect(await page.evaluate(() => localStorage.getItem('ziwei.talk-text-size'))).toBe(key);
       sizes[key] = await probes();
       // 欄外不變：頁首標題與盤上字級在三個字級下相同
@@ -443,9 +473,9 @@ test.describe('匿名', () => {
 
     // 範圍：欄外的字級不跟著變（盤上主星、頁首）
     const outside = () => page.evaluate(() => [document.querySelector('[role="figure"]'), document.querySelector('header, [role="banner"]')].map((el) => (el ? getComputedStyle(el.querySelector('*') ?? el).fontSize : '')));
-    await opt('標準').click();
+    await pick('標準');
     const outsideMd = await outside();
-    await opt('特大').click();
+    await pick('特大');
     expect(await outside(), '欄外字級不隨解讀字級變').toEqual(outsideMd);
 
     // 三字級 × 欄寬：欄寬由 Astryx LayoutPanel 的 --x-width（useResizable 的輸出）決定，直接設那個變數即等同拖到該寬（minSize 320、maxSize 640 之內）
@@ -456,7 +486,7 @@ test.describe('匿名', () => {
       return target;
     };
     for (const [key, name] of [['md', '標準'], ['lg', '大'], ['xl', '特大']] as const) {
-      await opt(name).click();
+      await pick(name);
       for (const target of [320, 480, 640]) {
         const colWidth = await setWidth(target);
         const label = `${key} × 欄寬 ${Math.round(colWidth)}`;
@@ -469,7 +499,7 @@ test.describe('匿名', () => {
           // 字沒有被切：格內文字不超出格子
           expect(await c.evaluate((el) => el.scrollWidth - el.clientWidth), `${label}：「${n}」文字溢出`).toBeLessThanOrEqual(0);
         }
-        const over = await page.evaluate(() => ({doc: document.documentElement.scrollWidth - innerWidth, col: (() => { const p = document.querySelector('[data-panel="read"]')!; return p.scrollWidth - p.clientWidth; })(), bar: (() => { const t = document.querySelector('[role="tablist"][aria-label="解讀欄"]')!.parentElement!; return t.scrollWidth - t.clientWidth; })()}));
+        const over = await page.evaluate(() => ({doc: document.documentElement.scrollWidth - innerWidth, col: (() => { const p = document.querySelector('[data-panel="read"]')!; return p.scrollWidth - p.clientWidth; })(), bar: (() => { const t = document.querySelector('[role="tablist"][aria-label="解讀欄"]')!; return t.scrollWidth - t.clientWidth; })()}));
         expect(over, `${label}：橫向溢出`).toEqual({doc: 0, col: 0, bar: 0});
         const bar = (await page.getByTestId(TID.talkComposer).boundingBox())!;
         expect(bar.x, `${label}：輸入框左緣`).toBeGreaterThanOrEqual(colBox.x - 1);
@@ -478,18 +508,30 @@ test.describe('匿名', () => {
       }
     }
 
-    // 鍵盤：焦點在目前的字，方向鍵換字級；偏好重整後還在
-    await opt('特大').focus();
-    await page.keyboard.press('ArrowLeft');
+    // 鍵盤：Enter 開選單、焦點在目前值；上下移動焦點；Enter 選取並關閉、焦點回觸發鈕；Esc 關閉、焦點回觸發鈕；偏好重整後還在
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(opt('特大')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await expect(opt('大')).toBeFocused();
-    await expect(scale).toHaveAttribute('data-text-size', 'lg');
+    await expect(scale).toHaveAttribute('data-text-size', 'xl'); // 只移動焦點，還沒選
     await page.keyboard.press('Home');
+    await expect(opt('標準')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
     await expect(scale).toHaveAttribute('data-text-size', 'md');
-    await opt('大').click();
+    await page.keyboard.press('Enter');
+    await expect(opt('標準')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(scale).toHaveAttribute('data-text-size', 'md');
+    await pick('大');
     await page.setViewportSize({width: 1280, height: 800});
     await shot(page, 'a8-text-lg');
     await page.reload();
-    await expect(page.getByRole('radiogroup', {name: '解讀字級'})).toHaveCount(0); // 重整後匿名的盤不在（盤只留在分頁記憶體）
+    await expect(trigger).toHaveCount(0); // 重整後匿名的盤不在（盤只留在分頁記憶體）
     expect(await page.evaluate(() => localStorage.getItem('ziwei.talk-text-size'))).toBe('lg');
     await log.check(info);
   });
@@ -738,7 +780,8 @@ test.describe('匿名', () => {
     await page.getByRole('button', {name: '展開', exact: true}).click();
     await page.getByRole('button', {name: '展開', exact: true}).click();
     await expect(page.getByRole('button', {name: '收起', exact: true})).toBeVisible();
-    await page.getByRole('radiogroup', {name: '解讀字級'}).getByRole('radio', {name: '特大', exact: true}).click();
+    await page.getByRole('button', {name: '解讀字級'}).click();
+    await page.getByRole('menuitemradio', {name: '特大', exact: true}).click();
     await expect(page.getByTestId(TID.talkScale)).toHaveAttribute('data-text-size', 'xl');
     const dialog = (await page.getByRole('dialog', {name: 'AI 解讀'}).boundingBox())!;
     const inside = (b: {x: number; width: number}, what: string) => {
@@ -757,7 +800,14 @@ test.describe('匿名', () => {
       inside((await t.boundingBox())!, `大分頁「${name}」`);
       expect(await t.evaluate((el) => el.scrollWidth - el.clientWidth), `大分頁「${name}」文字溢出`).toBeLessThanOrEqual(0);
     }
-    inside((await page.getByRole('radiogroup', {name: '解讀字級'}).boundingBox())!, '字級控制');
+    inside((await page.getByRole('button', {name: '解讀字級'}).boundingBox())!, '字級鈕');
+    const tabBox = await page.getByRole('tablist', {name: '解讀欄'}).getByRole('tab').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+    expect(Math.abs(tabBox[0]!.width - tabBox[1]!.width), '320 × 特大：兩個分頁等寬').toBeLessThanOrEqual(1);
+    expect(Math.abs(tabBox[0]!.top - tabBox[1]!.top), '320 × 特大：兩個分頁同一列').toBeLessThanOrEqual(1);
+    // 觸控目標 ≥ 44px：Astryx 用偽元素擴出熱區，量不到盒子，改用命中測試——中心的左、上、下 21px 都要點到這顆鈕（右邊緊鄰「收起」，熱區在那裡交給鄰居，不量）
+    const hit = (await page.getByRole('button', {name: '解讀字級'}).boundingBox())!;
+    const hits = await page.evaluate(({x, y}) => [[-21, 0], [0, -21], [0, 21]].map(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest('button')?.getAttribute('aria-label') ?? null), {x: hit.x + hit.width / 2, y: hit.y + hit.height / 2});
+    expect(hits, '字級鈕觸控熱區 ≥ 44px').toEqual(['解讀字級', '解讀字級', '解讀字級']);
     inside((await page.getByTestId(TID.saveBar).boundingBox())!, '保存列');
     inside((await page.getByTestId(TID.talkComposer).boundingBox())!, '輸入框');
     const cb = (await page.getByTestId(TID.talkComposer).boundingBox())!;

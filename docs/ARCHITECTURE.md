@@ -42,7 +42,7 @@ PostgreSQL 17
 （掛掉：無法登入與存取已存命盤；匿名排盤與圖譜內容仍可用）
 ```
 
-瀏覽器與 NestJS 之間是 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與知識圖譜管線的中間表。
+**現況（P7）**：瀏覽器與 NestJS 之間是 repo 自帶的 Caddy：它同時提供前端靜態檔，並把 `/api` 代理給後端，SSE 不緩衝；前端靜態檔在部署建置時就以最高等級預壓縮成 brotli／zstd／gzip，Caddy 直接送現成的檔，不現場壓（現場壓的等級低，首屏 CSS 會大將近一倍）（`deploy/`）。**P8 W0-4 起**改成單一服務：api 自己送預壓縮的靜態檔與 `/api`，repo 不再有代理容器；正式機前面只有 homelab 的 Caddy（Cloudflare Tunnel → Caddy `:8081` → `ziwei-api`），本機部署則直接連 api。理由見「重要技術決策」。開發機上的產品資料庫由 repo 根目錄的 `docker-compose.yml` 起，綁 `127.0.0.1:54330`。實驗環境也在開發機的 Docker，與產品環境分開：PostgreSQL 17 + pgvector，裝載 v4 資料集與知識圖譜管線的中間表。
 
 ## 分層
 
@@ -188,6 +188,7 @@ apps/api             NestJS：帳號、額度、命盤、對話、AG-UI 端點
 | 命盤總覽怎麼生成 | 專用端點：後端先取好各主題的讀本，每段一次獨立的 LLM 呼叫、平行跑，每段完成就落庫並送一次 `ACTIVITY_SNAPSHOT`；存的是驗過的參數，讀取時才組成 A2UI（P7-W6、W7a） | 沿用 agent 迴圈加一個工具：七次查詢會撞每輪的呼叫次數上限，閘道對 `tool_result` 之後的請求整段緩衝，總覽還會混進對話紀錄。單一次呼叫產全部段落：一段的出處驗不過就整包重來，也沒有漸進呈現。prompt caching 兩案都用不上（共用前綴太短、平行請求讀不到彼此的快取） |
 | 畫面特效用什麼 | 自己寫的 WebGL2 小 shader，延遲載入、能力閘門把關 | `shaders` 套件：固定底座 300 KB gzip、只有 WebGPU、預設送遙測（2026-11-24 實測）；純 CSS：做不出墨的擴散 |
 | 換頁與亮暗過場用什麼（P7-W10） | View Transitions（`src/fx/transition.ts`）；不支援或減少動態效果時直接切 | 用 fx 畫全頁過場：要先擷取舊頁畫面、chunk 變大，閘門不成立時還是得另做一套；Baseline 2025-10 起三大瀏覽器都有 View Transitions |
+| 前端靜態檔誰送、要不要自帶代理（P8，使用者 2026-11-28 決定不自帶） | api（NestJS／express）兼送預壓縮的靜態檔與 `/api`，本機與正式機用同一個映像；TLS、主機名、對外通道歸 homelab 的 Caddy | 自帶 Caddy（P7 的做法）：正式機會疊兩層 Caddy，信任代理要設兩次，SSE 要兩層都不緩衝，homelab 也管不到它。由 homelab 的 Caddy 直接送 `~/sites/ziwei` 的檔：本機部署沒有 homelab，e2e 測到的入口就不是正式機那一個；SPA 的快取與 fallback 規則也會搬進別的 repo |
 | 引擎在哪執行 | 後端 | 前端：時間與時區換算會散到瀏覽器，且圖譜查詢本來就在後端 |
 | 登入 | 使用者名稱 + 密碼，AI 核可制 | 開放註冊即給額度：沒有 email 驗證時無法阻止大量假帳號消耗 LLM 費用 |
 

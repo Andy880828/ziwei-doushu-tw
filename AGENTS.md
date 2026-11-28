@@ -132,6 +132,8 @@
 - **臨時帳號的密碼不要經 PowerShell 管線餵給 cli**：P7-W9b 實測密碼被改壞、建出來的帳號登不進去，只能用 SQL 刪。用 Bash 的 heredoc 或讓腳本自己產生並直接呼叫 api。
 - **開發庫（127.0.0.1:54330 的 `ziwei`）是共用的**：在一個 worktree 套了新 migration，其他程式碼較舊的 api（主工作樹或別的 worktree）會以「資料庫比程式新」拒絕啟動（P7-W7a 實測）。平行的子 agent 要試新 migration 就另建臨時資料庫，用完刪掉；整合測試本來就各用自己的 `ziwei_test_*`。
 - **e2e**：`pnpm e2e` 對著本機部署跑（要先 `deploy:local:up`），要設 `E2E_ADMIN_PASSWORD_FILE`（密碼檔路徑，不放密碼本身）。它會真的註冊帳號；註冊每個 IP 每小時限 10 次，一小時內重跑到第 6 次會被擋。排盤（含農曆年表）每個 IP 每分鐘限 60 次：手動打過限流探針後至少等一分鐘再跑 e2e，否則 a1、b 會停在「太頻繁」（P8 W0-4 實測）。它也會呼叫真閘道、會花錢。e2e 裡直接用 `fetch` 改狀態（刪帳號、刪盤）之前，要先等頁面自己的載入請求回來，否則那些請求會在刪除後才到、回 401。
+- **api 不可以回 3xx**（`redirect()`、`res.redirect`、`@Redirect` 都不行）：前端以 `redirect: 'manual'` 收到轉址，就判定為 Cloudflare Access 過期，顯示「請重新整理」（`apps/web/src/api/client.ts` 的 `gate-redirect`）。api 自己一轉址，這個判斷就會誤報（P8 W0-5）。
+- 在 Windows 的 cmd 給使用者 ssh 指令時，遠端指令要用**雙引號**：cmd 不認單引號，整串會連引號一起送過去，被遠端當成一個檔名（P8 W0-5 實測 `create-admin.sh`）。
 - SSE 經過代理不可以被緩衝：homelab Caddy 的 ziwei 區塊要設 `flush_interval -1`，而且不可 `import compress`（靜態檔由 api 送預壓縮檔）。量串流時要看文字事件的到達時間分佈，不能只看第一個事件到了沒有。
 
 ## 健康內容

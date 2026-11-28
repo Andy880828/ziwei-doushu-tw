@@ -114,7 +114,7 @@
 - 主題指定的字型 Figtree 只有名稱、沒有載入，也不含中文。繁體中文字型要自己設定。
 - **不用 npm 的 `shaders` 套件（shaders.com）。** 2026-11-24 實測 4.0.7：只用一個效果也有約 300 KB gzip 的固定底座（每多一個效果只加 1–5 KB），只支援 WebGPU，沒有 WebGPU 時靜默不畫，而且預設取樣向 shaders.com 回報遙測。畫面特效一律是 `apps/web/src/fx/` 裡自己寫的 WebGL2 小 shader（使用者決定），以延遲載入的 chunk 提供，並由能力閘門把關（WebGL2 可用、沒有開「減少動態效果」與省流量）；閘門不成立時不可下載那個 chunk，畫面要以靜態的 SVG／CSS 完整呈現。
 - **測試不可用 CSS class 當選擇器**（含 `.astryx-*` 與 `[class*=…]`）。順序是 ARIA role 加名稱優先，其次 `data-testid`；識別字串只有一個決定點 `apps/web/src/testids.ts`（元件、vitest、e2e 共用），元素的狀態用語意 `data-*`。`apps/web/test/selector-contract.test.ts` 會擋。視覺翻修可以改 class 與 DOM 結構，不可改 testid 的值與那些 `data-*`。
-- **三條 CSS 陷阱由 `apps/web/test/css-contract.test.ts` 擋**（P7-W11c、P8 W1-2 實測）：① 有捲動的容器一定要是定位元素，否則裡面 `.visually-hidden` 的包含塊跑到外面，把整頁撐出幾千 px 空白；② 不可替 `.astryx-*` 寫 `::after`／`::before`：觸控裝置上 Astryx 用它畫 44px 熱區，疊上去的樣式會被置中位移帶走（只在觸控壞，桌機看不出來）；③ 解讀欄裡只有 `.talk-panel` 可以捲動，欄、對話紀錄、總覽、卡片再捲就是兩條捲動條或輸入框被捲走。
+- **四條 CSS 陷阱由 `apps/web/test/css-contract.test.ts` 擋**（P7-W11c、P8 W1-2、W1-5 實測）：① 有捲動的容器一定要是定位元素，否則裡面 `.visually-hidden` 的包含塊跑到外面，把整頁撐出幾千 px 空白；② 不可替 `.astryx-*` 寫 `::after`／`::before`：觸控裝置上 Astryx 用它畫 44px 熱區，疊上去的樣式會被置中位移帶走（只在觸控壞，桌機看不出來）；③ 解讀欄裡只有 `.talk-panel` 可以捲動，欄、對話紀錄、總覽、卡片再捲就是兩條捲動條或輸入框被捲走。④ 解讀欄字級靠重新指派 Astryx 的字級 token：只改 `--font-size-*` 不夠，`--text-*-size` 在主題根上已算成定值，每一階都要整組重宣告（清單取自 `astryx.css`，升級後新增的 token 也要補）。
 - **子 agent 對自己的程式跑 e2e 用 `vite preview`（proxy 到本機部署），不用 vite dev**：dev 模式的 StrictMode 會讓排盤 effect 跑兩次，每支測試都多一個 `ERR_ABORTED POST /api/charts/compute`，會被誤判成回歸（P8 W1-2 實測）。
 - 手寫樣式依責任分檔，放 `apps/web/src/styles/`，`index.css` 只負責 import；改哪個畫面就動哪個檔，不要把規則加回 `index.css`。
 - **語義在 SVG，裝飾在 shader。** 四化線、三方四正、AI 註記編號這些「看了才懂盤」的東西不可只存在於 canvas 裡。

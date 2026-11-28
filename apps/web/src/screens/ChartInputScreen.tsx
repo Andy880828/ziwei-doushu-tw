@@ -211,7 +211,7 @@ export function ChartInputScreen() {
             />
           )}
           {notice.kind === 'server-error' && (
-            <Banner status="error" title="伺服器出了問題" description="你填的內容還在，請稍後再按「排盤」。" collapsible={false} />
+            <Banner status="error" title="排盤失敗：伺服器出了問題" description="你填的內容還在，請稍後再按「排盤」重試。" collapsible={false} />
           )}
           {notice.kind === 'gate-redirect' && (
             <Banner status="warning" title="登入驗證已過期" description={GATE_EXPIRED_TEXT} collapsible={false} />

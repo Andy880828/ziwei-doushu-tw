@@ -132,3 +132,54 @@ describe('測試不可用 CSS class 當選擇器', () => {
     expect(bad, `改用 role 或 data-testid（src/testids.ts）：\n${bad.join('\n')}`).toEqual([]);
   });
 });
+
+// ---- 用字一致（P8 W3-2c）：使用者看得到的字串裡，已統一掉的說法不可再出現 ----
+// 統一方向：「收起」不用「收合」（與「展開」成對）、「保存」不用「儲存」、「重試」不用「再試一次」、
+// /account 只叫「我的命盤」、讀取失敗寫「載入失敗」＋下一步（「查不到」只留給真的查無資料）、登入過期兩種、各一句：閘門過期 GATE_EXPIRED_TEXT（重新整理）、本站 session 401 SESSION_EXPIRED_TEXT（重新登入），
+// 兩句都只住在 src/api/client.ts（SINGLE_HOME），其他檔一律引用常數。
+// 只看得到字面值；註解先剝掉（註解裡談「收合」這個概念是正常的）。
+const BANNED_COPY = ['收合', '儲存', '再試一次', '載不下來', '存不進去', '寫不出來', '我的帳號', '帳號與命盤', '暫時查不到', '暫時無法完成'];
+/** 只准出現在一個檔案的句子（單一決定點） */
+const SINGLE_HOME: Record<string, string> = {'登入已經失效': 'src/api/client.ts', '登入驗證已過期，請重新整理': 'src/api/client.ts'};
+
+/** 粗略剝掉區塊註解、整行註解與行尾 ` // …`（字串裡不會有「空白＋//」的使用者文案） */
+function stripComments(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/\s\/\/.*$/gm, '');
+}
+
+describe('使用者看得到的用字一致', () => {
+  const files = listFiles(join(WEB_ROOT, 'src'), /\.(ts|tsx)$/).map((p) => relative(WEB_ROOT, p).replaceAll('\\', '/'));
+
+  it('剝註解自身的正反例', () => {
+    expect(stripComments("const a = '收合'; // 收合")).toContain("'收合'");
+    expect(stripComments('const a = 1; // 收合')).not.toContain('收合');
+    expect(stripComments('/* 收合 */\n{/* 儲存 */}')).not.toMatch(/收合|儲存/);
+  });
+
+  it('空跑防護：掃得到 src 的檔案', () => {
+    expect(files.length).toBeGreaterThan(20);
+  });
+
+  it('src 沒有已統一掉的說法', () => {
+    const bad = files.flatMap((f) =>
+      stripComments(readFileSync(join(WEB_ROOT, f), 'utf8'))
+        .split('\n')
+        .flatMap((line, i) => BANNED_COPY.filter((w) => line.includes(w)).map((w) => `${f}:${i + 1}  「${w}」`)),
+    );
+    expect(bad, `改用統一說法（見本節開頭）：\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('登入過期的兩句只住在 client.ts（其他檔引用常數）', () => {
+    const hits = files.flatMap((f) => {
+      const src = stripComments(readFileSync(join(WEB_ROOT, f), 'utf8'));
+      return Object.entries(SINGLE_HOME).flatMap(([w, home]) => (src.includes(w) ? [{w, f, home}] : []));
+    });
+    // 空跑防護：兩句都要在它的家裡找得到
+    for (const [w, home] of Object.entries(SINGLE_HOME)) expect(hits.some((h) => h.w === w && h.f === home), w).toBe(true);
+    const stray = hits.filter((h) => h.f !== h.home).map((h) => `${h.f}  「${h.w}」`);
+    expect(stray, `改成引用 src/api/client.ts 的常數：\n${stray.join('\n')}`).toEqual([]);
+  });
+});

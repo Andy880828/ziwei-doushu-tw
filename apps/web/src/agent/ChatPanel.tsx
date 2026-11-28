@@ -276,10 +276,10 @@ export function ChatThread() {
  */
 export function composerBlockedText(auth: AuthStatus, chartId: string | null, load: TalkLoad): string | null {
   if (auth.kind === 'loading') return '正在確認登入狀態…';
-  if (auth.kind === 'unavailable') return '暫時查不到登入狀態，AI 先不能用';
+  if (auth.kind === 'unavailable') return 'AI 先不能用：登入狀態還沒載入';
   if (auth.kind === 'anonymous') return '登入並保存命盤後就能問 AI';
   if (chartId === null) return '保存命盤後就能問 AI';
-  if (load.kind === 'failed') return '對話紀錄載入失敗，到「問 AI」按重試';
+  if (load.kind === 'failed') return 'AI 先不能用：對話紀錄還沒載入';
   if (load.kind !== 'ready') return '正在載入對話紀錄…';
   return null;
 }

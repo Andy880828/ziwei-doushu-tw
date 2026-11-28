@@ -144,7 +144,7 @@ function ChartRow({chart, onChanged}: {chart: SavedChart; onChanged: () => void}
         editing ? (
           <div className="chart-row-edit">
             <TextInput label="命盤名稱" size="sm" value={name} onChange={(v) => setName(v.slice(0, 60))} onEnter={() => void saveName()} {...errorStatus(error)} />
-            <Button label="儲存" size="sm" variant="primary" isDisabled={name.trim().length === 0} clickAction={saveName} />
+            <Button label="保存" size="sm" variant="primary" isDisabled={name.trim().length === 0} clickAction={saveName} />
             <Button label="取消" size="sm" variant="ghost" onClick={() => setEditing(false)} />
           </div>
         ) : (
@@ -293,7 +293,7 @@ function SignedIn({user}: {user: AccountUser}) {
       <div className="account-layout">
         <section className="account-block" aria-labelledby="acct-me">
           <Heading level={2} id="acct-me">
-            已登入
+            帳號
           </Heading>
           <div className="account-me-row">
             <Text>
@@ -308,7 +308,7 @@ function SignedIn({user}: {user: AccountUser}) {
         <QuotaBlock quota={quota} />
         <section className="account-block account-charts" aria-labelledby="acct-charts">
           <Heading level={2} id="acct-charts">
-            我的命盤
+            已保存的命盤
           </Heading>
           {list.kind === 'loading' && (
             <Text type="supporting" color="secondary">
@@ -378,7 +378,7 @@ export function AccountScreen() {
   const {auth, signedIn, refresh} = useAuth();
   return (
     <div className="page account-page">
-      <Heading level={1}>帳號與命盤</Heading>
+      <Heading level={1}>我的命盤</Heading>
       {auth.kind === 'loading' && (
         <Text color="secondary" display="block">
           正在確認登入狀態…
@@ -386,7 +386,7 @@ export function AccountScreen() {
       )}
       {auth.kind === 'unavailable' && (
         <div className="talk-gate">
-          <Text display="block">暫時查不到登入狀態，請稍後再試。</Text>
+          <Text display="block">登入狀態載入失敗，請按重試。</Text>
           <Button label="重試" onClick={refresh} />
         </div>
       )}

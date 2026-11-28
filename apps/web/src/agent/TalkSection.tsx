@@ -9,6 +9,8 @@ import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {NEW_ACCOUNT_AI_TEXT, saveChart} from '../api/account';
+import {SESSION_EXPIRED_TEXT} from '../api/client';
+import {outcomeText} from '../screens/form-helpers';
 import {useAuth} from '../account/auth';
 import type {AuthStatus} from '../account/auth';
 import type {ChartSession} from '../chart-session';
@@ -21,7 +23,7 @@ import {TID} from '../testids';
 
 /** 命盤名稱的上限（apps/api charts.controller.ts 的 nameSchema） */
 const CHART_NAME_MAX = 60;
-const DEFAULT_CHART_NAME = '我的命盤';
+const DEFAULT_CHART_NAME = '未命名命盤';
 
 /** 保存列的名稱欄與按鈕（已登入、命盤還沒保存）：存完 onSaved 先登記「焦點到輸入框」，再換掉 session，保存列隨即消失 */
 function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => void}) {
@@ -45,9 +47,9 @@ function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => voi
       replace(`/chart?id=${out.response.id}`);
       return;
     }
-    if (out.kind === 'invalid') setError(out.fields.find((f) => f.path === 'name')?.message ?? '這張命盤存不進去，請回排盤頁重新送出。');
-    else if (out.kind === 'rejected' && out.status === 401) setError('登入已經失效，請重新登入。');
-    else setError('暫時存不進去，請稍後再試。');
+    if (out.kind === 'invalid') setError(out.fields.find((f) => f.path === 'name')?.message ?? '保存失敗：這張命盤的資料不符規定，請回排盤頁重新送出。');
+    else if (out.kind === 'rejected' && out.status === 401) setError(SESSION_EXPIRED_TEXT);
+    else setError(`保存失敗：${outcomeText(out)}`);
   };
   return (
     <div ref={formRef} className="save-form">
@@ -77,7 +79,7 @@ function SavedTalk() {
   if (load.kind === 'failed') {
     return (
       <div className="talk-gate">
-        <Text display="block">對話紀錄暫時載不下來。</Text>
+        <Text display="block">對話紀錄載入失敗，請按重試。</Text>
         <Button label="重試" onClick={retryLoad} />
       </div>
     );
@@ -107,7 +109,7 @@ export function SaveBar({session}: {session: ChartSession}) {
   if (auth.kind === 'unavailable') {
     return (
       <div className="save-bar" data-testid={TID.saveBar} data-kind="unavailable">
-        <Text display="block">暫時查不到登入狀態，AI 解讀先不能用；命盤照常可看。</Text>
+        <Text display="block">登入狀態載入失敗，AI 解讀先不能用；命盤照常可看。請按重試。</Text>
         <Button label="重試" onClick={refresh} />
       </div>
     );

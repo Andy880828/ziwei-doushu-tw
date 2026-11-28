@@ -75,7 +75,7 @@ export const NEW_ACCOUNT_AI_TEXT = '新帳號要等管理員開通 AI 解讀。'
 /** 額度狀態 → 一句話（帳號頁與帳號選單共用） */
 export function quotaText(q: QuotaState): string {
   if (q.kind === 'unknown') return '正在查 AI 額度…';
-  if (q.kind === 'unavailable') return '暫時查不到 AI 額度，請稍後再試。';
+  if (q.kind === 'unavailable') return 'AI 額度載入失敗，請重新整理頁面再試。';
   if (q.quota.status === 'unknown') return '查到看不懂的額度狀態，請找管理員。';
   return QUOTA_STATUS_TEXT[q.quota.status];
 }

@@ -9,7 +9,7 @@ import {PALACE_TAB_NAME, SECTION_SHORT_NAME, sectionPanelId, sectionTabId} from 
 import {useAuth} from '../account/auth';
 import {ASK_ADMIN_TEXT, aiBlockedText} from '../api/account';
 import {focusPalace} from '../chart/board-state';
-import {GATE_EXPIRED_TEXT} from '../api/client';
+import {GATE_EXPIRED_TEXT, SESSION_EXPIRED_TEXT} from '../api/client';
 import type {BoardState} from '../chart/board-state';
 import type {ChartSession} from '../chart-session';
 import {TID} from '../testids';
@@ -19,8 +19,8 @@ import type {RunProblem} from './use-overview';
 
 /** ask-admin 不寫在這裡：那一句依帳號的額度狀態從 QUOTA_STATUS_TEXT 取（A0 審計 W18，全站同一個說法） */
 const PROBLEM_TEXT: Record<Exclude<RunProblem['kind'], 'ask-admin'>, string> = {
-  'retry-later': '白話暫時生成不了，請稍後再試。已經寫好的段落都保留著。',
-  'sign-in': '登入已經失效，請重新登入。',
+  'retry-later': '白話沒寫完，請按重試。已經寫好的段落都保留著。',
+  'sign-in': SESSION_EXPIRED_TEXT,
   'gate-expired': GATE_EXPIRED_TEXT,
 };
 
@@ -117,7 +117,7 @@ export function OverviewPanel({session, board, setBoard, palace}: Props) {
   let note: {kind: string; text: string} | null = null;
   // 訪客與未保存的盤沒有 AI 白話可寫：原因與下一步只在欄頂的保存列說（W1-3），這裡不再有 note；
   // 下面兩則只對「已登入且已保存」才成立，否則會把「還沒保存」誤說成「載不下來／還沒寫」
-  if (signedIn === true && saved !== null && ov.status === 'ready' && ov.source === 'local') note = {kind: 'local-fallback', text: '白話暫時載不下來，先顯示盤面事實。'};
+  if (signedIn === true && saved !== null && ov.status === 'ready' && ov.source === 'local') note = {kind: 'local-fallback', text: '白話載入失敗，先顯示盤面事實；重新整理頁面可再試。'};
   else if (signedIn === true && saved !== null && ov.status === 'ready' && allSkeleton && !ov.running && !ov.autoGenerate && ov.problem === null)
     note = {kind: 'no-ai', text: `白話還沒寫：${blocked}`};
 
@@ -138,7 +138,7 @@ export function OverviewPanel({session, board, setBoard, palace}: Props) {
       {ov.status === 'loading' && <p className="ov-status">正在準備總覽…</p>}
       {ov.status === 'failed' && (
         <p className="ov-status" data-testid={TID.overviewStatus} data-kind="failed">
-          總覽暫時載不下來。
+          總覽載入失敗，請按重試。
           <button type="button" className="card-retry ov-action" onClick={ov.retryLoad}>
             重試
           </button>
@@ -159,7 +159,7 @@ export function OverviewPanel({session, board, setBoard, palace}: Props) {
               data-testid={TID.overviewRetry}
               onClick={() => ov.regenerate(OVERVIEW_GENERATED_SECTIONS.filter((s) => ov.metas.get(s)?.state !== 'ready'))}
             >
-              再試一次
+              重試
             </button>
           )}
         </p>

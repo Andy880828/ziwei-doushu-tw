@@ -14,7 +14,7 @@ type LoadError = 'sign-in' | 'not-found' | 'retry-later' | 'unchartable';
 const ERROR_TEXT: Record<LoadError, string> = {
   'sign-in': '要先登入才能打開保存的命盤。',
   'not-found': '找不到這張命盤，可能已經被刪除。',
-  'retry-later': '命盤暫時載不下來，請稍後再試。',
+  'retry-later': '命盤載入失敗，請重新整理頁面再試。',
   unchartable: '這張命盤目前排不出來，請回排盤頁重新輸入出生資料。',
 };
 
@@ -61,7 +61,7 @@ export function SavedChartLoader({chartId}: {chartId: string}) {
         {message}
       </Text>
       <p>
-        <Link href="/account">到帳號與命盤</Link>
+        <Link href="/account">到我的命盤</Link>
       </p>
     </div>
   );

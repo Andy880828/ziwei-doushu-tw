@@ -133,7 +133,7 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
   await page.goto('/account');
   // 先等帳號頁自己的 GET /charts 回來（清單出現這張盤）再刪帳號：不等的話那筆請求會在 DELETE 之後才到，
   // 帳號已不存在而回 401（P7 與 P8 W0-4 各出現一次，api log 實測 DELETE 204 之後 5 ms 才到）
-  await expect(page.getByRole('region', {name: '我的命盤'}).getByRole('link', {name: '倪師層'})).toBeVisible();
+  await expect(page.getByRole('region', {name: '已保存的命盤'}).getByRole('link', {name: '倪師層'})).toBeVisible();
   const del = await page.evaluate(async (password) => (await fetch('/api/me', {method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({password})})).status, password);
   expect(del).toBe(204);
   await log.check(info);

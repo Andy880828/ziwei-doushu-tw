@@ -10,7 +10,7 @@ import type {BaseEvent, Interrupt} from '@ag-ui/core';
 import type {PalaceId} from '@ziwei/domain';
 import {parseSummaryCard} from '../a2ui/summary-card';
 import {ASK_ADMIN_TEXT, QUOTA_STATUS_TEXT} from '../api/account';
-import {GATE_EXPIRED_TEXT, GATE_REDIRECT_CODE} from '../api/client';
+import {GATE_EXPIRED_TEXT, GATE_REDIRECT_CODE, SESSION_EXPIRED_TEXT} from '../api/client';
 
 export type Segment =
   | {kind: 'text'; messageId: string; text: string}
@@ -94,7 +94,7 @@ export function failureText(f: ChatFailure): string {
     case 'ask-admin':
       return ASK_ADMIN_TEXT;
     case 'sign-in':
-      return '登入已經失效，請重新登入。';
+      return SESSION_EXPIRED_TEXT;
     case 'gate-expired':
       return GATE_EXPIRED_TEXT;
     case 'retry-later':

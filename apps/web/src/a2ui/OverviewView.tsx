@@ -143,7 +143,7 @@ function SectionView({section, chart, chartId, meta, isPending, focusPalace, ask
       )}
       {!isPending && section.state === 'failed' && (
         <p className="ov-note" data-testid={TID.overviewNote} data-kind="failed">
-          這一段暫時寫不出來。
+          這一段沒寫完，請按重試。
           {regen !== null && canRegenerate && (
             <button type="button" className="card-retry ov-action" data-testid={TID.overviewRetry} onClick={() => onRegenerate(regen)}>
               重試

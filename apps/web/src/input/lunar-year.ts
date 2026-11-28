@@ -30,7 +30,7 @@ export interface LeapCheckbox {
 
 const NOT_ACCEPTED_TEXT: Record<LunarYearNotAcceptedReason, (accepted: {min: number; max: number}) => string> = {
   'out-of-range': (a) => `這個年份不在農曆受理範圍（西元 ${a.min}–${a.max} 年），無法勾選閏月。請改用國曆輸入，或檢查年份。`,
-  'minguo-not-accepted': () => `這個排法不收民國年，查不到這一年的閏月。請改填西元年，或到「進階」改回「${profileName('taiwan')}」。`,
+  'minguo-not-accepted': () => `這個排法不收民國年，無法確認這一年的閏月。請改填西元年，或到「進階」改回「${profileName('taiwan')}」。`,
   'invalid-year': () => '年份不正確，無法查這一年的閏月。',
 };
 

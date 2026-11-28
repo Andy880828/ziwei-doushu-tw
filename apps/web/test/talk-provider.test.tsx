@@ -315,7 +315,7 @@ describe('保存列（W1-3）：已登入、命盤還沒保存', () => {
     saveFails = 500;
     renderPage(UNSAVED);
     fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
-    await screen.findByText('暫時存不進去，請稍後再試。');
+    await screen.findByText('保存失敗：伺服器出了問題，請稍後再試。');
     expect(bar()).toBeTruthy();
     expect((screen.getByRole('textbox', {name: '命盤名稱'}) as HTMLInputElement).value).toBe('測試');
     expect(window.location.search).toBe('');

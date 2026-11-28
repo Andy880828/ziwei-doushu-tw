@@ -39,7 +39,7 @@ async function signIn(page: Page): Promise<void> {
   await page.getByRole('textbox', {name: '使用者名稱'}).fill(user.name);
   await page.getByRole('textbox', {name: '密碼'}).fill(user.password);
   await page.getByRole('button', {name: '登入', exact: true}).click();
-  await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: '帳號', exact: true})).toBeVisible();
 }
 
 /** 總覽的生成端點（POST /charts/:id/overview/run） */
@@ -67,7 +67,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   await page.getByRole('textbox', {name: '使用者名稱'}).fill(user.name);
   await page.getByRole('textbox', {name: '密碼'}).fill(user.password);
   await page.getByRole('button', {name: '註冊', exact: true}).click();
-  await expect(page.getByRole('heading', {name: '已登入'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: '帳號', exact: true})).toBeVisible();
   // 額度狀態全站同一個說法（QUOTA_STATUS_TEXT）：帳號頁這句就是對話區與帳號選單要出現的那句
   await expect(page.getByTestId(TID.quotaStatus)).toHaveText(/等管理員開通 AI 解讀/);
   notApprovedText = (await page.getByTestId(TID.quotaStatus).innerText()).trim();
@@ -91,7 +91,7 @@ test('b 註冊 → 未核可帳號問 AI：畫面顯示要等核可，api 沒有
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   await expect(entry).toHaveAttribute('aria-expanded', 'true');
-  await expect(menu.getByRole('menuitem', {name: '我的帳號'})).toBeVisible();
+  await expect(menu.getByRole('menuitem', {name: '我的命盤'})).toBeVisible();
   await expect(menu.getByRole('menuitem', {name: '登出'})).toBeVisible();
   await expect(page.getByText(notApprovedText, {exact: true})).toBeVisible();
   await shot(page, 'b-account-menu-open');

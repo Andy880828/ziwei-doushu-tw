@@ -100,7 +100,7 @@ describe('入口', () => {
       return el;
     }));
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', {name: '我的帳號'})).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', {name: '我的命盤'})).toBeTruthy();
     expect(within(menu).queryByRole('menuitem', {name: '管理'})).toBeNull();
   });
 });

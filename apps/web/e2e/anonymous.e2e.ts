@@ -152,7 +152,7 @@ test.describe('匿名', () => {
     const pages = [
       {path: '/', heading: '排一張命盤', screen: 'input'},
       {path: '/chart', heading: '命盤與解讀', screen: 'chart-empty'},
-      {path: '/account', heading: '帳號與命盤', screen: 'account-anonymous'},
+      {path: '/account', heading: '我的命盤', screen: 'account-anonymous'},
       {path: '/no-such-page', heading: '找不到這個頁面', screen: 'not-found'},
       {path: '/about', heading: '關於', screen: 'about'},
     ];
@@ -908,7 +908,7 @@ test.describe('匿名', () => {
     const log = new ProblemLog(page);
     const pages: ReadonlyArray<{path: string; ready: () => Promise<void>; min: number}> = [
       {path: '/', ready: () => expect(page.getByRole('heading', {name: '排一張命盤', level: 1})).toBeVisible(), min: 20},
-      {path: '/account', ready: () => expect(page.getByRole('heading', {name: '帳號與命盤', level: 1})).toBeVisible(), min: 8},
+      {path: '/account', ready: () => expect(page.getByRole('heading', {name: '我的命盤', level: 1})).toBeVisible(), min: 8},
     ];
     const exemptSeen = new Set<string>();
     for (const p of pages) {

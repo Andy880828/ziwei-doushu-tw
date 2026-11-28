@@ -47,7 +47,7 @@ type FailReason = 'transient' | 'mismatch' | 'missing-chart';
 export type UnitsLoad = {kind: 'loading'} | {kind: 'ready'; byKey: Map<string, SourceUnitResult>} | {kind: 'failed'; reason: FailReason};
 
 export const FAILED_TEXT: Record<FailReason, string> = {
-  transient: '出處暫時載不下來。',
+  transient: '出處載入失敗，請按重試。',
   mismatch: '這些出處已經對不上目前的斷語資料，請再問一次 AI。',
   'missing-chart': '找不到這張命盤，出處無法顯示。',
 };

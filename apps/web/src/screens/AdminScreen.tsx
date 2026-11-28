@@ -245,7 +245,7 @@ export function AdminScreen() {
       {auth.kind === 'loading' && <Text color="secondary" display="block">正在確認登入狀態…</Text>}
       {auth.kind === 'unavailable' && (
         <div className="talk-gate">
-          <Text display="block">暫時查不到登入狀態，請稍後再試。</Text>
+          <Text display="block">登入狀態載入失敗，請按重試。</Text>
           <Button label="重試" onClick={refresh} />
         </div>
       )}

@@ -42,6 +42,11 @@ export type ApiOutcome<T> =
  */
 export const GATE_EXPIRED_TEXT = '登入驗證已過期，請重新整理頁面後再試。';
 
+/**
+ * 本站帳號 session 失效（api 回 401）的唯一說法。和閘門過期分開：使用者該做的事不同（這裡是重新登入，閘門是重新整理）。
+ */
+export const SESSION_EXPIRED_TEXT = '登入已經失效，請重新登入。';
+
 /** redirect: 'manual' 時，被轉址的回應 type 是 opaqueredirect（status 0） */
 export const isGateRedirect = (res: Response): boolean => res.type === 'opaqueredirect';
 

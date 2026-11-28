@@ -7,6 +7,7 @@ import {logout, quotaText} from '../api/account';
 import {useAuth} from '../account/auth';
 import type {AccountUser} from '../api/account';
 import {useRouter} from '../router';
+import {outcomeText} from '../screens/form-helpers';
 import {TID} from '../testids';
 
 interface AccountMenuProps {
@@ -33,7 +34,7 @@ export default function AccountMenu({user, initialOpen = false}: AccountMenuProp
   const doLogout = async () => {
     const out = await logout();
     if (out.kind === 'response' || (out.kind === 'rejected' && out.status === 401)) return signedOut();
-    setLogoutError('登出失敗，請到「我的帳號」再試一次。');
+    setLogoutError(`登出失敗：${outcomeText(out)}`);
   };
 
   return (
@@ -67,7 +68,7 @@ export default function AccountMenu({user, initialOpen = false}: AccountMenuProp
         </div>
       }
       items={[
-        {label: '我的帳號', onClick: () => navigate('/account')},
+        {label: '我的命盤', onClick: () => navigate('/account')},
         // 入口只給管理員看；真正的權限在後端（403），不靠這個判斷
         ...(user.role === 'admin' ? [{label: '管理', onClick: () => navigate('/admin')}] : []),
         {label: '登出', hasCloseOnSelect: false, onClick: () => void doLogout()},

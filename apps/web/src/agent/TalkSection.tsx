@@ -10,6 +10,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {NEW_ACCOUNT_AI_TEXT, saveChart} from '../api/account';
 import {useAuth} from '../account/auth';
+import type {AuthStatus} from '../account/auth';
 import type {ChartSession} from '../chart-session';
 import {useChartSession} from '../chart-session';
 import {useRouter} from '../router';
@@ -26,6 +27,13 @@ const DEFAULT_CHART_NAME = '我的命盤';
 function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => void}) {
   const {setSession} = useChartSession();
   const {replace} = useRouter();
+  const {takeSaveFocus} = useTalk();
+  const formRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 手機收起那一格按了「保存命盤，請 AI 解讀」：sheet 升高、名稱欄掛上後把焦點放進去（一次）
+    if (takeSaveFocus()) formRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    // 只在掛上時問一次
+  }, []);
   const [name, setName] = useState(session.nickname.trim() || DEFAULT_CHART_NAME);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -42,7 +50,7 @@ function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => voi
     else setError('暫時存不進去，請稍後再試。');
   };
   return (
-    <>
+    <div ref={formRef} className="save-form">
       <Text display="block">保存這張命盤，AI 就開始解讀。{NEW_ACCOUNT_AI_TEXT}</Text>
       <TextInput
         label="命盤名稱"
@@ -52,7 +60,7 @@ function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => voi
         onEnter={() => void save()}
       />
       <Button label="保存命盤" variant="primary" isDisabled={name.trim().length === 0} clickAction={save} />
-    </>
+    </div>
   );
 }
 
@@ -155,7 +163,7 @@ const TALK_TABS: readonly {id: TalkTab; label: string}[] = [
  * 「問 AI」上的墨點：回答進行中是 running，使用者不在「問 AI」時回答結束是 unread（回到「問 AI」就清掉）。
  * 墨點是 aria-hidden：報讀器的進度已由對話區的 role=status 報，不在分頁名稱裡多加字。
  */
-export function TalkTabs() {
+export function TalkTabs({peek}: {peek?: {onPick: () => void}} = {}) {
   const {tab, setTab} = useTalk();
   const {chat, unread} = useChat();
   const refs = useRef(new Map<TalkTab, HTMLButtonElement>());
@@ -166,14 +174,17 @@ export function TalkTabs() {
     setTab(to.id);
     refs.current.get(to.id)?.focus();
   };
+  const pick = (id: TalkTab) => {
+    setTab(id);
+    peek?.onPick();
+  };
   const onKeyDown = (e: KeyboardEvent, index: number) => {
     const target = e.key === 'ArrowRight' ? index + 1 : e.key === 'ArrowLeft' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TALK_TABS.length - 1 : null;
     if (target === null) return;
     e.preventDefault();
     go(target);
   };
-  return (
-    <div className="talk-tabbar">
+  const tabs = (
     <div className="talk-tabs" role="tablist" aria-label="解讀欄">
       {TALK_TABS.map((t, i) => (
         <button
@@ -185,10 +196,11 @@ export function TalkTabs() {
           type="button"
           role="tab"
           className="talk-tab"
-          aria-selected={t.id === tab}
-          aria-controls={PANEL_ID[t.id]}
-          tabIndex={t.id === tab ? 0 : -1}
-          onClick={() => setTab(t.id)}
+          // 收起那一格（peek）沒有面板：沒有選中的一格、不指向面板（面板此時沒掛上），點了升到半高並切到那一格
+          aria-selected={peek ? false : t.id === tab}
+          {...(peek ? {} : {'aria-controls': PANEL_ID[t.id]})}
+          tabIndex={peek || t.id === tab ? 0 : -1}
+          onClick={() => pick(t.id)}
           onKeyDown={(e) => onKeyDown(e, i)}
         >
           {t.label}
@@ -196,7 +208,60 @@ export function TalkTabs() {
         </button>
       ))}
     </div>
-    <TalkTextSizeControl />
+  );
+  if (peek) return tabs;
+  return (
+    <div className="talk-tabbar">
+      {tabs}
+      <TalkTextSizeControl />
+    </div>
+  );
+}
+
+/** 手機收起那一格要不要顯示「保存命盤」主要按鈕：訪客與已登入但沒保存的盤要；其餘（已保存、登入狀態查不到）顯示兩個分頁 */
+export function peekKind(auth: AuthStatus, session: ChartSession): 'save' | 'guest' | 'tabs' {
+  if (auth.kind === 'anonymous') return 'guest';
+  if (auth.kind === 'signed-in' && session.saved === null) return 'save';
+  return 'tabs';
+}
+
+interface PeekBarProps {
+  session: ChartSession;
+  /** 升到半高（分頁與保存鈕都用） */
+  onOpen: () => void;
+  /** 右側的「展開」：鍵盤與報讀器的人不靠點分頁也展得開 */
+  expand: {label: string; onClick: () => void};
+}
+
+/**
+ * 手機 sheet 收起那一格（P8 W2-1）：只有一件最該做的事。
+ *   還沒保存 → 「保存命盤，請 AI 解讀」（已登入：升到半高、焦點到名稱欄；訪客：去登入）
+ *   已保存   → 「看解讀｜問 AI」兩個分頁本身（點了升到半高並切到那一格）
+ * 其餘內容不掛上（狀態都在 TalkProvider，不丟東西）：收起時被截掉的半截內容不該拿得到焦點。
+ */
+export function PeekBar({session, onOpen, expand}: PeekBarProps) {
+  const {auth} = useAuth();
+  const {requestSaveFocus} = useTalk();
+  const kind = peekKind(auth, session);
+  return (
+    <div className="talk-peek" data-testid={TID.talkPeek} data-kind={kind}>
+      {kind === 'tabs' ? (
+        <TalkTabs peek={{onPick: onOpen}} />
+      ) : kind === 'guest' ? (
+        <Button label="保存命盤，請 AI 解讀" variant="primary" size="lg" href="/account" data-testid={TID.talkPeekSave} />
+      ) : (
+        <Button
+          label="保存命盤，請 AI 解讀"
+          variant="primary"
+          size="lg"
+          data-testid={TID.talkPeekSave}
+          onClick={() => {
+            requestSaveFocus();
+            onOpen();
+          }}
+        />
+      )}
+      <Button label={expand.label} size="sm" variant="ghost" onClick={expand.onClick} />
     </div>
   );
 }
@@ -251,43 +316,66 @@ function TalkTextSizeControl() {
   );
 }
 
+/** 往上找第一個真的會捲的祖先（含自己）：桌機是 .talk-panel 自己，手機是 BottomSheet 的捲動區 */
+export function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+    const oy = getComputedStyle(e).overflowY;
+    if (oy === 'auto' || oy === 'scroll') return e;
+  }
+  return null;
+}
+
 /**
- * 分頁面板：欄內唯一的捲動容器（桌機由 talk.css 給高度與 overflow-y；手機 sheet 自己捲，這裡不捲）。
- * 兩個面板都一直掛著，非目前分頁只加 hidden：對話串流中切去「看解讀」不會斷，各自的捲動位置也留著。
- * 「問 AI」面板負責「新內容進來捲到底；使用者往上捲在看舊內容時不搶」，以及從「看解讀」送出問題後捲到底。
+ * 分頁面板。解讀欄內只有一個捲動容器：桌機是面板自己（talk.css 給高度與 overflow-y），手機是 BottomSheet 的捲動區（面板不捲）。
+ * 兩個面板都一直掛著，非目前分頁只加 hidden：對話串流中切去「看解讀」不會斷。
+ * 「問 AI」面板負責「新內容進來捲到底；使用者往上捲在看舊內容時不搶」，以及從「看解讀」送出問題後捲到底；
+ * 捲動容器用 scrollerOf 在執行期找，桌機與手機同一套。手機兩個面板共用一個捲動區：切到「問 AI」捲到底、切到「看解讀」回頂端。
  */
 export function TalkPanel({panel, children}: {panel: TalkTab; children: ReactNode}) {
   const {tab, askSeq} = useTalk();
   const {chat} = useChat();
   const ref = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement | null>(null);
   const pinned = useRef(true);
   const items = chat?.state.items;
   const follow = panel === 'ask' && tab === 'ask';
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  const toBottom = () => {
+    const sc = scroller.current;
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  };
   useEffect(() => {
     const el = ref.current;
-    if (follow && el && pinned.current) el.scrollTop = el.scrollHeight;
+    const sc = el ? scrollerOf(el) : null;
+    scroller.current = sc;
+    if (panel !== 'ask' || !sc) return;
+    const on = () => {
+      if (followRef.current) pinned.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 48;
+    };
+    sc.addEventListener('scroll', on, {passive: true});
+    return () => sc.removeEventListener('scroll', on);
+  }, [panel]);
+  useEffect(() => {
+    if (follow && pinned.current) toBottom();
   }, [follow, items]);
   useEffect(() => {
-    const el = ref.current;
-    if (panel !== 'ask' || askSeq === 0 || !el) return;
+    if (panel !== 'ask' || askSeq === 0) return;
     pinned.current = true;
-    el.scrollTop = el.scrollHeight;
+    toBottom();
   }, [panel, askSeq]);
+  // 手機：兩個面板共用捲動區，換分頁時位置不能沿用上一個分頁的
+  useEffect(() => {
+    const el = ref.current;
+    const sc = scroller.current;
+    if (panel !== 'ask' || !el || !sc || sc === el) return;
+    if (tab === 'ask') {
+      pinned.current = true;
+      toBottom();
+    } else sc.scrollTop = 0;
+  }, [panel, tab]);
   return (
-    <div
-      className="talk-panel"
-      id={PANEL_ID[panel]}
-      role="tabpanel"
-      aria-label={panel === 'read' ? '看解讀' : '問 AI'}
-      data-testid={TID.talkPanel}
-      data-panel={panel}
-      hidden={tab !== panel}
-      ref={ref}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        if (panel === 'ask') pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-      }}
-    >
+    <div className="talk-panel" id={PANEL_ID[panel]} role="tabpanel" aria-label={panel === 'read' ? '看解讀' : '問 AI'} data-testid={TID.talkPanel} data-panel={panel} hidden={tab !== panel} ref={ref}>
       {children}
     </div>
   );

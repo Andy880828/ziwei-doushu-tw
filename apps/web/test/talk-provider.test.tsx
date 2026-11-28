@@ -165,7 +165,11 @@ function TabProbe() {
   return null;
 }
 
-function renderPage(session: ChartSession): void {
+/**
+ * 手機 sheet 從收起那一格開始（W2-1：收起時只掛 PeekBar）；這個檔的案例看的是解讀欄本身，所以預設先按「展開」到半高。
+ * 要看收起那一格的案例傳 {peek: true}。
+ */
+function renderPage(session: ChartSession, opts: {peek?: boolean} = {}): void {
   window.history.replaceState(null, '', session.saved ? `/chart?id=${session.saved.id}` : '/chart');
   render(
     <RouterProvider>
@@ -176,6 +180,7 @@ function renderPage(session: ChartSession): void {
       </ChartSessionProvider>
     </RouterProvider>,
   );
+  if (narrow && !opts.peek) fireEvent.click(screen.getByRole('button', {name: '展開'}));
 }
 
 const composerBar = (): HTMLElement => screen.getByTestId(TID.talkComposer);
@@ -328,6 +333,40 @@ describe('保存列（W1-3）：已登入、命盤還沒保存', () => {
     renderPage(SAVED);
     await screen.findByText('先前的回答內容');
     expect(bar()).toBeNull();
+  });
+});
+
+describe('手機收起那一格（W2-1）：只放一件最該做的事', () => {
+  const sheetSpace = () => (screen.getByRole('heading', {name: '命盤與解讀', level: 1}).parentElement as HTMLElement).style.getPropertyValue('--sheet-space');
+  const peek = () => screen.getByTestId(TID.talkPeek);
+
+  it('已登入、沒保存：主要按鈕「保存命盤，請 AI 解讀」；其餘（保存列、輸入框）不掛上；點了升半高、名稱欄拿到焦點', async () => {
+    renderPage(UNSAVED, {peek: true});
+    expect(peek().getAttribute('data-kind')).toBe('save');
+    expect(sheetSpace()).toBe('76px');
+    expect(screen.queryByTestId(TID.saveBar)).toBeNull();
+    expect(screen.queryByTestId(TID.talkComposer)).toBeNull();
+    fireEvent.click(screen.getByTestId(TID.talkPeekSave));
+    expect(sheetSpace()).toBe('50dvh');
+    expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
+    const name = await screen.findByRole('textbox', {name: '命盤名稱'});
+    await waitFor(() => expect(document.activeElement).toBe(name));
+  });
+
+  it('已保存：兩個分頁本身（沒有選中、不指向未掛上的面板）；點「問 AI」→ 升半高並切到問 AI', async () => {
+    renderPage(SAVED, {peek: true});
+    expect(peek().getAttribute('data-kind')).toBe('tabs');
+    const tabs = within(peek()).getAllByRole('tab');
+    expect(tabs.map((t) => [t.textContent, t.getAttribute('aria-selected'), t.hasAttribute('aria-controls')])).toEqual([
+      ['看解讀', 'false', false],
+      ['問 AI', 'false', false],
+    ]);
+    expect(screen.queryByTestId(TID.talkPanel)).toBeNull();
+    fireEvent.click(tabs[1]!);
+    expect(sheetSpace()).toBe('50dvh');
+    expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
+    expect(screen.getByRole('tab', {name: '問 AI'}).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getAllByTestId(TID.talkPanel).map((p) => [p.getAttribute('data-panel'), p.hidden])).toEqual([['read', true], ['ask', false]]);
   });
 });
 

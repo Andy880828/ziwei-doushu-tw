@@ -77,6 +77,8 @@ interface TalkValue {
   setSection: (s: TalkSectionTab) => void;
   /** 使用者在盤上點了宮：切到「看解讀＞宮位」。AI 指盤與段標題聚焦不走這裡（不搶使用者正在看的分頁） */
   showPalace: () => void;
+  /** showPalace 被呼叫的次數：手機 sheet 用它在每次點宮時把唯一的捲動容器捲回頂端（詳情從頭看） */
+  palaceSeq: number;
   /** 在「看解讀」送出問題的次數：「問 AI」面板用它在切過去時把紀錄捲到底 */
   askSeq: number;
   /** 解讀欄字級（只影響解讀欄） */
@@ -84,6 +86,9 @@ interface TalkValue {
   setTextSize: (s: TalkTextSize) => void;
   /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框（只給下一個掛上的輸入框一次） */
   markJustSaved: () => void;
+  /** 手機收起那一格按了「保存命盤，請 AI 解讀」：sheet 升高、保存列的名稱欄掛上時要拿到焦點（只給下一個掛上的名稱欄一次） */
+  requestSaveFocus: () => void;
+  takeSaveFocus: () => boolean;
 }
 
 interface ChatValue {
@@ -168,9 +173,20 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
     writeTextSize(s);
     setTextSizeState(s);
   }, []);
+  const [palaceSeq, setPalaceSeq] = useState(0);
   const showPalace = useCallback(() => {
     setTab('read');
     setSection('palace');
+    setPalaceSeq((n) => n + 1);
+  }, []);
+  const saveFocus = useRef(false);
+  const requestSaveFocus = useCallback(() => {
+    saveFocus.current = true;
+  }, []);
+  const takeSaveFocus = useCallback(() => {
+    const v = saveFocus.current;
+    saveFocus.current = false;
+    return v;
   }, []);
   const justSaved = useRef(false);
   const markJustSaved = useCallback(() => {
@@ -186,8 +202,8 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
     setAskSeq((n) => n + 1);
   }, []);
   const value = useMemo<TalkValue>(
-    () => ({overview, load, retryLoad: retry, tab, setTab, section, setSection, showPalace, askSeq, textSize, setTextSize, markJustSaved}),
-    [overview, load, retry, tab, section, showPalace, askSeq, textSize, setTextSize, markJustSaved],
+    () => ({overview, load, retryLoad: retry, tab, setTab, section, setSection, showPalace, palaceSeq, askSeq, textSize, setTextSize, markJustSaved, requestSaveFocus, takeSaveFocus}),
+    [overview, load, retry, tab, section, showPalace, palaceSeq, askSeq, textSize, setTextSize, markJustSaved, requestSaveFocus, takeSaveFocus],
   );
   const ready = load.kind === 'ready' ? load : null;
   return (

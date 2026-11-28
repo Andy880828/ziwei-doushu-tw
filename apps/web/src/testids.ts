@@ -127,6 +127,10 @@ export const TID = {
   talkScale: 'talk-scale',
   /** 盤與解讀欄之間的寬度把手（role=separator；拖曳、方向鍵、按兩下回預設寬） */
   talkResize: 'talk-resize',
+  /** 手機 sheet 收起那一格的內容（W2-1；data-kind：save／guest／tabs） */
+  talkPeek: 'talk-peek',
+  /** 手機收起那一格的主要按鈕：保存命盤（已登入）或登入（訪客），請 AI 解讀 */
+  talkPeekSave: 'talk-peek-save',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

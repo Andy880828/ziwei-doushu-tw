@@ -3,13 +3,13 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 第 1 波結案；第 2 波開工）**
+**最後更新：2026-11-28（P8 第 1 波結案；W2-1 完成，W2-2 巡檢中）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：第 1 波 ✅（W1-1～W1-7，2026-11-28，已 push 並部署到 CUBI），下一包 W2-1（手機與平板套用同一套概念）**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：第 1 波 ✅（W1-1～W1-7，2026-11-28，已 push 並部署到 CUBI），W2-1 ✅，W2-2（逐斷點巡檢與修正）進行中**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 第 0 波結案）**：
-  - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 351（W1-6 後）；`pnpm typecheck` 0。
+  - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 353（W2-1 後）；`pnpm typecheck` 0。
   - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 11 過 1 跳過（W1-2 新增 `a7`，手機專案跳過）；W1-2 後 `account-ai` 4/4、`ni-layer` 1/1。一次完整 e2e 約 US$0.24。
   - web 建置 gzip：入口 118.73 KB、管理頁 3.57（延遲載入）；命盤頁 60.01（W1-2 後）、CSS 220.64；排盤頁沿用 P7 的 59.08。**實際傳輸**（api 送預壓縮檔）：首屏 CSS br 103,870 B、入口 JS br 100,106 B（W0-4 實量，與 P7 逐位元組相同）。
   - SSE 最長靜默（W0-4 實量）：對話 2.6 秒、總覽 4.3 秒；api 每 15 秒送 heartbeat。
@@ -60,8 +60,8 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W1-5 字級 | ✅ | 字級偏好放 `TalkProvider`（`textSize`，localStorage `ziwei.talk-text-size`，讀寫 try/catch）；欄頂分頁列右側 `role=radiogroup`「解讀字級：標準／大／特大」。生效用 token 重新指派（可行，沒退回 `--talk-scale`）：`.talk-column` 存 `--fs0-*` 別名、內層 `.talk-scale`（`display: contents`）依 `data-text-size` 整組上移 1／2 階並重宣告 `--text-*-size`。**輸入框刻意固定標準字級**（大字時 placeholder 折行被切，列入 W3-1 審查）。順修 `.ov-prose` 用了不存在的 `--font-size-md` | web 333 → 340（偏好 5 條＋主線加 css-contract ④ 2 條：lg／xl 兩階要宣告 Astryx `astryx.css` 裡全部 12 個 `--font-size-*` 與 14 個 `--text-*-size`）；typecheck 0；匿名 e2e 12 過 2 跳過（新 `a8`：三字級 × 欄寬 320／480／640 無橫向溢出、八格完整、輸入框在視窗內、比例 1.2／1.44、欄外不變）；命盤頁 60.12 → 60.51 KB、CSS 220.70 → 221.15。探針：不寫 localStorage → 偏好那條紅；拿掉 lg 的 `--font-size-base` → a8 紅；（主線）拿掉 xl 的 `--text-supporting-size` → ④ 紅 `missing: [--text-supporting-size]` |
 | W1-6 分隔條 | ✅ | 把手看不出來的原因：Astryx `LayoutPanel resizable` 只管寬度、不畫把手，整頁 separator 原本是 0 個；加 `ResizeHandle`（`isReversed`、名稱「調整解讀欄寬度」、title「拖曳調整寬度，按兩下回到預設」），視覺換成水墨握把 `.talk-grip`（漸層畫、無偽元素）。`Layout height="auto"` 下把手高度是 0，`.talk-resize` 補 `align-self: stretch`。按兩下改成回預設寬（Astryx 預設是收合）。上限 `talkMaxWidth` ＝ max(640, 50vw) 但保留盤 400（矮視窗 600 高的盤邊長）＋左欄 chrome 100，頁寬算到 1920 為止：1280→640、1440→720、1920→960。`autoSaveId` 記寬度與收合 | web 340 → 351（`resize-handle.test.tsx` 11 條）；typecheck 0；完整 e2e（真閘道）18 過 3 跳過，axe 21 畫面違規 0；新 `a9`：靜止看得到、拖到上限盤 ≥ 400、鍵盤、按兩下回預設、離開再回來寬度還在；命盤頁 60.51 → 63.23 KB（ResizeHandle 與手勢程式碼）、CSS 221.32。探針：拿掉 autoSaveId、上限寫死 640、keepBoard 改 9999 各紅在對應條。1280 拖到 640 時時間軸宮名很擠（盤 592 寬），W1-7 看 |
 | W1-7 收尾 | ✅ | DESIGN.md 照成品更新（解讀欄版面、字級、元件、Do's）；畫面巡看補看前幾包未看過的真瀏覽器畫面，抓到「拖到上限時時間軸最後幾宮被裁」並修（`talkMaxWidth` 多保留完整時間軸 704px：1280→528、1440→688）；總覽寫作中墨點改吃 token；push、CUBI 重新部署 | web 351、typecheck 0；完整 e2e（真閘道，修正前）18 過 3 跳過、axe 21 畫面違規 0；修正後匿名 13 過 3 跳過；命盤頁 63.28 KB；巡看：保存列首屏可見、原文收合 320／480 不溢出且收合時 Tab 不到、暗色與特大字級正常；CUBI 部署 `ec39055`（health ready、入口 JS 雜湊與本機 build 相同），對私人網址跑匿名 e2e 13 過 3 跳過；花費第 1 波約 US$0.6（估） |
-| W2-1 手機套用 | 🔄 | sheet 內同一個三層骨架且只有一個捲動容器；收起那一格放保存鈕或兩個分頁；點宮升半高並切到宮位格；螢幕鍵盤不蓋住輸入框 | 320 寬 × 特大字級不溢出；手機 e2e 全過 |
-| W2-2 巡檢與修 | ⬜ | 九種寬度 × 亮暗 × 三字級 × 三頁，加橫向手機，逐張看後派修正包 | 清單逐條關閉；全部組合沒有橫向捲動（寫成匿名 e2e）；axe 違規 0 |
+| W2-1 手機套用 | ✅ | sheet 的捲動區（Astryx BottomSheet 的 role=group，內容不溢出時不捲）當唯一捲動容器，頂（標題與大分頁）sticky top、輸入框 sticky bottom；收起那一格（**76px**，64 放不下 44px 觸控目標）未保存是「保存命盤，請 AI 解讀」、已保存是兩個分頁；點宮升半高＋切宮位格並把詳情捲到頂層下方（`useRevealPalaceDetail` 刪除）；螢幕鍵盤自己量 `visualViewport`（Astryx 的鍵盤處理只在 `height="tall"` 生效）；320 × 特大不溢出。768 寬仍是 sheet 版面，平板要不要兩欄由 W2-2 決定 | web 351 → 353；typecheck 0；完整 e2e（真閘道）20 過 5 跳過、axe 21 畫面違規 0；新 `a10`（390：peek、點宮半高且詳情在可視範圍、單一捲動容器、灌長內容輸入框仍在、鍵盤模擬）、`a11`（320 × 特大）；命盤頁 63.28 → 64.23 KB、CSS 221.51。探針：手機面板多一層捲動 → a10 紅；已保存仍顯示保存鈕 → vitest 紅；（主線）點宮改回捲到頂端 → a10「詳情在 sheet 上緣與輸入框之間」紅。**沒有真機驗證**（鍵盤只用 visualViewport 模擬） |
+| W2-2 巡檢與修 | 🔄 | 九種寬度 × 亮暗 × 三字級 × 三頁，加橫向手機，逐張看後派修正包 | 清單逐條關閉；全部組合沒有橫向捲動（寫成匿名 e2e）；axe 違規 0 |
 | W3-1 審 | ⬜ | 主線載入 `impeccable`（critique、audit、用字）與 `emil-design-eng`（本輪新增的互動與動畫），合併成一張清單 | 清單每條有「採不採、為什麼」 |
 | W3-2 修 | ⬜ | 依清單修；動畫只動 `transform`／`opacity`；用字全站一致 | 基準全過；audit 重跑 P0／P1 為 0 |
 | W3-3 結案 | ⬜ | DESIGN.md 重產、本節收成結案摘要、ROADMAP 標 ✅、最終部署、完整 e2e | 公開網址交給使用者審 |

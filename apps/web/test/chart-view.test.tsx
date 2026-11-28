@@ -1,5 +1,5 @@
-// 命盤頁外殼（P7-W11c，收尾審查第 6 條）：手機（≤ 60rem）點了宮位，解讀 sheet 要從收起升到半高並捲到宮位詳情；
-// 桌機點宮不動版面。sheet 蓋住多高由頁面上的 --sheet-space 表示（收起 64px、半高 50dvh），用它判斷 sheet 在哪一格。
+// 命盤頁外殼（P7-W11c，收尾審查第 6 條）：手機（≤ 60rem）點了宮位，解讀 sheet 要從收起升到半高並切到宮位那一格；
+// 桌機點宮不動版面。sheet 蓋住多高由頁面上的 --sheet-space 表示（收起 76px、半高 50dvh），用它判斷 sheet 在哪一格。
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ChartSession} from '../src/chart-session';
@@ -64,23 +64,20 @@ const sheetSpace = () => (screen.getByRole('heading', {name: '命盤與解讀', 
 const careerCell = () => within(screen.getByRole('figure', {name: /十二宮命盤/})).getByRole('region', {name: /^事業宮/});
 
 describe('命盤頁：手機點宮位', () => {
-  it('sheet 收起時點宮 → 升到半高，並把 sheet 捲到宮位詳情', async () => {
+  // P8 W2-1：不再用 scrollIntoView 捲到詳情（useRevealPalaceDetail 已刪）；宮位本身就是「看解讀」的一格，切過去即是詳情
+  it('sheet 收起時點宮 → 升到半高，解讀欄切到「看解讀＞宮位」並露出那一宮的詳情', async () => {
     narrow = true;
-    const scroll = vi.fn();
-    const orig = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scroll;
-    try {
-      render(<ChartViewScreen />);
-      expect(sheetSpace()).toBe('64px');
-      fireEvent.click(careerCell());
-      expect(sheetSpace()).toBe('50dvh');
-      await act(() => new Promise((ok) => setTimeout(ok, 10)));
-      const detail = document.getElementById('palace-detail-title')!;
-      expect(detail.textContent).toContain('事業宮');
-      expect(scroll.mock.contexts).toContain(detail.closest('section'));
-    } finally {
-      Element.prototype.scrollIntoView = orig;
-    }
+    render(<ChartViewScreen />);
+    expect(sheetSpace()).toBe('76px');
+    // 訪客：收起那一格是「保存命盤，請 AI 解讀」，導向登入
+    expect(screen.getByTestId(TID.talkPeek).getAttribute('data-kind')).toBe('guest');
+    expect(screen.getByTestId(TID.talkPeekSave).getAttribute('href')).toBe('/account');
+    fireEvent.click(careerCell());
+    expect(sheetSpace()).toBe('50dvh');
+    expect(screen.queryByTestId(TID.talkPeek)).toBeNull();
+    await act(() => new Promise((ok) => setTimeout(ok, 10)));
+    expect(screen.getByRole('tab', {name: '宮位'}).getAttribute('aria-selected')).toBe('true');
+    expect(document.getElementById('palace-detail-title')!.textContent).toContain('事業宮');
   });
 
   // P8 W1-2：桌機點宮原本只守「不動版面」；現在新增行為是「解讀欄切到 看解讀＞宮位」，不動 sheet 留白的斷言照留

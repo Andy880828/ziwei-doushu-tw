@@ -48,6 +48,7 @@
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--font-size-lg);
+  white-space: nowrap;
   cursor: pointer;
   transition: color var(--duration-fast) var(--ease-standard);
 }
@@ -249,6 +250,14 @@
   /* 輸入框不跟著放大（固定標準字級）：輸入框是一行高，說明字（placeholder）一折行下半就被切掉；
      「大」19px 起 13 字的說明在 346 寬的欄就放不下（W1-5 實測）。輸入框的字本來就不是閱讀用的 */
   font-size: var(--fs0-base);
+}
+/* 說明字（placeholder）是輸入列裡 position: absolute 的第一個子元素，輸入列只有一行高：折行的下半會懸在輸入框外面被 sheet 切掉
+   （P8 W2-1：320 寬 × 特大實測，13 字的停用說明折成兩行）。改成單行、放不下時省略號；原因另外在欄頂的保存列說了 */
+.talk-composer-bar div:has(> [contenteditable]) > :first-child:not([contenteditable]) {
+  inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .talk-gate {
   display: flex;
@@ -509,6 +518,53 @@
   .chart-talk {
     position: static;
   }
+  /* 手機 sheet 內的三層（P8 W2-1）：頂（.talk-top，chart-page.css 黏在捲動區上緣）／中（面板，撐滿剩下的高度、不自己捲，
+     捲的是 BottomSheet 自己的捲動區）／底（輸入框，黏在捲動區下緣）。欄的最小高度由 ChartViewScreen 的 useFillScroller 設成捲動區的可視高度，
+     內容少時輸入框仍在 sheet 底端；內容多時照常往下長。 */
+  .talk-column {
+    /* 螢幕鍵盤蓋住的高度（ChartViewScreen 的 useKeyboardInset 寫的 --kb-inset）：欄底留同樣高度，最後一則訊息捲得到輸入框上方 */
+    padding-block-end: var(--kb-inset, 0px);
+  }
+  .talk-panel {
+    flex: 1 0 auto;
+  }
+  .talk-composer-bar {
+    position: sticky;
+    inset-block-end: var(--kb-inset, 0px);
+    z-index: 2;
+    padding-block: var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom, 0px));
+    background: var(--color-background-surface, var(--ziwei-paper));
+    border-block-start: 1px solid var(--ziwei-ink-5);
+  }
+  /* 鍵盤開著時底部安全區被鍵盤取代，不再另外留 */
+  .chart-page[data-kb] .talk-composer-bar {
+    padding-block-end: var(--spacing-2);
+  }
+  /* 收起那一格：一個主要按鈕（或兩個分頁）加右側的「展開」，一列。觸控目標至少 44px */
+  .talk-peek {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    min-block-size: var(--spacing-11);
+  }
+  .talk-peek > :first-child {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    /* 平板寬度（≤ 60rem 都是 sheet）不要拉成一條橫跨整個 sheet 的長條 */
+    max-inline-size: 28rem;
+  }
+  /* 主要按鈕與「展開」撐到 44px（Astryx 的 lg 鈕只有 36px，它的 44px 熱區是觸控時才用偽元素補的，量不到） */
+  .talk-peek :is(a, button) {
+    min-block-size: var(--spacing-11);
+  }
+}
+.save-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 /* ---------- 解讀欄字級（P8 W1-5） ----------
@@ -596,12 +652,15 @@
 /* 字級控制：欄頂大分頁右側的三個「字」，由小到大，目前值下一條濃墨線（與分頁同一個選中文法）。字用固定字級（--fs0-*），不跟著放大 */
 .talk-tabbar {
   display: flex;
+  /* 窄欄 × 特大字級放不下「兩個分頁＋字級控制」時，字級控制換到下一列靠右（分頁不折行、不溢出；P8 W2-1，320 寬實測） */
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: stretch;
   border-block-end: 1px solid var(--ziwei-ink-4);
 }
 .talk-tabbar .talk-tabs {
-  flex: 1 1 0;
-  min-inline-size: 0;
+  flex: 1 1 11rem;
+  min-inline-size: min-content;
   border-block-end: 0;
 }
 .talk-textsize {

@@ -587,4 +587,185 @@ test.describe('匿名', () => {
     await expect.poll(now).toBe(start);
     await log.check(info);
   });
+  // ---- P8 W2-1：手機 BottomSheet 套用同一套三層骨架（桌機版見 a7／a8） ----
+  /** 從選擇器對應的元素往上，overflow-y 是 auto／scroll 的祖先（不論現在有沒有真的在捲）；停在 dialog */
+  const scrollAncestors = (page: Page, selector: string): Promise<string[]> =>
+    page.evaluate((sel) => {
+      const out: string[] = [];
+      for (let el = document.querySelector(sel); el && el.tagName !== 'DIALOG'; el = el.parentElement) {
+        const oy = getComputedStyle(el).overflowY;
+        if (oy === 'auto' || oy === 'scroll') out.push(el.getAttribute('role') ?? el.getAttribute('data-testid') ?? el.tagName);
+      }
+      return out;
+    }, selector);
+  const noPageOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  /** 排一張盤、停在手機的收起那一格 */
+  const mobileChart = async (page: Page, size: {width: number; height: number}) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    await expect(page.getByTestId(TID.talkPeek)).toBeVisible();
+  };
+
+  test('a10 手機 sheet 的三層骨架（P8 W2-1）：收起那一格、點宮升半高並切到宮位、唯一的捲動容器、頂與輸入框黏住、螢幕鍵盤', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', '手機專案（觸控、390 寬）；桌機欄見 a7');
+    const log = new ProblemLog(page);
+    await mobileChart(page, {width: 390, height: 844});
+    const peek = page.getByTestId(TID.talkPeek);
+
+    // 收起那一格：匿名＝訪客，主要按鈕導向登入；只掛 PeekBar（沒有分頁面板、輸入框）；整頁不橫向溢出
+    await expect(peek).toHaveAttribute('data-kind', 'guest');
+    await expect(page.getByTestId(TID.talkPeekSave)).toHaveText('保存命盤，請 AI 解讀');
+    await expect(page.getByTestId(TID.talkPeekSave)).toHaveAttribute('href', '/account');
+    await expect(page.getByTestId(TID.talkPanel)).toHaveCount(0);
+    await expect(page.getByTestId(TID.talkComposer)).toHaveCount(0);
+    const pb = (await page.getByTestId(TID.talkPeekSave).boundingBox())!;
+    expect(pb.height, '收起那一格的主要按鈕：觸控目標至少 44px').toBeGreaterThanOrEqual(44);
+    expect(pb.y + pb.height, '主要按鈕在視窗內').toBeLessThanOrEqual(844);
+    expect(await noPageOverflow(page), '收起：整頁橫向溢出').toBeLessThanOrEqual(0);
+    await shot(page, 'a10-peek-390');
+
+    // 點宮：升到半高並切到「看解讀＞宮位」（沒有再用捲動去找詳情）；sheet 上緣約在視窗一半
+    const board = page.getByRole('figure', {name: /十二宮命盤/});
+    await board.getByRole('region', {name: /^事業宮/}).click();
+    await expect(peek).toHaveCount(0);
+    await expect(page.getByRole('tab', {name: '宮位'})).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', {level: 2, name: /^事業宮/})).toBeVisible();
+    // dialog 是整個視窗大的外框，sheet 的上緣以它唯一的捲動區（role=group）的上緣代表
+    const sheetTop = () => page.locator('[role="group"]').first().evaluate((el) => el.getBoundingClientRect().top);
+    await expect.poll(sheetTop).toBeGreaterThan(844 * 0.45);
+    expect(await sheetTop()).toBeLessThan(844 * 0.6);
+    // 詳情標題真的在 sheet 的可視範圍裡（toBeVisible 不管捲動位置；半高只剩約 240px，捲回頂端時詳情在範圍外——W2-1 主線截圖實測）
+    await expect.poll(async () => {
+      const h = (await page.getByRole('heading', {level: 2, name: /^事業宮/}).boundingBox())!;
+      const c = (await page.getByTestId(TID.talkComposer).boundingBox())!;
+      return h.y >= (await sheetTop()) && h.y + h.height <= c.y;
+    }, {message: '點宮後宮位詳情的標題在 sheet 上緣與輸入框之間'}).toBe(true);
+    expect(await noPageOverflow(page), '半高：整頁橫向溢出').toBeLessThanOrEqual(0);
+    await shot(page, 'a10-half-390');
+
+    // 唯一的捲動容器：輸入框往上只有 BottomSheet 的捲動區一個；面板自己不捲；灌長內容後輸入框仍在視窗內、頂（分頁列）仍看得到
+    const composerBox = () => page.getByTestId(TID.talkComposer).boundingBox();
+    expect(await scrollAncestors(page, tid(TID.talkComposer)), '輸入框往上的捲動祖先').toEqual(['group']);
+    for (const panel of ['read', 'ask'] as const) {
+      await page.getByRole('tab', {name: panel === 'read' ? '看解讀' : '問 AI'}).click();
+      const sel = `[data-panel="${panel}"] [data-filler] p`;
+      await page.evaluate((p) => {
+        const el = document.querySelector(`[data-panel="${p}"]`)!;
+        const filler = document.createElement('div');
+        filler.setAttribute('data-filler', '');
+        for (let i = 0; i < 120; i++) filler.appendChild(Object.assign(document.createElement('p'), {textContent: `長內容 ${i}`}));
+        el.appendChild(filler);
+      }, panel);
+      expect(await scrollAncestors(page, sel), `${panel} 面板內的元素往上`).toEqual(['group']);
+      expect(await page.evaluate((p) => getComputedStyle(document.querySelector(`[data-panel="${p}"]`)!).overflowY, panel), `${panel} 面板自己不捲`).toBe('visible');
+      const before = await composerBox();
+      expect(before!.y + before!.height, `${panel}：輸入框在視窗內`).toBeLessThanOrEqual(844);
+      // 捲到底：輸入框位置不變（黏在底）、分頁列仍黏在捲動區上緣
+      await page.evaluate(() => {
+        const sc = document.querySelector('[role="group"]') as HTMLElement;
+        sc.scrollTop = sc.scrollHeight;
+      });
+      expect((await composerBox())!.y, `${panel}：捲到底後輸入框位置`).toBeCloseTo(before!.y, 0);
+      const tabsTop = await page.getByRole('tablist', {name: '解讀欄'}).evaluate((el) => el.getBoundingClientRect().top);
+      expect(tabsTop, `${panel}：捲到底後分頁列仍在 sheet 內可見`).toBeGreaterThan((await sheetTop()) - 1);
+      expect(tabsTop).toBeLessThan(844 / 2 + 100);
+      expect(await noPageOverflow(page), `${panel}：整頁橫向溢出`).toBeLessThanOrEqual(0);
+      if (panel === 'ask') {
+        // 兩個面板共用一個捲動區：捲到頂再「看解讀→問 AI」，切過去捲到底（對話停在最新）
+        await page.evaluate(() => {
+          (document.querySelector('[role="group"]') as HTMLElement).scrollTop = 0;
+        });
+        await page.getByRole('tab', {name: '看解讀'}).click();
+        await page.getByRole('tab', {name: '問 AI'}).click();
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const sc = document.querySelector('[role="group"]') as HTMLElement;
+              return sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+            }),
+          )
+          .toBeLessThan(4);
+      }
+      await page.evaluate(() => document.querySelectorAll('[data-filler]').forEach((e) => e.remove()));
+    }
+
+    // 內容短時 sheet 不捲（欄只撐到捲動區的可視高度，不多出一截），輸入框在 sheet 底端（不浮在中間）
+    await page.getByRole('button', {name: '展開', exact: true}).click();
+    await expect(page.getByRole('button', {name: '收起', exact: true})).toBeVisible();
+    await page.getByRole('tab', {name: '問 AI'}).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const sc = document.querySelector('[role="group"]') as HTMLElement;
+          return sc.scrollHeight - sc.clientHeight;
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+    const cb = (await composerBox())!;
+    expect(cb.y + cb.height, '全高、內容短：輸入框貼近視窗底端').toBeGreaterThan(844 - 40);
+    await shot(page, 'a10-full-390');
+
+    // 螢幕鍵盤（模擬：headless 沒有真鍵盤。把 visualViewport.height 縮小並送 resize，與 Android Chrome 鍵盤蓋住底部時的量測一致）
+    const kb = 300;
+    await page.evaluate((k) => {
+      const vv = window.visualViewport!;
+      Object.defineProperty(vv, 'height', {configurable: true, get: () => window.innerHeight - k});
+      vv.dispatchEvent(new Event('resize'));
+    }, kb);
+    const chartPage = page.getByRole('heading', {name: '命盤與解讀', level: 1}).locator('..');
+    await expect(chartPage).toHaveAttribute('data-kb', 'true');
+    expect(await chartPage.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--kb-inset'))).toBe(`${kb}px`);
+    const kbBox = (await composerBox())!;
+    expect(kbBox.y + kbBox.height, '鍵盤開著：輸入框在鍵盤上緣之上').toBeLessThanOrEqual(844 - kb + 1);
+    expect(kbBox.y, '鍵盤開著：輸入框仍在視窗內').toBeGreaterThan(0);
+    await shot(page, 'a10-keyboard-sim-390');
+    await page.evaluate(() => {
+      const vv = window.visualViewport!;
+      delete (vv as unknown as Record<string, unknown>).height;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    await expect(chartPage).not.toHaveAttribute('data-kb', /.*/);
+    await log.check(info);
+  });
+
+  test('a11 手機 sheet × 特大字級 × 320 寬（P8 W2-1）：八格、保存列、輸入框、分頁列都不溢出', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', '手機專案');
+    const log = new ProblemLog(page);
+    await mobileChart(page, {width: 320, height: 568});
+    await page.getByRole('button', {name: '展開', exact: true}).click();
+    await page.getByRole('button', {name: '展開', exact: true}).click();
+    await expect(page.getByRole('button', {name: '收起', exact: true})).toBeVisible();
+    await page.getByRole('radiogroup', {name: '解讀字級'}).getByRole('radio', {name: '特大', exact: true}).click();
+    await expect(page.getByTestId(TID.talkScale)).toHaveAttribute('data-text-size', 'xl');
+    const dialog = (await page.getByRole('dialog', {name: 'AI 解讀'}).boundingBox())!;
+    const inside = (b: {x: number; width: number}, what: string) => {
+      expect(b.x, `${what}：左緣`).toBeGreaterThanOrEqual(dialog.x - 1);
+      expect(b.x + b.width, `${what}：右緣`).toBeLessThanOrEqual(Math.min(dialog.x + dialog.width, 320) + 1);
+    };
+    const cells = page.getByTestId(TID.overview).getByRole('tab');
+    expect(await cells.count()).toBe(OVERVIEW_SECTIONS.length + 1);
+    for (const c of await cells.all()) {
+      const name = await c.innerText();
+      inside((await c.boundingBox())!, `八格「${name}」`);
+      expect(await c.evaluate((el) => el.scrollWidth - el.clientWidth), `八格「${name}」文字溢出`).toBeLessThanOrEqual(0);
+    }
+    for (const t of await page.getByRole('tablist', {name: '解讀欄'}).getByRole('tab').all()) {
+      const name = await t.innerText();
+      inside((await t.boundingBox())!, `大分頁「${name}」`);
+      expect(await t.evaluate((el) => el.scrollWidth - el.clientWidth), `大分頁「${name}」文字溢出`).toBeLessThanOrEqual(0);
+    }
+    inside((await page.getByRole('radiogroup', {name: '解讀字級'}).boundingBox())!, '字級控制');
+    inside((await page.getByTestId(TID.saveBar).boundingBox())!, '保存列');
+    inside((await page.getByTestId(TID.talkComposer).boundingBox())!, '輸入框');
+    const cb = (await page.getByTestId(TID.talkComposer).boundingBox())!;
+    expect(cb.y + cb.height, '輸入框在視窗內').toBeLessThanOrEqual(568);
+    expect(await noPageOverflow(page), '整頁橫向溢出').toBeLessThanOrEqual(0);
+    expect(await scrollAncestors(page, tid(TID.talkComposer))).toEqual(['group']);
+    await shot(page, 'a11-xl-320');
+    await log.check(info);
+  });
+
 });

@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useState} from 'react';
-import type {ComponentProps, CSSProperties, Dispatch, SetStateAction} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import type {ComponentProps, CSSProperties, Dispatch, RefObject, SetStateAction} from 'react';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
@@ -24,9 +24,10 @@ import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {ChatComposerBar} from '../agent/ChatPanel';
-import {SaveBar, TalkPanel, TalkSection, TalkTabs} from '../agent/TalkSection';
+import {PeekBar, SaveBar, TalkPanel, TalkSection, TalkTabs, scrollerOf} from '../agent/TalkSection';
 import {TalkProvider, useTalk} from '../agent/TalkProvider';
 import {OverviewPanel} from '../overview/OverviewPanel';
+import {sectionPanelId} from '../a2ui/overview';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
 import {useAuth} from '../account/auth';
@@ -95,10 +96,10 @@ const NARROW_QUERY = '(max-width: 60rem)';
 /**
  * 手機 sheet 的三個高度：收起、半高、全高。BottomSheet 的最高一格就是它自己的 height，
  * 所以用「目前這一格」當 height、比它低的當 snapPoints；使用者在範圍內可以拖，要更高時用標題列的按鈕或聚焦輸入框。
- * 收起＝把手（sheet 內容上緣的留白）加「AI 解讀／展開」那一列，不露出半截內容；頁面底部留同樣高度（--sheet-peek），
+ * 收起＝把手（sheet 內容上緣的留白 24px）加 PeekBar 一列（44px 觸控目標＋上下氣），共 76px（W2-1 由 64 加高：64 放不下 44px 的按鈕），不露出半截內容；頁面底部留同樣高度（--sheet-peek），
  * 時間軸捲得到 sheet 上方。全高＝視窗扣掉頁首，頂端停在導覽列下方。
  */
-const SHEET_PEEK = '64px';
+const SHEET_PEEK = '76px';
 const SHEET_HALF = '50%';
 const sheetFull = (navHeight: number): string => `calc(100dvh - ${navHeight}px)`;
 /** 各格 sheet 實際蓋住視窗底部多少（px）。半高的 50% 是對視窗高度算的 */
@@ -133,20 +134,64 @@ function useKeepPalaceAboveSheet(narrow: boolean, stop: number, fullStop: number
 }
 
 /**
- * 手機點了宮位（P7-W11c，收尾審查第 6 條）：sheet 收著時升到半高（ChartView 的 onFocusPalace），並把 sheet 內容捲到宮位詳情。
- * 不這樣做的話，點了宮只有盤上多一個框，詳情藏在收起的 sheet 裡，看起來像沒有反應。已經在半高或全高就不改高度，只捲到詳情。
+ * 螢幕鍵盤（P8 W2-1）：回傳鍵盤蓋住視窗底部多少 px，0＝沒有鍵盤。
+ * 為什麼自己量：Astryx BottomSheet 的鍵盤處理只在 height="tall" 時啟用，這裡的 sheet 高度是自己的三格（字串），那套不會動；
+ * 而 Android Chrome 預設鍵盤只縮 visualViewport、不縮版面視窗（dvh 不變），固定在底部的 sheet 底緣會留在鍵盤後面。
+ * 做法：量 visualViewport，把差額寫進 --kb-inset；輸入框 sticky 的 bottom 與欄底內距吃它，輸入框就停在鍵盤上緣。
+ * 縮放（scale > 1）時 visualViewport 也會變小，乘回 scale 才不會誤判；小於 80px 的差額當成瀏覽器工具列，不是鍵盤。
+ * 瀏覽器若把版面視窗一起縮（interactive-widget=resizes-content 或桌機視窗縮小），innerHeight 與 visualViewport 同步，差額是 0，這裡不動作。
  */
-function useRevealPalaceDetail(nudge: number): void {
+const KEYBOARD_MIN_PX = 80;
+function useKeyboardInset(enabled: boolean): number {
+  const [inset, setInset] = useState(0);
   useEffect(() => {
-    if (nudge === 0) return;
-    // 等 sheet 換到新高度再捲；container: 'nearest' 只捲 sheet 自己，不動整頁（盤的位置由 useKeepPalaceAboveSheet 管）
-    const raf = requestAnimationFrame(() => {
-      const section = document.getElementById('palace-detail-title')?.closest('section');
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      section?.scrollIntoView({block: 'start', behavior: reduce ? 'auto' : 'smooth', container: 'nearest'} as ScrollIntoViewOptions);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [nudge]);
+    const vv = window.visualViewport;
+    if (!enabled || !vv) {
+      setInset(0);
+      return;
+    }
+    const measure = () => {
+      const covered = window.innerHeight - vv.height * vv.scale - vv.offsetTop;
+      setInset(covered >= KEYBOARD_MIN_PX ? Math.round(covered) : 0);
+    };
+    measure();
+    vv.addEventListener('resize', measure);
+    vv.addEventListener('scroll', measure);
+    return () => {
+      vv.removeEventListener('resize', measure);
+      vv.removeEventListener('scroll', measure);
+    };
+  }, [enabled]);
+  return inset;
+}
+
+/**
+ * 手機 sheet 內只有一個捲動容器（BottomSheet 自己的捲動區，實測：內容不溢出時 scrollHeight = clientHeight，不捲）。
+ * 欄要撐滿它：內容少的時候輸入框也停在 sheet 底端，而不是浮在中間。量法＝捲動區可視高度扣掉內容區的上內距（下內距由欄用負 margin 吃掉），
+ * 隨捲動區（sheet 換高度、鍵盤）縮放。只設最小高度，內容多的時候照常往下長、由捲動區捲。
+ */
+function useFillScroller(ref: RefObject<HTMLElement | null>, enabled: boolean): void {
+  useLayoutEffect(() => {
+    const col = ref.current;
+    const sc = enabled && col ? scrollerOf(col.parentElement ?? col) : null;
+    if (!col || !sc) return;
+    const fit = () => {
+      const px = (el: Element | null, prop: 'paddingTop' | 'paddingBottom') => (el ? parseFloat(getComputedStyle(el)[prop]) : 0);
+      const content = sc.firstElementChild;
+      // 內容區的下內距讓欄吃掉（負的 margin）：否則捲到底時輸入框的自然位置比 sticky 的位置高一個內距，會跳一下
+      const padBottom = px(content, 'paddingBottom');
+      col.style.marginBlockEnd = `${-padBottom}px`;
+      col.style.minBlockSize = `${Math.max(0, sc.clientHeight - px(sc, 'paddingTop') - px(sc, 'paddingBottom') - px(content, 'paddingTop'))}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(sc);
+    return () => {
+      ro.disconnect();
+      col.style.minBlockSize = '';
+      col.style.marginBlockEnd = '';
+    };
+  }, [ref, enabled]);
 }
 
 /** 頁首（role=banner）的高度：手機上導覽會折成兩行，高度跟著字級與寬度變。桌機用它算左欄高度（--banner-h），手機用它算 sheet 全高 */
@@ -290,6 +335,8 @@ interface TalkColumnProps {
   detailBranch: BranchId;
   /** 標題列右側的動作：桌機是收起，手機是展開／收起 sheet（同一件事全站只用「展開」「收起」，A0 審計 W4） */
   action?: {label: string; onClick: () => void; testId?: string};
+  /** 手機 sheet：peek＝收起那一格（只畫 PeekBar）；onOpen＝升到半高。桌機不給 */
+  sheet?: {peek: boolean; onOpen: () => void};
 }
 
 /** 盤：使用者點了宮，解讀欄切到「看解讀＞宮位」。只有這條路徑會切；AI 指盤與段標題聚焦都不經過這裡（不搶使用者正在看的分頁） */
@@ -311,26 +358,49 @@ function TalkAwareBoard({onFocusPalace, ...rest}: ComponentProps<typeof ChartBoa
  * 「看解讀」面板是逐項看盤（八格段落格，最後一格「宮位」是聚焦宮位的詳情）；「問 AI」面板是對話。
  * 跨 60rem、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
  */
-function TalkColumn({session, board, setBoard, view, detailBranch, action}: TalkColumnProps) {
-  const {textSize} = useTalk();
-  return (
-    <div className="talk-column">
-      <div className="talk-scale" data-testid={TID.talkScale} data-text-size={textSize}>
-      <div className="talk-head">
-        <Heading level={2} id="talk-heading">
-          AI 解讀
-        </Heading>
-        {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
+function TalkColumn({session, board, setBoard, view, detailBranch, action, sheet}: TalkColumnProps) {
+  const {textSize, palaceSeq} = useTalk();
+  const ref = useRef<HTMLDivElement>(null);
+  const peek = sheet?.peek === true;
+  useFillScroller(ref, sheet !== undefined && !peek);
+  // 手機：每次點宮都把宮位詳情的頂端捲到固定的頂層（標題列與大分頁，sticky）正下方。唯一的捲動容器是 sheet 的捲動區。
+  // 不能只捲回頂端：半高時可視範圍只剩約 240px，頂端是保存列與段落格，詳情在可視範圍外（W2-1 主線截圖實測）。
+  useEffect(() => {
+    if (palaceSeq === 0 || !sheet || peek || !ref.current) return;
+    const sc = scrollerOf(ref.current.parentElement ?? ref.current);
+    const panel = document.getElementById(sectionPanelId('palace'));
+    if (!sc || !panel) return;
+    const top = ref.current.querySelector<HTMLElement>('.talk-top');
+    const covered = top ? top.getBoundingClientRect().bottom - sc.getBoundingClientRect().top : 0;
+    sc.scrollTop += panel.getBoundingClientRect().top - sc.getBoundingClientRect().top - Math.max(0, covered);
+  }, [palaceSeq]);
+  if (sheet && peek && action) {
+    return (
+      <div className="talk-column" data-peek="" ref={ref}>
+        <PeekBar session={session} onOpen={sheet.onOpen} expand={action} />
       </div>
-      <TalkTabs />
-      <SaveBar session={session} />
-      <TalkPanel panel="read">
-        <OverviewPanel session={session} board={board} setBoard={setBoard} palace={<PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />} />
-      </TalkPanel>
-      <TalkPanel panel="ask">
-        <TalkSection session={session} />
-      </TalkPanel>
-      <ChatComposerBar />
+    );
+  }
+  return (
+    <div className="talk-column" ref={ref}>
+      <div className="talk-scale" data-testid={TID.talkScale} data-text-size={textSize}>
+        <div className="talk-top">
+          <div className="talk-head">
+            <Heading level={2} id="talk-heading">
+              AI 解讀
+            </Heading>
+            {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
+          </div>
+          <TalkTabs />
+        </div>
+        <SaveBar session={session} />
+        <TalkPanel panel="read">
+          <OverviewPanel session={session} board={board} setBoard={setBoard} palace={<PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />} />
+        </TalkPanel>
+        <TalkPanel panel="ask">
+          <TalkSection session={session} />
+        </TalkPanel>
+        <ChatComposerBar />
       </div>
     </div>
   );
@@ -360,14 +430,14 @@ function ChartView({session}: {session: ChartSession}) {
   const sheetStops = [SHEET_PEEK, SHEET_HALF, sheetFull(bannerHeight)] as const;
   const fullStop = sheetStops.length - 1;
   useKeepPalaceAboveSheet(narrow, stop, fullStop, detailBranch);
-  const [detailNudge, setDetailNudge] = useState(0);
-  useRevealPalaceDetail(detailNudge);
+  const keyboardInset = useKeyboardInset(narrow);
+  const openHalf = useCallback(() => setStop((i) => (i === 0 ? 1 : i)), []);
+  // 手機點宮：sheet 升到半高；切到「宮位」格由 TalkAwareBoard 的 showPalace 管，捲回頂端由 TalkColumn 管
   const onFocusPalace = (p: PalaceId) => {
     setBoard((s) => focusPalace(s, p));
     if (!narrow) return;
     setSheetOpen(true);
-    setStop((i) => (i === 0 ? 1 : i));
-    setDetailNudge((n) => n + 1);
+    openHalf();
   };
 
   const onSelectLayer = (layer: BoardTimeLayer) => setBoard((s) => selectTimeLayer(s, layer, chart, timeLayers));
@@ -404,7 +474,7 @@ function ChartView({session}: {session: ChartSession}) {
   return (
     // TalkProvider 在桌機欄／手機 sheet 分支之上（P8 W1-1）：分支互換時總覽的生成、對話與草稿不跟著卸載
     <TalkProvider session={session} board={board} setBoard={setBoard}>
-      <div className="page chart-page" data-narrow={narrow || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
+      <div className="page chart-page" data-narrow={narrow || undefined} data-kb={keyboardInset > 0 || undefined} style={{'--sheet-peek': SHEET_PEEK, '--sheet-space': sheetSpace(stop), '--kb-inset': `${keyboardInset}px`, ...(bannerHeight > 0 ? {'--banner-h': `${bannerHeight}px`} : {})} as CSSProperties}>
         <h1 className="visually-hidden">命盤與解讀</h1>
         {narrow ? (
           <>
@@ -419,6 +489,7 @@ function ChartView({session}: {session: ChartSession}) {
                 {...(stop > 0 ? {snapPoints: sheetStops.slice(0, stop)} : {})}
                 padding={4}
               >
+                {/* 輸入框或名稱欄聚焦：升到全高，才不會整個被螢幕鍵盤蓋住（鍵盤在半高 sheet 的位置） */}
                 <div onFocusCapture={(e) => (e.target as HTMLElement).closest('[contenteditable], input, textarea') && setStop(fullStop)}>
                   <TalkColumn
                     session={session}
@@ -427,6 +498,7 @@ function ChartView({session}: {session: ChartSession}) {
                     view={view}
                     detailBranch={detailBranch}
                     action={{label: stop === fullStop ? '收起' : '展開', onClick: () => setStop((i) => (i === fullStop ? 0 : i + 1))}}
+                    sheet={{peek: stop === 0, onOpen: openHalf}}
                   />
                 </div>
               </BottomSheet>

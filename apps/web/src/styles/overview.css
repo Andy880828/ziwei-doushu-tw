@@ -225,7 +225,8 @@
   block-size: 0.6em;
   border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
   background: var(--ziwei-ink-3);
-  animation: ov-breathe var(--duration-slow, 1.6s) var(--ease-in-out, ease-in-out) infinite alternate;
+  /* 寫作中比「問 AI」的墨點（× 5）快一倍多：這裡是「正在寫」，那裡是「有東西在跑」。--ease-in-out 不存在，曾一直落到預設值 */
+  animation: ov-breathe calc(var(--duration-slow) * 2) var(--ease-standard) infinite alternate;
 }
 @keyframes ov-breathe {
   from {

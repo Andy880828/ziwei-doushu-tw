@@ -10,7 +10,7 @@ import type {BaseEvent} from '@ag-ui/core';
 import {A2UI_SURFACE_ACTIVITY_TYPE, DATASET_V4_DISPLAY_NAME, SUMMARY_CARD_CATALOG_ID, toA2uiOperations} from '@ziwei/contracts';
 import type {SourceCardsResponse} from '@ziwei/contracts';
 import {ChatComposerBar, ChatThread, SegmentText, progressText} from '../src/agent/ChatPanel';
-import {TalkGate} from '../src/agent/TalkSection';
+import {SaveBar} from '../src/agent/TalkSection';
 import {chatReducer, emptyChat, latestCardPalaces} from '../src/agent/chat-state';
 import type {ChatAction, ChatState} from '../src/agent/chat-state';
 import {chatFromConversation} from '../src/agent/transcript';
@@ -296,16 +296,42 @@ describe('P6-W9a 對話區', () => {
     for (const name of ['有', '沒有', '略過']) expect((within(group).getByRole('button', {name}) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('訪客：「登入或註冊」是連到 /account 的連結，並說清楚要做什麼', () => {
-    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof TalkGate>[0]['session'];
+  it('保存列（訪客）：「登入或註冊」是連到 /account 的連結，說清楚要做什麼；沒有保存鈕與名稱欄', () => {
+    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof SaveBar>[0]['session'];
     render(
       <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
-        <TalkGate session={session} />
+        <SaveBar session={session} />
       </TalkProvider>,
     );
-    const guest = screen.getByTestId(TID.talkGuest);
+    const bar = screen.getByTestId(TID.saveBar);
+    expect(bar.getAttribute('data-kind')).toBe('guest');
+    const guest = within(bar).getByTestId(TID.talkGuest);
     expect(within(guest).getByRole('link', {name: '登入或註冊'}).getAttribute('href')).toBe('/account');
-    expect(guest.textContent).toContain('保存命盤');
+    expect(guest.textContent).toContain('登入後保存命盤，AI 才能解讀');
+    expect(within(bar).queryByRole('button', {name: '保存命盤'})).toBeNull();
+    expect(within(bar).queryByRole('textbox')).toBeNull();
+  });
+
+  it('保存列：登入狀態還在查只有一句狀態；查不到有重試，且不說可以保存', () => {
+    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof SaveBar>[0]['session'];
+    const prev = authMock.value;
+    const mount = () =>
+      render(
+        <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
+          <SaveBar session={session} />
+        </TalkProvider>,
+      );
+    authMock.value = {...(prev as object), auth: {kind: 'loading'}};
+    const a = mount();
+    expect(screen.getByTestId(TID.saveBar).getAttribute('data-kind')).toBe('loading');
+    expect(screen.queryByRole('button')).toBeNull();
+    a.unmount();
+    authMock.value = {...(prev as object), auth: {kind: 'unavailable'}};
+    mount();
+    expect(screen.getByTestId(TID.saveBar).getAttribute('data-kind')).toBe('unavailable');
+    expect(screen.getByRole('button', {name: '重試'})).toBeTruthy();
+    expect(screen.queryByRole('button', {name: '保存命盤'})).toBeNull();
+    authMock.value = prev;
   });
 });
 

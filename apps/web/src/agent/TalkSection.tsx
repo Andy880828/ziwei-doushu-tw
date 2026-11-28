@@ -1,8 +1,6 @@
 // 命盤頁右側的 AI 解讀區：大分頁（看解讀／問 AI）、兩個分頁面板（欄內唯一的捲動容器），以及「問 AI」面板裡依登入、
 // 保存與對話紀錄的載入狀態決定畫什麼的 TalkSection。
-//   沒登入        → 請先登入（AI 解讀與對話紀錄都掛在保存的命盤上）
-//   登入、沒保存  → 保存這張命盤
-//   已保存        → 對話紀錄載入中／載入失敗／對話（ChatThread）
+// 保存列（SaveBar，欄頂）管「登入、保存」；TalkSection 只管已保存的盤的對話紀錄載入中／載入失敗／對話（ChatThread）。
 // 載入與對話本身都在 TalkProvider（解讀欄之上），這裡只畫，跨 60rem 重掛不重抓、不中斷。
 import {useEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
@@ -24,7 +22,8 @@ import {TID} from '../testids';
 const CHART_NAME_MAX = 60;
 const DEFAULT_CHART_NAME = '我的命盤';
 
-function SaveChart({session, onSaved}: {session: ChartSession; onSaved: () => void}) {
+/** 保存列的名稱欄與按鈕（已登入、命盤還沒保存）：存完 onSaved 先登記「焦點到輸入框」，再換掉 session，保存列隨即消失 */
+function SaveForm({session, onSaved}: {session: ChartSession; onSaved: () => void}) {
   const {setSession} = useChartSession();
   const {replace} = useRouter();
   const [name, setName] = useState(session.nickname.trim() || DEFAULT_CHART_NAME);
@@ -43,8 +42,8 @@ function SaveChart({session, onSaved}: {session: ChartSession; onSaved: () => vo
     else setError('暫時存不進去，請稍後再試。');
   };
   return (
-    <div className="talk-gate">
-      <Text display="block">保存這張命盤後就能請 AI 解讀；對話紀錄跟著命盤保存，可以在帳號頁刪除。</Text>
+    <>
+      <Text display="block">保存這張命盤，AI 就開始解讀。{NEW_ACCOUNT_AI_TEXT}</Text>
       <TextInput
         label="命盤名稱"
         value={name}
@@ -53,7 +52,7 @@ function SaveChart({session, onSaved}: {session: ChartSession; onSaved: () => vo
         onEnter={() => void save()}
       />
       <Button label="保存命盤" variant="primary" isDisabled={name.trim().length === 0} clickAction={save} />
-    </div>
+    </>
   );
 }
 
@@ -79,23 +78,27 @@ function SavedTalk() {
 }
 
 /**
- * 還不能對話時的說明與下一步（訪客：登入；已登入沒保存：保存命盤；登入狀態查不到／還在查）。
- * 放在兩個分頁面板之外、輸入框之上：不論現在在哪個分頁都看得到、按得到（W1-3 會把保存這一段搬到欄頂的 SaveBar）。
- * 已保存的盤沒有這一塊（對話紀錄載入中／失敗在「問 AI」面板裡，TalkSection）。
+ * 保存列（P8 W1-3）：欄頂、大分頁之下、捲動容器之外，不論在哪個分頁都看得到、按得到。「讓 AI 解讀」要做的第一件事只在這裡說一次。
+ *   訪客          → 登入或註冊（帶 talkGuest）
+ *   登入、沒保存  → 名稱欄＋保存命盤
+ *   登入狀態還在查／查不到 → 一句狀態（查不到可重試）；命盤照常可看
+ *   已保存的登入使用者 → 不渲染（對話紀錄載入中／失敗在「問 AI」面板裡，TalkSection）
  */
-export function TalkGate({session}: {session: ChartSession}) {
+export function SaveBar({session}: {session: ChartSession}) {
   const {auth, refresh} = useAuth();
   const {markJustSaved} = useTalk();
   if (auth.kind === 'loading') {
     return (
-      <Text type="supporting" color="secondary" display="block">
-        正在確認登入狀態…
-      </Text>
+      <div className="save-bar" data-testid={TID.saveBar} data-kind="loading">
+        <Text type="supporting" color="secondary" display="block">
+          正在確認登入狀態…
+        </Text>
+      </div>
     );
   }
   if (auth.kind === 'unavailable') {
     return (
-      <div className="talk-gate">
+      <div className="save-bar" data-testid={TID.saveBar} data-kind="unavailable">
         <Text display="block">暫時查不到登入狀態，AI 解讀先不能用；命盤照常可看。</Text>
         <Button label="重試" onClick={refresh} />
       </div>
@@ -103,28 +106,34 @@ export function TalkGate({session}: {session: ChartSession}) {
   }
   if (auth.kind === 'anonymous') {
     return (
-      <div className="talk-gate talk-guest" data-testid={TID.talkGuest}>
-        <p className="talk-guest-text">要讓 AI 解讀這張盤：先登入，再保存命盤。</p>
-        <Link href="/account" className="talk-guest-link">
-          登入或註冊
-        </Link>
+      <div className="save-bar" data-testid={TID.saveBar} data-kind="guest">
+        <div data-testid={TID.talkGuest} className="save-bar-guest">
+          <Text display="block">登入後保存命盤，AI 才能解讀。{NEW_ACCOUNT_AI_TEXT}</Text>
+          <Link href="/account" className="talk-guest-link">
+            登入或註冊
+          </Link>
+        </div>
         <Text type="supporting" color="secondary" display="block">
-          看盤不用登入。{NEW_ACCOUNT_AI_TEXT}
+          看盤不用登入。
         </Text>
       </div>
     );
   }
-  if (session.saved === null) return <SaveChart session={session} onSaved={markJustSaved} />;
-  return null;
+  if (session.saved !== null) return null;
+  return (
+    <div className="save-bar" data-testid={TID.saveBar} data-kind="unsaved">
+      <SaveForm session={session} onSaved={markJustSaved} />
+    </div>
+  );
 }
 
-/** 「問 AI」面板的內容：已保存且已登入的盤才有對話；其餘只留一句指向欄底的說明 */
+/** 「問 AI」面板的內容：已保存且已登入的盤才有對話；其餘不能對話的原因與下一步在欄頂的保存列與輸入框的說明，這裡只留一句空狀態 */
 export function TalkSection({session}: {session: ChartSession}) {
   const {auth} = useAuth();
   if (auth.kind !== 'signed-in' || session.saved === null) {
     return (
       <Text type="supporting" color="secondary" display="block">
-        這張盤還不能問 AI；原因與下一步在下方。
+        對話會出現在這裡。
       </Text>
     );
   }

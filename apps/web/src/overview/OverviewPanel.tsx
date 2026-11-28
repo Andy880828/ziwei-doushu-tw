@@ -3,7 +3,6 @@
 // 狀態（useOverview）在 TalkProvider：這個元件跨 60rem 或手機 sheet 關掉時會卸載，生成中的串流不能跟著被中止。
 import {useRef} from 'react';
 import type {Dispatch, KeyboardEvent, ReactNode, SetStateAction} from 'react';
-import {Link} from '@astryxdesign/core/Link';
 import {OVERVIEW_GENERATED_SECTIONS, OVERVIEW_SECTIONS} from '@ziwei/contracts';
 import {OverviewView} from '../a2ui/OverviewView';
 import {PALACE_TAB_NAME, SECTION_SHORT_NAME, sectionPanelId, sectionTabId} from '../a2ui/overview';
@@ -116,10 +115,10 @@ export function OverviewPanel({session, board, setBoard, palace}: Props) {
   const activeMissing = ov.model !== null && !cells.some((c) => c.id === section && c.hasPanel);
 
   let note: {kind: string; text: string} | null = null;
-  if (signedIn === false) note = {kind: 'guest', text: '登入後，AI 會把每一段寫成白話。'};
-  else if (signedIn === true && saved === null) note = {kind: 'unsaved', text: '保存這張命盤後，AI 會把每一段寫成白話。'};
-  else if (signedIn === true && ov.status === 'ready' && ov.source === 'local') note = {kind: 'local-fallback', text: '白話暫時載不下來，先顯示盤面事實。'};
-  else if (signedIn === true && ov.status === 'ready' && allSkeleton && !ov.running && !ov.autoGenerate && ov.problem === null)
+  // 訪客與未保存的盤沒有 AI 白話可寫：原因與下一步只在欄頂的保存列說（W1-3），這裡不再有 note；
+  // 下面兩則只對「已登入且已保存」才成立，否則會把「還沒保存」誤說成「載不下來／還沒寫」
+  if (signedIn === true && saved !== null && ov.status === 'ready' && ov.source === 'local') note = {kind: 'local-fallback', text: '白話暫時載不下來，先顯示盤面事實。'};
+  else if (signedIn === true && saved !== null && ov.status === 'ready' && allSkeleton && !ov.running && !ov.autoGenerate && ov.problem === null)
     note = {kind: 'no-ai', text: `白話還沒寫：${blocked}`};
 
   return (
@@ -148,11 +147,6 @@ export function OverviewPanel({session, board, setBoard, palace}: Props) {
       {note && (
         <p className="ov-status" data-testid={TID.overviewStatus} data-kind={note.kind}>
           {note.text}
-          {note.kind === 'guest' && (
-            <Link href="/account" data-testid={TID.overviewLogin} className="ov-login">
-              登入或註冊
-            </Link>
-          )}
         </p>
       )}
       {ov.problem && (

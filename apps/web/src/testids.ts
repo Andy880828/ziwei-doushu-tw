@@ -66,8 +66,10 @@ export const TID = {
   talkPending: 'talk-pending',
   /** 只給報讀器的進度（role=status，只報最新一個工具步驟） */
   talkProgress: 'talk-progress',
-  /** 訪客狀態：要先登入或註冊 */
+  /** 訪客狀態：要先登入或註冊（在保存列裡） */
   talkGuest: 'talk-guest',
+  /** 保存列（欄頂）；data-kind = loading｜unavailable｜guest｜unsaved */
+  saveBar: 'save-bar',
   // P7-W2
   timeChildhood: 'time-childhood',
   yearSelect: 'year-select',
@@ -94,7 +96,6 @@ export const TID = {
   overviewRefresh: 'overview-refresh',
   overviewFollowUp: 'overview-follow-up',
   /** 匿名時的登入入口 */
-  overviewLogin: 'overview-login',
   /** 面板層的說明（data-kind：guest／unsaved／no-ai／problem／local-fallback） */
   overviewStatus: 'overview-status',
   // P7-W8（AI 指盤看得見）

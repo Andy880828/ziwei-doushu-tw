@@ -120,11 +120,10 @@ test.describe('匿名', () => {
     // 聚焦移動：下方的宮位說明與三方四正都跟著換
     await expect(page.getByRole('heading', {level: 2, name: new RegExp(`^${movedPalace}`)})).toBeVisible();
     await expect(page.getByTestId(TID.marksCaption)).toContainText(`三方四正：本宮${movedPalace}`);
-    // 下一個 Tab 就離開命盤，先到時間軸的「本命」（不會卡在十二宮之間），再往下是總覽的登入入口（各段標題之後），最後是對話區的「登入或註冊」
+    // 下一個 Tab 就離開命盤，先到時間軸的「本命」（不會卡在十二宮之間），再往下是解讀欄頂保存列的「登入或註冊」
     await page.keyboard.press('Tab');
     await expect(page.getByRole('radio', {name: '本命'})).toBeFocused();
-    await tabUntil(page, page.getByTestId(TID.overviewLogin), 16);
-    await tabUntil(page, page.getByTestId(TID.talkGuest).getByRole('link', {name: '登入或註冊'}), 8);
+    await tabUntil(page, page.getByTestId(TID.talkGuest).getByRole('link', {name: '登入或註冊'}), 24);
     await shot(page, 'a1-chart-keyboard');
     await expectAboutAttribution(page);
     await log.check(info);
@@ -281,12 +280,12 @@ test.describe('匿名', () => {
     await expect(year.getByTestId(TID.overviewRetry)).toHaveCount(0);
     await expect(year.getByTestId(TID.overviewRefresh)).toHaveCount(0);
     await expect(year.getByTestId(TID.overviewPending)).toHaveCount(0);
-    // 匿名：整個總覽沒有生成操作與白話；只有一句「登入後…」與登入入口；追問停用（沒有對話面板）
+    // 匿名：整個總覽沒有生成操作與白話，也不再自己說「登入後…」（登入入口只在欄頂保存列）；追問停用（沒有對話面板）
     await expect(ov.getByTestId(TID.overviewRetry)).toHaveCount(0);
     await expect(ov.getByTestId(TID.overviewRefresh)).toHaveCount(0);
     await expect(ov.getByTestId(TID.overviewKeyword)).toHaveCount(0);
-    await expect(ov.getByTestId(TID.overviewStatus)).toHaveAttribute('data-kind', 'guest');
-    await expect(ov.getByTestId(TID.overviewLogin)).toHaveAttribute('href', '/account');
+    await expect(ov.getByTestId(TID.overviewStatus)).toHaveCount(0);
+    await expect(page.getByTestId(TID.talkGuest).getByRole('link', {name: '登入或註冊'})).toHaveAttribute('href', '/account');
     const followUps = ov.getByTestId(TID.overviewFollowUp);
     expect(await followUps.count()).toBeGreaterThan(0);
     for (const f of await followUps.all()) await expect(f).toBeDisabled();

@@ -24,7 +24,7 @@ import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
 import {ChatComposerBar} from '../agent/ChatPanel';
-import {TalkGate, TalkPanel, TalkSection, TalkTabs} from '../agent/TalkSection';
+import {SaveBar, TalkPanel, TalkSection, TalkTabs} from '../agent/TalkSection';
 import {TalkProvider, useTalk} from '../agent/TalkProvider';
 import {OverviewPanel} from '../overview/OverviewPanel';
 import {SavedChartLoader} from './SavedChartLoader';
@@ -268,13 +268,13 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
         {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
       </div>
       <TalkTabs />
+      <SaveBar session={session} />
       <TalkPanel panel="read">
         <OverviewPanel session={session} board={board} setBoard={setBoard} palace={<PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />} />
       </TalkPanel>
       <TalkPanel panel="ask">
         <TalkSection session={session} />
       </TalkPanel>
-      <TalkGate session={session} />
       <ChatComposerBar />
     </div>
   );

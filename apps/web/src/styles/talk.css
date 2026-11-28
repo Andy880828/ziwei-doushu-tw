@@ -252,15 +252,21 @@
   align-items: flex-start;
   gap: var(--spacing-3);
 }
-.talk-guest {
+/* 保存列（P8 W1-3）：欄頂、大分頁之下，在捲動容器之外；flex: none，高度由內容決定 */
+.save-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-2);
+  padding-block: var(--spacing-3);
+  border-block-end: 1px solid var(--ziwei-ink-4);
 }
-.talk-guest-text {
-  margin: 0;
-  /* 與下一行說明同一級的內文字級（A0 審計 W19：原本 lg 比說明大一截，像標題） */
-  font-size: var(--font-size-base);
-  line-height: 1.7;
-  color: var(--ziwei-ink-1);
+.save-bar-guest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-1) var(--spacing-2);
 }
 /* 該做的事（登入或註冊）是一道濃墨底線，跟追問的底線按鈕同一種手勢 */
 .talk-guest-link {

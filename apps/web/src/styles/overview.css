@@ -86,9 +86,6 @@
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-.ov-login {
-  margin-inline-start: var(--spacing-1);
-}
 .ov-sections {
   display: flex;
   flex-direction: column;

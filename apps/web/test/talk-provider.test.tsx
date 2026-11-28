@@ -58,6 +58,8 @@ interface Call {
   signal: AbortSignal | undefined;
 }
 let calls: Call[] = [];
+/** 非 null 時 POST /charts 回這個狀態碼（保存失敗） */
+let saveFails: number | null = null;
 const count = (pred: (c: Call) => boolean): number => calls.filter(pred).length;
 const isOverviewGet = (c: Call) => c.method === 'GET' && c.url.endsWith(`/charts/${ID}/overview`);
 const isOverviewRun = (c: Call) => c.method === 'POST' && c.url.endsWith(`/charts/${ID}/overview/run`);
@@ -78,6 +80,7 @@ function setNarrow(v: boolean): void {
 beforeEach(() => {
   resetAutoRanForTests();
   calls = [];
+  saveFails = null;
   narrow = true;
   narrowListeners.clear();
   vi.stubGlobal('matchMedia', (q: string) => {
@@ -119,6 +122,7 @@ beforeEach(() => {
     const method = init.method ?? (typeof input === 'string' ? 'GET' : input.method);
     const signal = init.signal ?? (typeof input === 'string' ? undefined : input.signal);
     calls.push({method, url, signal: signal ?? undefined});
+    if (method === 'POST' && url.endsWith('/charts') && saveFails !== null) return json(saveFails, {});
     if (method === 'POST' && url.endsWith('/charts')) return json(201, {chart: {id: ID, name: '測試', profile: CHART.profile, birth: BIRTH}});
     if (url.includes('/charts/compute')) return json(200, raw);
     if (url.endsWith(`/charts/${ID}/overview`)) return json(200, {chartId: ID, asOf: '2026-11-24', operations: SK_OPS, sections: SK_METAS, autoGenerate: true});
@@ -281,5 +285,48 @@ describe('解讀欄版面：分頁與輸入框（P8 W1-2）', () => {
     expect(screen.getByTestId(TID.talkAskDot).getAttribute('data-state')).toBe('running');
     expect(notAborted(isAgentRun)).toEqual([false]);
     expect(within(composerBar()).getByRole('button', {name: '停止'})).toBeTruthy();
+  });
+});
+
+describe('保存列（W1-3）：已登入、命盤還沒保存', () => {
+  const bar = () => screen.queryByTestId(TID.saveBar);
+
+  it('欄頂有一句說明、名稱欄與「保存命盤」；問 AI 面板不再重說，輸入框停用', async () => {
+    renderPage(UNSAVED);
+    const b = await screen.findByTestId(TID.saveBar);
+    expect(b.getAttribute('data-kind')).toBe('unsaved');
+    expect(within(b).getByText(/保存這張命盤，AI 就開始解讀/)).toBeTruthy();
+    expect((within(b).getByRole('textbox', {name: '命盤名稱'}) as HTMLInputElement).value).toBe('測試');
+    expect(within(b).getByRole('button', {name: '保存命盤'})).toBeTruthy();
+    // 只說一次：捲動容器（面板）裡沒有保存鈕、也沒有登入入口；總覽沒有「保存這張命盤後…」那則
+    for (const p of screen.getAllByTestId(TID.talkPanel)) expect(within(p).queryByRole('button', {name: '保存命盤'})).toBeNull();
+    expect(screen.queryByTestId(TID.talkGuest)).toBeNull();
+    expect(screen.queryByTestId(TID.overviewStatus)).toBeNull();
+    expect(composer().getAttribute('contenteditable')).not.toBe('true');
+  });
+
+  it('保存失敗：錯誤顯示在名稱欄，保存列還在、名稱不丟', async () => {
+    saveFails = 500;
+    renderPage(UNSAVED);
+    fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
+    await screen.findByText('暫時存不進去，請稍後再試。');
+    expect(bar()).toBeTruthy();
+    expect((screen.getByRole('textbox', {name: '命盤名稱'}) as HTMLInputElement).value).toBe('測試');
+    expect(window.location.search).toBe('');
+  });
+
+  it('保存成功：保存列消失、焦點到輸入框、總覽開始寫（段落格出現寫作中的墨點）', async () => {
+    renderPage(UNSAVED);
+    fireEvent.click(await screen.findByRole('button', {name: '保存命盤'}));
+    await waitFor(() => expect(bar()).toBeNull());
+    await waitFor(() => expect(composer().contains(document.activeElement) || composer() === document.activeElement).toBe(true));
+    await waitFor(() => expect(count(isOverviewRun)).toBe(1));
+    await waitFor(() => expect(screen.getAllByRole('tab').some((t) => t.getAttribute('data-state') === 'pending')).toBe(true));
+  });
+
+  it('已保存：沒有保存列', async () => {
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(bar()).toBeNull();
   });
 });

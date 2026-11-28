@@ -186,7 +186,7 @@ describe('OverviewPanel', () => {
     const {calls} = stubApi({});
     render(<Harness session={anonSession} />);
     await waitFor(() => expect(screen.getAllByTestId(TID.overviewSection)).toHaveLength(7));
-    expect(screen.getByTestId(TID.overviewLogin)).toBeTruthy();
+    expect(screen.queryByTestId(TID.overviewStatus)).toBeNull(); // 登入入口只在欄頂保存列（SaveBar），總覽不再重說
     expect(calls.some((c) => c.url.includes('/overview'))).toBe(false);
     for (const b of screen.getAllByTestId(TID.overviewFollowUp)) expect((b as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByTestId(TID.overviewFollowUp)).toHaveLength(14);

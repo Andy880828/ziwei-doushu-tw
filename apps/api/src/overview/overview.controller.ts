@@ -29,6 +29,7 @@ import { getChart, type ChartRecord } from "../charts/charts.repo.ts";
 import type { Db } from "../db/pool.ts";
 import { CurrentUser } from "../http/auth.guard.ts";
 import { ApiError, notFound, parseInput } from "../http/errors.ts";
+import { openSse } from "../http/sse.ts";
 import { AGENT_RUNTIME, CHART_COMPUTE, DB, KNOWLEDGE, LOGGER } from "../http/tokens.ts";
 import { ymdString } from "../knowledge/readings.ts";
 import { KNOWLEDGE_UNAVAILABLE, type KnowledgeRuntime, type ReadyKnowledge } from "../knowledge/runtime.ts";
@@ -163,8 +164,7 @@ export class OverviewController {
     const runId = randomUUID();
     const threadId = `overview:${p.chart.id}`;
     const fields = { userId: user.id, chartId: p.chart.id, runId };
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", Connection: "keep-alive" });
-    res.flushHeaders();
+    openSse(res);
     const abort = new AbortController();
     let writes = 0;
     res.on("close", () => {

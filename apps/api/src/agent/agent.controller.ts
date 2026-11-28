@@ -25,6 +25,7 @@ import { findThread, openThread, saveThreadRun, type ThreadRecord } from "../con
 import { withTransaction, type Db } from "../db/pool.ts";
 import { CurrentUser } from "../http/auth.guard.ts";
 import { ApiError, notFound } from "../http/errors.ts";
+import { openSse } from "../http/sse.ts";
 import { AGENT_RUNTIME, DB, KNOWLEDGE, LOGGER } from "../http/tokens.ts";
 import { KNOWLEDGE_UNAVAILABLE, type KnowledgeRuntime, type ReadyKnowledge } from "../knowledge/runtime.ts";
 import type { Logger } from "../logging/logger.ts";
@@ -115,8 +116,7 @@ export class AgentController {
     res: Response,
   ): Promise<void> {
     const fields = { userId: user.id, conversationId: thread.conversationId, runId: input.runId };
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", Connection: "keep-alive" });
-    res.flushHeaders();
+    openSse(res);
 
     const abort = new AbortController();
     let writes = 0;

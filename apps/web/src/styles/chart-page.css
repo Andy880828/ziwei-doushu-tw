@@ -61,9 +61,6 @@
   font-family: var(--ziwei-font-kai);
   letter-spacing: 0.08em;
 }
-.chart-page .talk-body {
-  min-block-size: 0;
-}
 
 /* ---------- 盤上工具列 ---------- */
 .board-tools {
@@ -507,7 +504,11 @@
   .chart-page .chart-talk {
     min-block-size: var(--chart-stage-h);
     max-block-size: var(--chart-stage-h);
-    overflow-y: auto;
+  }
+  /* 欄的高度固定：頂（標題列與分頁）、底（輸入框）取自己的高度，中間的 .talk-panel 吃掉其餘並自己捲（talk.css） */
+  .chart-page .chart-talk > .talk-column {
+    flex: 1 1 0;
+    min-block-size: 0;
   }
 }
 

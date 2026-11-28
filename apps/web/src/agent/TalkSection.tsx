@@ -1,9 +1,11 @@
-// 命盤頁右側的 AI 解讀區：依登入、保存與對話紀錄的載入狀態決定畫什麼。
+// 命盤頁右側的 AI 解讀區：大分頁（看解讀／問 AI）、兩個分頁面板（欄內唯一的捲動容器），以及「問 AI」面板裡依登入、
+// 保存與對話紀錄的載入狀態決定畫什麼的 TalkSection。
 //   沒登入        → 請先登入（AI 解讀與對話紀錄都掛在保存的命盤上）
 //   登入、沒保存  → 保存這張命盤
-//   已保存        → 對話紀錄載入中／載入失敗／對話（ChatPanel）
+//   已保存        → 對話紀錄載入中／載入失敗／對話（ChatThread）
 // 載入與對話本身都在 TalkProvider（解讀欄之上），這裡只畫，跨 60rem 重掛不重抓、不中斷。
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
@@ -13,8 +15,9 @@ import {useAuth} from '../account/auth';
 import type {ChartSession} from '../chart-session';
 import {useChartSession} from '../chart-session';
 import {useRouter} from '../router';
-import {ChatPanel} from './ChatPanel';
-import {useTalk} from './TalkProvider';
+import {ChatThread} from './ChatPanel';
+import {useChat, useTalk} from './TalkProvider';
+import type {TalkTab} from './TalkProvider';
 import {TID} from '../testids';
 
 /** 命盤名稱的上限（apps/api charts.controller.ts 的 nameSchema） */
@@ -72,10 +75,15 @@ function SavedTalk() {
       </div>
     );
   }
-  return <ChatPanel />;
+  return <ChatThread />;
 }
 
-export function TalkSection({session}: {session: ChartSession}) {
+/**
+ * 還不能對話時的說明與下一步（訪客：登入；已登入沒保存：保存命盤；登入狀態查不到／還在查）。
+ * 放在兩個分頁面板之外、輸入框之上：不論現在在哪個分頁都看得到、按得到（W1-3 會把保存這一段搬到欄頂的 SaveBar）。
+ * 已保存的盤沒有這一塊（對話紀錄載入中／失敗在「問 AI」面板裡，TalkSection）。
+ */
+export function TalkGate({session}: {session: ChartSession}) {
   const {auth, refresh} = useAuth();
   const {markJustSaved} = useTalk();
   if (auth.kind === 'loading') {
@@ -107,5 +115,118 @@ export function TalkSection({session}: {session: ChartSession}) {
     );
   }
   if (session.saved === null) return <SaveChart session={session} onSaved={markJustSaved} />;
+  return null;
+}
+
+/** 「問 AI」面板的內容：已保存且已登入的盤才有對話；其餘只留一句指向欄底的說明 */
+export function TalkSection({session}: {session: ChartSession}) {
+  const {auth} = useAuth();
+  if (auth.kind !== 'signed-in' || session.saved === null) {
+    return (
+      <Text type="supporting" color="secondary" display="block">
+        這張盤還不能問 AI；原因與下一步在下方。
+      </Text>
+    );
+  }
   return <SavedTalk />;
+}
+
+/** 兩個分頁面板的 id：分頁的 aria-controls 指向它 */
+const PANEL_ID: Record<TalkTab, string> = {read: 'talk-panel-read', ask: 'talk-panel-ask'};
+
+const TALK_TABS: readonly {id: TalkTab; label: string}[] = [
+  {id: 'read', label: '看解讀'},
+  {id: 'ask', label: '問 AI'},
+];
+
+/**
+ * 大分頁「看解讀｜問 AI」：自己寫的 role=tablist（左右鍵、Home、End 移動並啟用，roving tabindex，aria-controls 指向面板）。
+ * 不用 Astryx 的 TabList：實測 0.7.17：同一份程式用它的 TabList 命盤頁 chunk 是 64.75 KB gzip，自己寫是 60.01（差 4.7），兩個分頁不值這個價錢；
+ * 段落格（OverviewPanel 的 SectionTabs）也是自己寫的同一套行為。
+ * 「問 AI」上的墨點：回答進行中是 running，使用者不在「問 AI」時回答結束是 unread（回到「問 AI」就清掉）。
+ * 墨點是 aria-hidden：報讀器的進度已由對話區的 role=status 報，不在分頁名稱裡多加字。
+ */
+export function TalkTabs() {
+  const {tab, setTab} = useTalk();
+  const {chat, unread} = useChat();
+  const refs = useRef(new Map<TalkTab, HTMLButtonElement>());
+  const phase = chat?.state.phase;
+  const dot = phase === 'running' || phase === 'cancelling' ? 'running' : unread ? 'unread' : null;
+  const go = (index: number) => {
+    const to = TALK_TABS[(index + TALK_TABS.length) % TALK_TABS.length]!;
+    setTab(to.id);
+    refs.current.get(to.id)?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent, index: number) => {
+    const target = e.key === 'ArrowRight' ? index + 1 : e.key === 'ArrowLeft' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TALK_TABS.length - 1 : null;
+    if (target === null) return;
+    e.preventDefault();
+    go(target);
+  };
+  return (
+    <div className="talk-tabs" role="tablist" aria-label="解讀欄">
+      {TALK_TABS.map((t, i) => (
+        <button
+          key={t.id}
+          ref={(el) => {
+            if (el) refs.current.set(t.id, el);
+            else refs.current.delete(t.id);
+          }}
+          type="button"
+          role="tab"
+          className="talk-tab"
+          aria-selected={t.id === tab}
+          aria-controls={PANEL_ID[t.id]}
+          tabIndex={t.id === tab ? 0 : -1}
+          onClick={() => setTab(t.id)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          {t.label}
+          {t.id === 'ask' && dot && <span className="talk-ask-dot" data-testid={TID.talkAskDot} data-state={dot} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 分頁面板：欄內唯一的捲動容器（桌機由 talk.css 給高度與 overflow-y；手機 sheet 自己捲，這裡不捲）。
+ * 兩個面板都一直掛著，非目前分頁只加 hidden：對話串流中切去「看解讀」不會斷，各自的捲動位置也留著。
+ * 「問 AI」面板負責「新內容進來捲到底；使用者往上捲在看舊內容時不搶」，以及從「看解讀」送出問題後捲到底。
+ */
+export function TalkPanel({panel, children}: {panel: TalkTab; children: ReactNode}) {
+  const {tab, askSeq} = useTalk();
+  const {chat} = useChat();
+  const ref = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const items = chat?.state.items;
+  const follow = panel === 'ask' && tab === 'ask';
+  useEffect(() => {
+    const el = ref.current;
+    if (follow && el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [follow, items]);
+  useEffect(() => {
+    const el = ref.current;
+    if (panel !== 'ask' || askSeq === 0 || !el) return;
+    pinned.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, [panel, askSeq]);
+  return (
+    <div
+      className="talk-panel"
+      id={PANEL_ID[panel]}
+      role="tabpanel"
+      aria-label={panel === 'read' ? '看解讀' : '問 AI'}
+      data-testid={TID.talkPanel}
+      data-panel={panel}
+      hidden={tab !== panel}
+      ref={ref}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        if (panel === 'ask') pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+      }}
+    >
+      {children}
+    </div>
+  );
 }

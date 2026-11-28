@@ -40,6 +40,18 @@ function astryxPseudo(css: string): string[] {
   return rulesOf(css).flatMap((r) => r.selectors.filter((s) => ASTRYX_PSEUDO.test(s)));
 }
 
+/**
+ * ③ 解讀欄內捲動的規則：欄內唯一的捲動容器是 .talk-panel（P8 W1-2）。欄、對話紀錄、總覽、卡片自己再捲動，
+ * 就會出現兩條捲動條、或輸入框被捲走（舊的 .chart-talk 與 .talk-log 就是）。
+ * 靠選擇器的名字認「欄內」：.chart-talk、.talk-*、.ov-*、.card-*、.summary-card、.palace-detail 開頭的 class。
+ */
+const COLUMN_SELECTOR = /\.(chart-talk|talk-[\w-]+|ov-[\w-]+|card-[\w-]+|summary-card|palace-detail)\b/;
+function columnScrollers(css: string): string[] {
+  return rulesOf(css)
+    .filter((r) => SCROLLS.test(r.body))
+    .flatMap((r) => r.selectors.filter((sel) => COLUMN_SELECTOR.test(sel) && !/\.talk-panel\b/.test(sel)));
+}
+
 const files = readdirSync(STYLES).filter((f) => f.endsWith('.css'));
 
 describe('CSS 守門：偵測規則本身（正反例）', () => {
@@ -59,16 +71,31 @@ describe('CSS 守門：偵測規則本身（正反例）', () => {
   });
 });
 
+describe('CSS 守門：解讀欄單一捲動容器（偵測規則的正反例）', () => {
+  it('③ 抓得到欄內其他元素的捲動（含 @media 裡、簡寫），.talk-panel 與欄外的不報', () => {
+    expect(columnScrollers('.chart-page .chart-talk { overflow-y: auto; }\n.talk-log { max-block-size: 60vh; overflow-y: auto; }\n@media (x) { .ov-sections { overflow: hidden auto; } }')).toEqual(['.chart-page .chart-talk', '.talk-log', '.ov-sections']);
+    expect(columnScrollers('@media (x) { .talk-panel { overflow-y: auto; } }\n.shell-nav { overflow-x: auto; }\n.talk-log { overflow: hidden; }')).toEqual([]);
+  });
+});
+
 describe('CSS 守門：apps/web/src/styles', () => {
   it('掃得到檔案與捲動容器（空跑防護）', () => {
     expect(files.length).toBeGreaterThanOrEqual(8);
     const scrollers = files.flatMap((f) => rulesOf(readFileSync(join(STYLES, f), 'utf8')).filter((r) => SCROLLS.test(r.body)));
-    expect(scrollers.length).toBeGreaterThanOrEqual(4);
+    expect(scrollers.length).toBeGreaterThanOrEqual(3);
   });
 
   it('① 捲動容器都是定位元素', () => {
     const found = files.flatMap((f) => unpositionedScrollers(readFileSync(join(STYLES, f), 'utf8')).map((s) => `${f}: ${s}`));
     expect(found).toEqual([]);
+  });
+
+  it('③ 解讀欄裡只有 .talk-panel 會捲動（欄、對話紀錄、總覽、卡片都不捲）', () => {
+    const found = files.flatMap((f) => columnScrollers(readFileSync(join(STYLES, f), 'utf8')).map((sel) => `${f}: ${sel}`));
+    expect(found).toEqual([]);
+    // 空跑防護：.talk-panel 的捲動規則真的在（改名或搬走時這條會紅，而不是 ③ 靜默變成什麼都沒掃）
+    const panel = files.flatMap((f) => rulesOf(readFileSync(join(STYLES, f), 'utf8'))).filter((r) => r.selectors.includes('.talk-panel') && SCROLLS.test(r.body));
+    expect(panel.length).toBe(1);
   });
 
   it('② 沒有替 Astryx 元件寫 ::after／::before', () => {

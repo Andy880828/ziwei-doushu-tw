@@ -15,6 +15,72 @@
   letter-spacing: 0.08em;
   color: var(--ziwei-ink-1);
 }
+/* 段落格（P8 W1-2）：兩排四格，只有字，選中的一格下一條 3px 濃墨線（本系統「選中」的文法）。
+   四欄等寬、minmax(0, 1fr)：欄再窄、字級再大，八格都在欄內，不橫向捲動。
+   狀態用形狀表達（顏色不是唯一訊號）：寫作中＝呼吸的實心點、失敗＝空心圈、過期＝短橫線。 */
+.ov-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block-end: 1px solid var(--ziwei-ink-5);
+}
+.ov-tab {
+  position: relative;
+  padding: var(--spacing-2) var(--spacing-1);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--ziwei-font-kai);
+  font-size: var(--font-size-base);
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.ov-tab:hover {
+  color: var(--ziwei-ink-1);
+}
+.ov-tab[aria-selected='true'] {
+  color: var(--ziwei-ink-1);
+  font-weight: var(--font-weight-bold);
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.ov-tab:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: -2px;
+}
+.ov-tab[data-state='pending']::after,
+.ov-tab[data-state='failed']::after,
+.ov-tab[data-state='stale']::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: var(--spacing-1);
+  background: var(--ziwei-ink-1);
+}
+.ov-tab[data-state='pending']::after {
+  inline-size: var(--spacing-1-5);
+  block-size: var(--spacing-1-5);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  animation: talk-ink-breathe calc(var(--duration-slow) * 5) var(--ease-standard) infinite alternate;
+}
+.ov-tab[data-state='failed']::after {
+  inline-size: var(--spacing-1-5);
+  block-size: var(--spacing-1-5);
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ziwei-ink-1);
+}
+.ov-tab[data-state='stale']::after {
+  inline-size: var(--spacing-2);
+  block-size: 1.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-tab[data-state='pending']::after {
+    animation: none;
+    opacity: 0.6;
+  }
+}
 .ov-status {
   margin: 0;
   font-size: var(--text-supporting-size);

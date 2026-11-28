@@ -108,6 +108,13 @@ export const TID = {
   // P7-W9b（操作）
   /** 排盤表單頂端「有 N 欄要補」（role=status；data-count＝要處理的欄數） */
   formErrorSummary: 'form-error-summary',
+  // P8-W1-2（解讀欄版面）
+  /** 欄底固定的輸入框列（輸入框不在 talkChat 裡：對話紀錄與輸入框分屬「問 AI」面板與欄底） */
+  talkComposer: 'talk-composer',
+  /** 解讀欄的分頁面板，也是欄內唯一的捲動容器（data-panel：read／ask） */
+  talkPanel: 'talk-panel',
+  /** 「問 AI」分頁上的墨點（data-state：running 回答進行中／unread 有沒看過的新回答）；沒有狀態時不畫 */
+  talkAskDot: 'talk-ask-dot',
   // 管理頁
   /** 使用者清單的一列（data-username；data-status：active／disabled；data-ai：approved／not-approved） */
   adminRow: 'admin-row',

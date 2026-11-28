@@ -1,7 +1,7 @@
 // 守門：/about 是全站唯一放聲明與來源標註的畫面；外殼每一頁都有通往它的連結。
 // 文字取自 src/legal.ts（單一決定點），本檔不寫第二份字串。
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {App} from '../src/App';
 import {AuthProvider} from '../src/account/auth';
 import {ChartSessionProvider} from '../src/chart-session';
@@ -136,6 +136,10 @@ describe('外殼', () => {
 });
 
 describe('命盤頁的空狀態（P7-W9b，A0 審計 O11）', () => {
+  // 命盤頁是延遲載入的 chunk：全量平行跑時冷轉譯它會超過 findBy 預設的 1 秒（2026-11-28 全量跑多次偶發紅）。
+  // 先把模組載好，這兩條量的是畫面行為，不是模組轉譯的時間。
+  beforeAll(() => import('../src/screens/ChartViewScreen'), 30_000);
+
   it('匿名：「去排盤」是連到排盤頁的按鈕；沒有多出的「我的命盤」（只有導覽列那一個）', async () => {
     stubSession(null);
     renderApp('/chart');

@@ -48,7 +48,7 @@ const OVERVIEW_RUN = /\/api\/charts\/[^/]+\/overview\/run$/;
 /** 帳號頁顯示的「還沒開通」那一句（QUOTA_STATUS_TEXT['not-approved']，b 開頭從畫面讀到；web 的 api 模組在 node 裡載不起來，不直接 import） */
 let notApprovedText = '';
 
-const composer = (page: Page) => page.getByTestId(TID.talkChat).locator('[contenteditable]');
+const composer = (page: Page) => page.getByTestId(TID.talkComposer).locator('[contenteditable]');
 
 async function ask(page: Page, question: string): Promise<void> {
   await composer(page).click();
@@ -272,7 +272,7 @@ test('d 回答到一半按停止：畫面顯示「已取消」，不顯示成錯
   await expect(answer).toHaveAttribute('data-status', 'streaming');
   await shot(page, 'd-streaming');
   // 停止按鈕只在回答進行中出現
-  await page.getByTestId(TID.talkChat).getByRole('button', {name: /停止|Stop/i}).click();
+  await page.getByTestId(TID.talkComposer).getByRole('button', {name: /停止|Stop/i}).click();
   await expect(answer).toHaveAttribute('data-status', 'cancelled');
   await expect(answer).toContainText('已取消');
   // 不是錯誤：沒有錯誤橫幅、沒有「這一輪沒有完成」

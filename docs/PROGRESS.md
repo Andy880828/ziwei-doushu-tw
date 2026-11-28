@@ -3,15 +3,15 @@
 > **新 session 從這裡開始。**
 > 要做什麼 → PRD.md｜怎麼做 → ARCHITECTURE.md｜接下來 → ROADMAP.md｜前端長相 → `apps/web/DESIGN.md`
 
-**最後更新：2026-11-28（P8 W1-1 完成，W1-2 進行中）**
+**最後更新：2026-11-28（P8 W1-1、W1-2 完成）**
 
 ## §0 接手速覽
 
-- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1 ✅（2026-11-28），W1-2（版面）已派工、在 worktree 實作中**；W1-2 之後 W1-3～W1-6 可平行（檔案不重疊才平行）。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
+- **交接狀態**：P0–P7 完成；使用者 2026-11-28 審過 P7。**P8 第 0 波 ✅（W0-1～W0-5）**：repo 公開在 GitHub（`origin`，main 已推到最新）；`https://ziwei.chlinandy.com` 經 Cloudflare Tunnel＋Access 上線（CUBI `~/services/ziwei-doushu-tw`，homelab 照「接入應用」契約接入，倪師層 on），管理員 `ziwei`，管理頁 `/admin`。第 0 波追加了 Access 過期提示與管理頁。**第 1 波進行中：W1-1、W1-2 ✅（2026-11-28），下一步 W1-3～W1-6**（可平行，但都會動 `TalkSection.tsx`／`talk.css`，檔案重疊就依序做）。W1-2 留給 W1-3 的過渡：訪客／保存那塊（`TalkGate`）暫在面板外、輸入框之上，「問 AI」面板裡有一句「原因與下一步在下方」，總覽也還有訪客 note——W1-3 的 SaveBar 一次收掉。完整規格 `git log --grep "P8 派工單" --format=%B -1` 的對應段。解讀欄狀態都在 `apps/web/src/agent/TalkProvider.tsx`（`useTalk()`／`useChat()`），新的狀態放進那裡、不要放回欄內元件。
 - **目前驗證基準（P8 第 0 波結案）**：
-  - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 317（W1-1 後；about 有一條偶發失敗，見待辦）；`pnpm typecheck` 0。
-  - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 10/10（最後一次在管理頁上線後）。一次完整 e2e 約 US$0.24。
-  - web 建置 gzip：入口 118.73 KB、管理頁 3.57（延遲載入）；其餘 chunk 沿用 P7（命盤頁 58.13、排盤頁 59.08、CSS 220.31）。**實際傳輸**（api 送預壓縮檔）：首屏 CSS br 103,870 B、入口 JS br 100,106 B（W0-4 實量，與 P7 逐位元組相同）。
+  - `pnpm exec vitest run packages apps/api` 881 過 9 跳過（整合測試要開發庫：`docker compose -f docker-compose.yml up -d --wait`，127.0.0.1:54330）；`pnpm exec vitest run pipelines` 13 檔 160；`pnpm --filter @ziwei/web test` 324（W1-2 後，連跑 3 次全過）；`pnpm typecheck` 0。
+  - e2e（`pnpm e2e`，`E2E_ADMIN_USER=e2eadmin2`、`E2E_ADMIN_PASSWORD_FILE=data/derived/e2e/admin-password.txt`，對本機部署 `http://127.0.0.1:8080`）：W0-4 15/15（分兩次跑齊），axe 21 畫面違規 0；匿名 `pnpm --filter @ziwei/web exec playwright test anonymous` 11 過 1 跳過（W1-2 新增 `a7`，手機專案跳過）；W1-2 後 `account-ai` 4/4、`ni-layer` 1/1。一次完整 e2e 約 US$0.24。
+  - web 建置 gzip：入口 118.73 KB、管理頁 3.57（延遲載入）；命盤頁 60.01（W1-2 後）、CSS 220.64；排盤頁沿用 P7 的 59.08。**實際傳輸**（api 送預壓縮檔）：首屏 CSS br 103,870 B、入口 JS br 100,106 B（W0-4 實量，與 P7 逐位元組相同）。
   - SSE 最長靜默（W0-4 實量）：對話 2.6 秒、總覽 4.3 秒；api 每 15 秒送 heartbeat。
   - 引擎、知識圖譜：P8 沒動，沿用 P6（全量差分不一致 0；`kg:check` 全部相等，圖譜 `4ac31193…`）。
 - **部署**：本機 `pnpm deploy:local:up`（只有 postgres／migrate／api，api 兼送前端）。正式機在 CUBI 跑 `~/services/ziwei-doushu-tw/deploy/cubi/deploy.sh`（先 push 再跑，它會 `git pull --ff-only`）；homelab 那邊的改動交給 homelab 的 Claude session（使用者開著 Remote Control 時，用 ListAgents 找它），不自己改 `/opt/homelab`。每一波結束：PROGRESS 該列寫數字、push、CUBI 重新部署。
@@ -31,7 +31,6 @@
 | 帳號選單 aria-haspopup | 延遲載入前的佔位鈕是 `menu`，載入後 Astryx 的 DropdownMenu 給 `dialog`（選單本身是 role=menu） | 下次動 `src/shell/AccountEntry.tsx`，或報讀器實測時聽到「對話框」 |
 | 設計系統的小不一致 | P7 DESIGN.md 改寫時記下 6 處：頁首「關於」目前頁是細底線（主導覽是 3px 墨線）；時間軸選中段圓角 10／8px（超出筆畫收邊 0–3px）；目前大限的點是正圓；總覽等待墨點寫死 1.6s；`--ziwei-on-shell*` 仍有消費端；胭脂同時是「忌」與錯誤色（文件已寫明錯誤色不進盤） | 下次動頁首、時間軸或總覽的樣式時順手收；或使用者審畫面時指出 |
 | 保存後總覽被中止重跑 | 2026-11-28 CUBI 實測：保存後約 4 秒前端斷線（api log「前端斷線，中止總覽生成」），接著總覽從頭重跑。W1-1 用假 api＋headless Chromium 重現：單純保存不會中止；保存後**跨 60rem 或關掉手機 sheet** 才會（狀態在欄裡、欄卸載就 abort）。W1-1 已修並有測試守。「從頭重跑」那一半與 CUBI 當時的動作未重現 | 第 1 波部署到 CUBI 後保存一張盤：api log 仍出現這則中止，就重開調查 |
-| about.test 偶發失敗 | 「匿名：去排盤…」在全量 `vitest run` 時偶爾紅（等延遲載入的命盤頁超過 `findBy` 預設 1 秒），單獨跑都過；2026-11-28 主線基準 313/314、W1-1 後 317/317 | 連續兩次全量跑紅同一條，就把那條的等待改成明確逾時或預載 chunk |
 | fx 真機流暢度 | 只證明閒置時 rAF 為 0 | 使用者在真機或手機上看過落墨 |
 
 ## P8 派工單（2026-11-28，待派工）
@@ -54,7 +53,7 @@ Fable 寫、Opus 主線派工（作法同 P7：子 agent 在 worktree 實作，�
 | W0-4 單一服務化與部署設定 | ✅ | api 兼送預壓縮靜態檔與 `/api`、移除自帶 Caddy、`compose.cubi.yml` 與 CUBI 腳本（A）；非 superuser 跑 migration、SSE heartbeat（B，`http/sse.ts`）。規格 `git log --grep "W0-4 改版"`，過程見 A、B 兩筆 commit | 881 過 9 跳過、web 296、typecheck 0；br 傳輸 CSS 103,870／JS 100,106 B 與 P7 相同；完整 e2e 15/15（分兩次）、axe 違規 0、匿名 10/10；偽造 XFF 無效；SSE 最長靜默 2.6／4.3 秒；探針 4 支皆紅在對處 |
 | W0-5 CUBI 上線 | ✅ | 2026-11-28 進度：homelab 照接入契約套用（app-ziwei 10.123.0.0/24、兩個 Caddy 區塊、硬規則 3、備份）；postgres17 限權角色與 LiteLLM 金鑰（sonnet、US$10／30d）由 homelab session 直接寫入 ziwei 的 .env；`deploy.sh` 通過；已驗：`.home` 首頁／health／匿名排盤、偽造 Host（區網 80／443、tailnet、app-ziwei 內）全擋、重啟自回、pg_dump 可讀、無 Access 302。追加兩項：Access 過期提示（`22061de`）、管理頁 `/admin`（`3abcbc0`）。完整規格同上方派工單 | 沒過 Access 的請求被導去登入；偽造 Host 繞不過；api 看到的是真實來源 IP、偽造 XFF 無效；經公開網址的串流沒有 524；重啟後自己回來；備份可讀；Access 過期時畫面有明確提示 |
 | W1-1 狀態上提 | ✅ | `agent/TalkProvider.tsx`（總覽、對話紀錄載入、分頁）內含 `ChatScope`（對話、草稿、`ask`），掛在桌機／手機分支之上；`ChatPanel` 拆成 `ChatThread`＋`ChatComposerBar`；`ask-bridge` 刪除；`useAgentChat` 換 thread 改在 render 中重設、不靠 key。段落格與字級只留型別（沒有消費端，W1-2／W1-5 再放進狀態）。畫面、CSS、testid 不變 | web 314 → 317（新 `talk-provider.test.tsx` 3 支；`overview` 追問那條改成驗真的對話紀錄、完全相等）；typecheck 0；匿名 e2e 10/10；命盤頁 chunk 58.24 → 58.50 KB、入口 118.73 不變。探針（主線重打）：provider 移進 `TalkColumn`，新測試紅在 `:207`（紀錄不見）與 `:238`（總覽被 abort） |
-| W1-2 版面 | 🔄 | 三層 flex（頂：分頁與工具｜中：唯一捲動容器｜底：輸入框）；大分頁、兩排八格段落格（鍵盤可走、帶段落狀態）；送出問題自動切到「問 AI」；點宮切到宮位格 | 輸入框的祖先鏈上可捲動元素只有面板一個；長對話不撐高整頁；八格在 340px 欄寬與三種字級下都完整可見；`account-ai` e2e 全過 |
+| W1-2 版面 | ✅ | 欄改三層 flex：標題＋大分頁／`.talk-panel`（欄內唯一捲動容器，兩面板都掛著、非目前的 `hidden`）／`ChatComposerBar`；大分頁與段落格都自己寫 `role=tablist`（Astryx TabList 實測讓命盤頁 chunk 多 4.7 KB）；段落格狀態進 provider；點宮切宮位格；在看解讀送出切到「問 AI」並捲到底；「問 AI」墨點（進行中／未讀）；停用時 placeholder 寫原因。手機 sheet 的長對話捲動留給 W2-1 | web 317 → 324；typecheck 0；匿名 e2e 11 過 1 跳過（新 `a7`：八格在 1280／欄寬 340 不溢出、方向鍵、點宮、輸入框往上 0 個可捲動祖先、整頁高度不變）；`account-ai` 4/4、`ni-layer` 1/1；`css-contract` 新增 ③「欄內只有 `.talk-panel` 捲動」，空跑門檻 4 → 3（少了 `.chart-talk`、`.talk-log` 兩個，多 `.talk-panel` 一個）；命盤頁 58.50 → 60.01 KB、CSS 220.36 → 220.64。探針：加回 `.talk-log` 的捲動 → ③ 紅在 `talk.css: .talk-log`；拿掉 `.talk-panel` 的捲動 → `a7` 紅在面板那條。順帶修 `about.test` 偶發失敗（預載命盤頁 chunk） |
 | W1-3 保存列 | ⬜ | `SaveBar` 在欄頂、捲動容器之外；訪客版是登入入口；刪掉總覽與對話區重複的說明 | 訪客／未保存／已保存三態測試；1280×800 首屏不捲動就看得到保存鈕 |
 | W1-4 原文收合 | ⬜ | 每段引文預設收合，那一行寫則數、來源名稱與授權短標（取 `@ziwei/contracts`）；可行的話展開時才取原文 | 預設收合、收合行有來源與授權、展開後每則仍有標示、鍵盤可展開 |
 | W1-5 字級 | ⬜ | `useTalkTextSize`（照 `color-mode.ts`）；欄頂三階控制；先做 token 重新指派的探針，不行就退回 `--talk-scale` | 重新整理後還在、localStorage 丟例外時照常；三字級 × 欄寬 320／480／640 無橫向溢出 |

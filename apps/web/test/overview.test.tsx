@@ -76,7 +76,7 @@ function stubApi(r: Routes): {calls: {method: string; url: string; body: unknown
 
 /** withAsk：在總覽外再包一層有 thread 的 ChatScope（等於對話面板可用），onItems 收到那個對話的紀錄 */
 function Harness({session, withAsk}: {session: ChartSession; withAsk?: ((items: readonly ChatItem[]) => void) | undefined}) {
-  const panel = <OverviewPanel session={session} board={defaultBoardState(CHART)} setBoard={() => {}} />;
+  const panel = <OverviewPanel session={session} board={defaultBoardState(CHART)} setBoard={() => {}} palace={null} />;
   return (
     <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
       {withAsk ? (
@@ -246,6 +246,7 @@ describe('OverviewPanel', () => {
     stubApi({get: () => json(200, {chartId: 'c', asOf: '2026-11-24', operations: ops, sections: metas, autoGenerate: false})});
     render(<Harness session={savedSession} />);
     await waitFor(() => expect(screen.getAllByTestId(TID.overviewSection)).toHaveLength(7));
+    fireEvent.click(screen.getByRole('tab', {name: '流年'}));
     const year = screen.getAllByTestId(TID.overviewSection).find((s) => s.getAttribute('data-section') === 'year')!;
     expect(year.getAttribute('data-state')).toBe('skeleton');
     expect(within(year).queryByTestId(TID.overviewRetry)).toBeNull();

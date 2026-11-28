@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import type {CSSProperties, Dispatch, SetStateAction} from 'react';
+import type {ComponentProps, CSSProperties, Dispatch, SetStateAction} from 'react';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
@@ -23,8 +23,9 @@ import type {ChartSession} from '../chart-session';
 import type {ChartDto, TimeLayersDto} from '@ziwei/contracts';
 import type {LayerView} from '../chart/time-layers';
 import {useChartSession} from '../chart-session';
-import {TalkSection} from '../agent/TalkSection';
-import {TalkProvider} from '../agent/TalkProvider';
+import {ChatComposerBar} from '../agent/ChatPanel';
+import {TalkGate, TalkPanel, TalkSection, TalkTabs} from '../agent/TalkSection';
+import {TalkProvider, useTalk} from '../agent/TalkProvider';
 import {OverviewPanel} from '../overview/OverviewPanel';
 import {SavedChartLoader} from './SavedChartLoader';
 import {useRouter} from '../router';
@@ -238,8 +239,23 @@ interface TalkColumnProps {
   action?: {label: string; onClick: () => void; testId?: string};
 }
 
+/** 盤：使用者點了宮，解讀欄切到「看解讀＞宮位」。只有這條路徑會切；AI 指盤與段標題聚焦都不經過這裡（不搶使用者正在看的分頁） */
+function TalkAwareBoard({onFocusPalace, ...rest}: ComponentProps<typeof ChartBoard>) {
+  const {showPalace} = useTalk();
+  return (
+    <ChartBoard
+      {...rest}
+      onFocusPalace={(p) => {
+        onFocusPalace?.(p);
+        showPalace();
+      }}
+    />
+  );
+}
+
 /**
- * 解讀欄的內容：頂部是聚焦宮位的詳情（窄盤隱藏雜曜時它是唯一的完整清單），其下是對話。
+ * 解讀欄（P8 W1-2）：直向三層——頂（標題列與大分頁）／中（目前分頁的面板，欄內唯一的捲動容器）／底（輸入框，永遠看得到）。
+ * 「看解讀」面板是逐項看盤（八格段落格，最後一格「宮位」是聚焦宮位的詳情）；「問 AI」面板是對話。
  * 跨 60rem、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
  */
 function TalkColumn({session, board, setBoard, view, detailBranch, action}: TalkColumnProps) {
@@ -251,11 +267,15 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
         </Heading>
         {action && <Button label={action.label} size="sm" variant="ghost" {...(action.testId ? {'data-testid': action.testId} : {})} onClick={action.onClick} />}
       </div>
-      <OverviewPanel session={session} board={board} setBoard={setBoard} />
-      <PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />
-      <div className="talk-body">
+      <TalkTabs />
+      <TalkPanel panel="read">
+        <OverviewPanel session={session} board={board} setBoard={setBoard} palace={<PalaceDetail chart={session.chart} branch={detailBranch} layer={view} />} />
+      </TalkPanel>
+      <TalkPanel panel="ask">
         <TalkSection session={session} />
-      </div>
+      </TalkPanel>
+      <TalkGate session={session} />
+      <ChatComposerBar />
     </div>
   );
 }
@@ -296,7 +316,7 @@ function ChartView({session}: {session: ChartSession}) {
     <div className="chart-stage">
       <BoardTools board={board} setBoard={setBoard} chart={chart} timeLayers={timeLayers} view={view} reveal={reveal} />
       <div className="chart-board">
-        <ChartBoard
+        <TalkAwareBoard
           chart={chart}
           view={view}
           state={board}

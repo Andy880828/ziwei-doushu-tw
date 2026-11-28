@@ -10,8 +10,8 @@ import type {OverviewSectionId} from '@ziwei/contracts';
 import type {PalaceId} from '@ziwei/domain';
 import {TID} from '../testids';
 import {SECTION_FOLLOW_UPS} from '../overview/follow-ups';
-import type {Ask} from '../agent/TalkProvider';
-import {factText, sectionFocusPalace, sectionTitle} from './overview';
+import type {Ask, TalkSectionTab} from '../agent/TalkProvider';
+import {factText, sectionFocusPalace, sectionPanelId, sectionTabId, sectionTitle} from './overview';
 import type {OverviewModel, OverviewSectionModel} from './overview';
 import {FAILED_TEXT, QuoteView, useQuoteUnits} from './SummaryCardView';
 
@@ -58,6 +58,8 @@ export interface OverviewViewProps {
   /** 這一輪還在等的段落 */
   pending: ReadonlySet<OverviewSectionId>;
   focusPalace: PalaceId | null;
+  /** 段落格目前選的那一格：只有那一段的面板看得到，其餘 hidden（都還掛著，引文照常載入、不重掛） */
+  active: TalkSectionTab;
   /** 對話面板登記的追問入口；null＝現在沒有對話面板，追問停用 */
   ask: Ask | null;
   /** 能不能重生（已登入、已保存、這一輪沒在跑）；year 段沒有這個操作 */
@@ -66,7 +68,7 @@ export interface OverviewViewProps {
   onRegenerate: (section: Exclude<OverviewSectionId, 'year'>) => void;
 }
 
-function SectionView({section, chart, chartId, meta, isPending, focusPalace, ask, canRegenerate, onFocusSection, onRegenerate}: {section: OverviewSectionModel; meta: OverviewSectionMeta | undefined; isPending: boolean} & Omit<OverviewViewProps, 'model' | 'metas' | 'pending'>) {
+function SectionView({section, chart, chartId, meta, isPending, focusPalace, ask, canRegenerate, onFocusSection, onRegenerate}: {section: OverviewSectionModel; meta: OverviewSectionMeta | undefined; isPending: boolean} & Omit<OverviewViewProps, 'model' | 'metas' | 'pending' | 'active'>) {
   const title = sectionTitle(section.id);
   const palace = sectionFocusPalace(section);
   const focused = palace !== null && focusPalace === palace;
@@ -156,11 +158,13 @@ function SectionView({section, chart, chartId, meta, isPending, focusPalace, ask
   );
 }
 
-export function OverviewView({model, metas, pending, ...rest}: OverviewViewProps) {
+export function OverviewView({model, metas, pending, active, ...rest}: OverviewViewProps) {
   return (
     <div className="ov-sections" data-rejected={model.rejected.length > 0 ? model.rejected.join(',') : undefined}>
       {model.sections.map((s) => (
-        <SectionView key={s.id} section={s} meta={metas.get(s.id)} isPending={pending.has(s.id)} {...rest} />
+        <div key={s.id} id={sectionPanelId(s.id)} role="tabpanel" aria-labelledby={sectionTabId(s.id)} hidden={active !== s.id}>
+          <SectionView section={s} meta={metas.get(s.id)} isPending={pending.has(s.id)} {...rest} />
+        </div>
       ))}
     </div>
   );

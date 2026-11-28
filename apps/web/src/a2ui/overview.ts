@@ -44,6 +44,25 @@ export function sectionTitle(id: OverviewSectionId): string {
   return TOPICS.find((t) => t.id === topic)?.name ?? topic;
 }
 
+/**
+ * 段落格（解讀欄「看解讀」的八格）的短名：格子窄、兩排四格，不放得下 sectionTitle 的四字全名。
+ * 與 sectionTitle 同一處維護；用 Record 讓新增段落時漏填成為型別錯誤。
+ */
+export const SECTION_SHORT_NAME: Record<OverviewSectionId, string> = {
+  overview: '命格',
+  personality: '性格',
+  career: '事業',
+  wealth: '財運',
+  love: '感情',
+  health: '健康',
+  year: '流年',
+};
+/** 段落格裡最後一格「宮位」（宮位詳情，不是總覽段落） */
+export const PALACE_TAB_NAME = '宮位';
+/** 段落格與它的面板的 id（aria-controls／aria-labelledby 的決定點；格子在 OverviewPanel、面板在 OverviewPanel 與 OverviewView） */
+export const sectionTabId = (id: OverviewSectionId | 'palace'): string => `ov-tab-${id}`;
+export const sectionPanelId = (id: OverviewSectionId | 'palace'): string => `ov-panel-${id}`;
+
 /** 操作 → 總覽模型；外殼不符回 null。reason 只給開發者（console.warn），不給使用者 */
 export function parseOverview(operations: unknown): OverviewModel | null {
   if (!Array.isArray(operations) || operations.length !== 2) {

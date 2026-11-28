@@ -95,7 +95,7 @@ test('f 倪師層：off 時倪師單元被移除；on 時同一組查詢有倪�
     );
     await page.goto(`/chart?id=${reg.chartId}`);
     await skipReveal(page);
-    const input = page.getByTestId(TID.talkChat).locator('[contenteditable]');
+    const input = page.getByTestId(TID.talkComposer).locator('[contenteditable]');
     await input.click();
     await page.keyboard.type('查詢健康主題的斷語，用小結卡整理，請優先挑選標示「倪師內容」的單元，一句話回答。');
     await page.keyboard.press('Enter');

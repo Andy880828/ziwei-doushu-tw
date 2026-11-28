@@ -265,13 +265,18 @@ test.describe('匿名', () => {
     const sections = ov.getByTestId(TID.overviewSection);
     await expect(sections).toHaveCount(OVERVIEW_SECTIONS.length);
     expect(await sections.evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual(OVERVIEW_SECTIONS.map((s) => s.id));
-    for (const s of OVERVIEW_SECTIONS) {
+    // 段落格（P8 W1-2）：一次只看一段，格子的順序就是 contracts 的段落順序；逐格點開再看那一段
+    const cells = ov.getByRole('tab');
+    await expect(cells).toHaveCount(OVERVIEW_SECTIONS.length + 1);
+    for (const [i, s] of OVERVIEW_SECTIONS.entries()) {
+      await cells.nth(i).click();
       const sec = ov.locator(`${tid(TID.overviewSection)}[data-section="${s.id}"]`);
       await expect(sec, `${s.id} 段`).toHaveAttribute('data-state', 'skeleton');
       await expect(sec.getByTestId(TID.overviewFact).first(), `${s.id} 段的盤面事實`).toBeVisible();
     }
     // year 段：只有流年的盤面事實，沒有任何生成操作
     const year = ov.locator(`${tid(TID.overviewSection)}[data-section="year"]`);
+    await cells.nth(OVERVIEW_SECTIONS.findIndex((s) => s.id === 'year')).click();
     await expect(year.getByRole('heading', {name: '今年運勢'})).toBeVisible();
     await expect(year.getByTestId(TID.overviewRetry)).toHaveCount(0);
     await expect(year.getByTestId(TID.overviewRefresh)).toHaveCount(0);
@@ -290,12 +295,113 @@ test.describe('匿名', () => {
 
     // 點段標題＝使用者自己的動作：盤面聚焦該宮並點亮三方四正
     const board = page.getByRole('figure', {name: /十二宮命盤/});
+    await cells.nth(OVERVIEW_SECTIONS.findIndex((s) => s.id === 'career')).click();
     const career = ov.locator(`${tid(TID.overviewSection)}[data-section="career"]`).getByRole('heading').getByRole('button');
     await expect(career).toHaveAttribute('aria-pressed', 'false');
     await career.click();
     await expect(career).toHaveAttribute('aria-pressed', 'true');
     await expect(board.getByRole('region', {name: /^事業宮/})).toHaveAttribute('aria-current', 'true');
     await expect(board).toHaveAttribute('data-sanfang-on', 'true');
+    await log.check(info);
+  });
+  test('a7 解讀欄版面（P8 W1-2）：八格完整在欄內、方向鍵走格子、點宮切到宮位、欄內只有面板一個捲動容器', async ({page}, info) => {
+    test.skip(info.project.name === 'mobile', '桌機欄的版面；手機是 BottomSheet（W2-1 另驗）');
+    const log = new ProblemLog(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    const readTab = page.getByRole('tab', {name: '看解讀'});
+    const askTab = page.getByRole('tab', {name: '問 AI'});
+    await expect(readTab).toHaveAttribute('aria-selected', 'true');
+    await expect(askTab).toHaveAttribute('aria-selected', 'false');
+    const ov = page.getByTestId(TID.overview);
+    const cells = ov.getByRole('tab');
+    await expect(cells).toHaveCount(OVERVIEW_SECTIONS.length + 1);
+
+    // 八格都在視窗與欄內、不橫向捲動：1280 寬（欄約 346）與 1000 寬（欄夾到下限 340）
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({width, height: 800});
+      const col = page.getByRole('region', {name: 'AI 解讀'});
+      const colBox = (await col.boundingBox())!;
+      expect(colBox.width, `${width} 寬時欄寬`).toBeGreaterThanOrEqual(320);
+      for (const c of await cells.all()) {
+        const b = (await c.boundingBox())!;
+        const name = await c.innerText();
+        expect(b.x, `${width} 寬：「${name}」左緣`).toBeGreaterThanOrEqual(colBox.x - 1);
+        expect(b.x + b.width, `${width} 寬：「${name}」右緣`).toBeLessThanOrEqual(colBox.x + colBox.width + 1);
+        expect(b.x + b.width, `${width} 寬：「${name}」在視窗內`).toBeLessThanOrEqual(width);
+      }
+      const overflow = await page.evaluate(() => ({doc: document.documentElement.scrollWidth - innerWidth, tabs: (() => { const t = document.querySelector('[role="tablist"][aria-label="逐項看盤的段落"]')!; return t.scrollWidth - t.clientWidth; })()}));
+      expect(overflow, `${width} 寬：橫向溢出`).toEqual({doc: 0, tabs: 0});
+    }
+    await page.setViewportSize({width: 1280, height: 800});
+
+    // 方向鍵走格子（左右、上下兩排、Home／End），走到哪格就選中哪格、焦點跟著
+    await cells.first().click();
+    await expect(cells.first()).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(cells.nth(1)).toBeFocused();
+    await expect(cells.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowDown');
+    await expect(cells.nth(5)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(cells.nth(1)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(cells.last()).toBeFocused();
+    await expect(cells.last()).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(cells.first()).toBeFocused();
+    // aria-controls 指到真的面板
+    const controls = await cells.first().getAttribute('aria-controls');
+    await expect(page.locator(`[id="${controls}"]`)).toHaveAttribute('role', 'tabpanel');
+
+    // 使用者在盤上點宮 → 看解讀＞宮位；停在「問 AI」時點宮也會切回來
+    const board = page.getByRole('figure', {name: /十二宮命盤/});
+    await board.getByRole('region', {name: /^事業宮/}).click();
+    await expect(cells.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', {level: 2, name: /^事業宮/})).toBeVisible();
+    await askTab.click();
+    await expect(askTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', {level: 2, name: /^事業宮/})).toBeHidden();
+    await board.getByRole('region', {name: /^財帛宮/}).click();
+    await expect(readTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', {level: 2, name: /^財帛宮/})).toBeVisible();
+    await shot(page, 'a7-talk-palace');
+
+    // 捲動容器：從元素往上找 overflow-y 是 auto／scroll 且真的在捲的祖先。
+    // 先把面板灌長（模擬長對話），再量：輸入框 0 個、面板內的元素 1 個（面板自己）；整頁高度不變；輸入框仍在視窗內
+    const scrollers = (selector: string) =>
+      page.evaluate((sel) => {
+        const out: string[] = [];
+        for (let el = document.querySelector(sel); el; el = el.parentElement) {
+          const cs = getComputedStyle(el);
+          if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) out.push(el.getAttribute('data-testid') ?? el.tagName);
+        }
+        return out;
+      }, selector);
+    for (const panel of ['read', 'ask'] as const) {
+      await (panel === 'read' ? readTab : askTab).click();
+      const before = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.evaluate((p) => {
+        const el = document.querySelector(`[data-panel="${p}"]`)!;
+        const filler = document.createElement('div');
+        filler.setAttribute('data-filler', '');
+        for (let i = 0; i < 120; i++) filler.appendChild(Object.assign(document.createElement('p'), {textContent: `長內容 ${i}`}));
+        el.appendChild(filler);
+      }, panel);
+      expect(await scrollers(`[data-panel="${panel}"] [data-filler] p`), `${panel} 面板內的元素往上`).toEqual([TID.talkPanel]);
+      expect(await scrollers(tid(TID.talkComposer)), `${panel}：輸入框往上`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight), `${panel}：整頁高度`).toBe(before);
+      const bar = (await page.getByTestId(TID.talkComposer).boundingBox())!;
+      expect(bar.y + bar.height, `${panel}：輸入框在視窗內`).toBeLessThanOrEqual(800);
+      // 面板真的在捲，捲到底之後輸入框的位置不變
+      await page.evaluate((p) => { const el = document.querySelector(`[data-panel="${p}"]`)!; el.scrollTop = el.scrollHeight; }, panel);
+      expect((await page.getByTestId(TID.talkComposer).boundingBox())!.y).toBe(bar.y);
+      await page.evaluate(() => document.querySelectorAll('[data-filler]').forEach((e) => e.remove()));
+    }
+    await shot(page, 'a7-talk-column');
     await log.check(info);
   });
 });

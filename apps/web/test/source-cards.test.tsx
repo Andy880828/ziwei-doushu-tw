@@ -9,8 +9,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {BaseEvent} from '@ag-ui/core';
 import {A2UI_SURFACE_ACTIVITY_TYPE, DATASET_V4_DISPLAY_NAME, SUMMARY_CARD_CATALOG_ID, toA2uiOperations} from '@ziwei/contracts';
 import type {SourceCardsResponse} from '@ziwei/contracts';
-import {SegmentText, ChatPanel, progressText} from '../src/agent/ChatPanel';
-import {TalkSection} from '../src/agent/TalkSection';
+import {ChatComposerBar, ChatThread, SegmentText, progressText} from '../src/agent/ChatPanel';
+import {TalkGate} from '../src/agent/TalkSection';
 import {chatReducer, emptyChat, latestCardPalaces} from '../src/agent/chat-state';
 import type {ChatAction, ChatState} from '../src/agent/chat-state';
 import {chatFromConversation} from '../src/agent/transcript';
@@ -115,7 +115,8 @@ function Harness({initial, onBoard}: {initial: ChatState; onBoard?: (b: BoardSta
   // 額度（unknown）與 onSettled 改由 ChatScope 從 useAuth 取（上方 authMock）
   return (
     <ChatScope chartId="c1" threadId="t" initial={initial} chart={CHART} board={board} setBoard={setBoard}>
-      <ChatPanel />
+      <ChatThread />
+        <ChatComposerBar />
     </ChatScope>
   );
 }
@@ -296,10 +297,10 @@ describe('P6-W9a 對話區', () => {
   });
 
   it('訪客：「登入或註冊」是連到 /account 的連結，並說清楚要做什麼', () => {
-    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof TalkSection>[0]['session'];
+    const session = {chart: CHART, request: {birth: {}}, nickname: '', saved: null} as unknown as Parameters<typeof TalkGate>[0]['session'];
     render(
       <TalkProvider session={session} board={defaultBoardState(CHART)} setBoard={() => {}}>
-        <TalkSection session={session} />
+        <TalkGate session={session} />
       </TalkProvider>,
     );
     const guest = screen.getByTestId(TID.talkGuest);
@@ -324,7 +325,8 @@ describe('總覽追問的橋', () => {
     }
     const {unmount} = render(
       <ChatScope chartId="c1" threadId="t" initial={emptyChat()} chart={CHART} board={defaultBoardState(CHART)} setBoard={() => {}}>
-        <ChatPanel />
+        <ChatThread />
+        <ChatComposerBar />
         <Probe />
       </ChatScope>,
     );

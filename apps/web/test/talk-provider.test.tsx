@@ -174,7 +174,8 @@ function renderPage(session: ChartSession): void {
   );
 }
 
-const composer = (): HTMLElement => screen.getByTestId(TID.talkChat).querySelector<HTMLElement>('[contenteditable]')!;
+const composerBar = (): HTMLElement => screen.getByTestId(TID.talkComposer);
+const composer = (): HTMLElement => composerBar().querySelector<HTMLElement>('[contenteditable]')!;
 function typeDraft(text: string): void {
   const el = composer();
   el.textContent = text;
@@ -189,9 +190,8 @@ describe('解讀欄狀態上提：跨過 60rem', () => {
     await screen.findByText('先前的回答內容');
     await waitFor(() => expect(count(isOverviewRun)).toBe(1));
     // 用輸入框開始一輪對話（回答一直沒結束），再留一段草稿
-    const talk = screen.getByTestId(TID.talkChat);
     typeDraft('第一個問題');
-    fireEvent.click(within(talk).getByRole('button', {name: '送出'}));
+    fireEvent.click(within(composerBar()).getByRole('button', {name: '送出'}));
     await waitFor(() => expect(count(isAgentRun)).toBe(1));
     typeDraft('還沒送出的草稿');
     const before = {ovGet: count(isOverviewGet), list: count(isConvList), conv: count(isConvGet)};
@@ -207,7 +207,7 @@ describe('解讀欄狀態上提：跨過 60rem', () => {
       expect(within(t).getByText('第一個問題')).toBeTruthy();
       expect(composer().textContent).toBe('還沒送出的草稿');
       // 回答還在進行中（停止鈕），不是被中止後的「已取消」
-      expect(within(t).getByRole('button', {name: '停止'})).toBeTruthy();
+      expect(within(composerBar()).getByRole('button', {name: '停止'})).toBeTruthy();
       expect({ovGet: count(isOverviewGet), list: count(isConvList), conv: count(isConvGet)}).toEqual(before);
       expect(count(isOverviewRun)).toBe(1);
       expect(count(isAgentRun)).toBe(1);
@@ -247,7 +247,7 @@ describe('總覽的追問', () => {
     tab = null;
     render(
       <TalkProvider session={SAVED} board={defaultBoardState(CHART)} setBoard={() => {}}>
-        <OverviewPanel session={SAVED} board={defaultBoardState(CHART)} setBoard={() => {}} />
+        <OverviewPanel session={SAVED} board={defaultBoardState(CHART)} setBoard={() => {}} palace={null} />
         <TabProbe />
       </TalkProvider>,
     );
@@ -257,5 +257,29 @@ describe('總覽的追問', () => {
     fireEvent.click(screen.getAllByTestId(TID.overviewFollowUp)[0]!);
     await waitFor(() => expect(count(isAgentRun)).toBe(1));
     expect(tab).toBe('ask');
+  });
+});
+
+describe('解讀欄版面：分頁與輸入框（P8 W1-2）', () => {
+  const tabOf = (name: string) => screen.getByRole('tab', {name});
+
+  it('在「看解讀」從輸入框送出問題 → 分頁自動切到「問 AI」，面板露出；回答進行中，離開「問 AI」後分頁上有進行中的墨點', async () => {
+    setNarrow(false);
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(tabOf('看解讀').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId(TID.talkChat).closest('[hidden]')).not.toBeNull();
+    expect(screen.queryByTestId(TID.talkAskDot)).toBeNull();
+    typeDraft('從看解讀送出的問題');
+    fireEvent.click(within(composerBar()).getByRole('button', {name: '送出'}));
+    await waitFor(() => expect(count(isAgentRun)).toBe(1));
+    expect(tabOf('問 AI').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId(TID.talkChat).closest('[hidden]')).toBeNull();
+    expect(within(screen.getByTestId(TID.talkChat)).getByText('從看解讀送出的問題')).toBeTruthy();
+    // 回答還在跑：切去「看解讀」，對話面板不卸載、不中斷，「問 AI」上有進行中的墨點
+    fireEvent.click(tabOf('看解讀'));
+    expect(screen.getByTestId(TID.talkAskDot).getAttribute('data-state')).toBe('running');
+    expect(notAborted(isAgentRun)).toEqual([false]);
+    expect(within(composerBar()).getByRole('button', {name: '停止'})).toBeTruthy();
   });
 });

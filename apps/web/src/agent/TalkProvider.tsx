@@ -24,16 +24,17 @@ import {chatFromConversation} from './transcript';
 import {useAgentChat} from './use-agent-chat';
 import type {AgentChat} from './use-agent-chat';
 
-/** 解讀欄的兩個大分頁：看解讀（總覽與宮位）／問 AI（對話）。分頁列在 W1-2 才畫；本包只有狀態，總覽的追問會切到 ask */
+/** 解讀欄的兩個大分頁：看解讀（總覽與宮位）／問 AI（對話） */
 export type TalkTab = 'read' | 'ask';
 export const DEFAULT_TALK_TAB: TalkTab = 'read';
 
-/**
- * 「看解讀」裡的段落格（W1-2）與解讀欄字級（W1-5）的型別與預設值。
- * 這兩個在本包沒有消費端（段落格與字級控制項都還沒畫），所以先不放進 provider 的狀態——放了就是沒人讀的假旋鈕。
- * 段落格的值是總覽段落 id 或「宮位」。
- */
+/** 「看解讀」裡的段落格（W1-2）：總覽段落 id 或「宮位」（PalaceDetail）。預設第一段 */
 export type TalkSectionTab = OverviewSectionId | 'palace';
+export const DEFAULT_TALK_SECTION: TalkSectionTab = 'overview';
+
+/**
+ * 解讀欄字級（W1-5）的型別與預設值。本包沒有消費端（控制項還沒畫），所以先不放進 provider 的狀態——放了就是沒人讀的假旋鈕。
+ */
 export type TalkTextSize = 'md' | 'lg' | 'xl';
 export const DEFAULT_TALK_TEXT_SIZE: TalkTextSize = 'md';
 
@@ -52,6 +53,12 @@ interface TalkValue {
   retryLoad: () => void;
   tab: TalkTab;
   setTab: (t: TalkTab) => void;
+  section: TalkSectionTab;
+  setSection: (s: TalkSectionTab) => void;
+  /** 使用者在盤上點了宮：切到「看解讀＞宮位」。AI 指盤與段標題聚焦不走這裡（不搶使用者正在看的分頁） */
+  showPalace: () => void;
+  /** 在「看解讀」送出問題的次數：「問 AI」面板用它在切過去時把紀錄捲到底 */
+  askSeq: number;
   /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框（只給下一個掛上的輸入框一次） */
   markJustSaved: () => void;
 }
@@ -67,6 +74,8 @@ interface ChatValue {
   draft: string;
   setDraft: (v: string) => void;
   ask: Ask | null;
+  /** 「問 AI」有沒看過的新回答（回答在使用者離開「問 AI」時結束）；切回「問 AI」就清掉 */
+  unread: boolean;
   /** 輸入框掛上時問一次：要不要搶焦點。回 true 之後就清掉（跨 60rem 重掛不再搶） */
   takeComposerFocus: () => boolean;
 }
@@ -129,6 +138,12 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
   const savedId = session.saved?.id ?? null;
   const {load, retry} = useSavedConversation(auth.kind === 'signed-in' ? savedId : null);
   const [tab, setTab] = useState<TalkTab>(DEFAULT_TALK_TAB);
+  const [section, setSection] = useState<TalkSectionTab>(DEFAULT_TALK_SECTION);
+  const [askSeq, setAskSeq] = useState(0);
+  const showPalace = useCallback(() => {
+    setTab('read');
+    setSection('palace');
+  }, []);
   const justSaved = useRef(false);
   const markJustSaved = useCallback(() => {
     justSaved.current = true;
@@ -138,8 +153,14 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
     justSaved.current = false;
     return v;
   }, []);
-  const onAsked = useCallback(() => setTab('ask'), []);
-  const value = useMemo<TalkValue>(() => ({overview, load, retryLoad: retry, tab, setTab, markJustSaved}), [overview, load, retry, tab, markJustSaved]);
+  const onAsked = useCallback(() => {
+    setTab('ask');
+    setAskSeq((n) => n + 1);
+  }, []);
+  const value = useMemo<TalkValue>(
+    () => ({overview, load, retryLoad: retry, tab, setTab, section, setSection, showPalace, askSeq, markJustSaved}),
+    [overview, load, retry, tab, section, showPalace, askSeq, markJustSaved],
+  );
   const ready = load.kind === 'ready' ? load : null;
   return (
     <TalkCtx.Provider value={value}>
@@ -150,6 +171,7 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
         chart={session.chart}
         board={board}
         setBoard={setBoard}
+        tab={tab}
         onAsked={onAsked}
         takeComposerFocus={takeComposerFocus}
       >
@@ -170,7 +192,9 @@ interface ChatScopeProps {
   chart: ChartDto;
   board: BoardState;
   setBoard: Dispatch<SetStateAction<BoardState>>;
-  /** 經 ask（總覽的追問）送出之後：TalkProvider 用它把分頁切到「問 AI」 */
+  /** 目前的大分頁：用來判斷回答結束時使用者在不在「問 AI」（不在就記成未讀）。沒給＝一直在「問 AI」 */
+  tab?: TalkTab;
+  /** 經 ask（總覽的追問、欄底輸入框）送出之後：TalkProvider 用它把分頁切到「問 AI」並捲到底 */
   onAsked?: () => void;
   takeComposerFocus?: () => boolean;
   children: ReactNode;
@@ -179,7 +203,7 @@ interface ChatScopeProps {
 const never = () => false;
 
 /** 對話本身：useAgentChat、草稿、追問入口，以及最新一張小結卡 → 盤上的註記編號 */
-export function ChatScope({chartId, threadId, initial, chart, board, setBoard, onAsked, takeComposerFocus = never, children}: ChatScopeProps) {
+export function ChatScope({chartId, threadId, initial, chart, board, setBoard, tab = 'ask', onAsked, takeComposerFocus = never, children}: ChatScopeProps) {
   const {quota, refreshQuota} = useAuth();
   const live = chartId !== null && threadId !== null;
   const agent = useAgentChat({chartId: chartId ?? NO_THREAD, threadId: live ? threadId : NO_THREAD, initial: live ? initial : EMPTY, board, setBoard, onSettled: refreshQuota});
@@ -208,6 +232,17 @@ export function ChatScope({chartId, threadId, initial, chart, board, setBoard, o
         : null,
     [send, canAsk, onAsked],
   );
-  const value: ChatValue = {chat, chartId, chart, board, setBoard, quota, draft, setDraft, ask, takeComposerFocus};
+  // 未讀：一輪（或一次反問）在使用者不在「問 AI」時結束。回答進行中的提示由消費端直接看 phase
+  const busy = chat?.state.phase === 'running' || chat?.state.phase === 'cancelling';
+  const [unread, setUnread] = useState(false);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && tab !== 'ask') setUnread(true);
+    wasBusy.current = busy;
+  }, [busy, tab]);
+  useEffect(() => {
+    if (tab === 'ask') setUnread(false);
+  }, [tab]);
+  const value: ChatValue = {chat, chartId, chart, board, setBoard, quota, draft, setDraft, ask, unread, takeComposerFocus};
   return <ChatCtx.Provider value={value}>{children}</ChatCtx.Provider>;
 }

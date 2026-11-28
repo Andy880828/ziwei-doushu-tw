@@ -11,11 +11,75 @@
   flex-direction: column;
   gap: var(--spacing-1);
 }
-.talk-body {
-  min-block-size: calc(var(--spacing-12) * 4);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+
+/* 分頁面板（P8 W1-2）：解讀欄裡唯一的捲動容器。非目前分頁用 hidden（display: none），兩個都一直掛著。
+   桌機（欄有固定高度）才捲動；手機 sheet 自己捲，面板不設高度也不捲。
+   捲動容器一定要是定位元素（css-contract.test.ts），所以 position 與 overflow 寫在同一條規則。 */
+.talk-panel {
+  position: relative;
+  min-inline-size: 0;
+}
+@media (width > 60rem) {
+  .talk-panel {
+    flex: 1 1 0;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* 欄底的輸入框列：不在捲動容器裡，永遠看得到 */
+.talk-composer-bar {
+  flex: none;
+}
+/* 大分頁：兩格等寬，只有字；選中的一格下一條 3px 濃墨線（與段落格 .ov-tab 同一個文法，字級大一階） */
+.talk-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block-end: 1px solid var(--ziwei-ink-4);
+}
+.talk-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-2);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.talk-tab:hover,
+.talk-tab[aria-selected='true'] {
+  color: var(--ziwei-ink-1);
+}
+.talk-tab[aria-selected='true'] {
+  font-weight: var(--font-weight-bold);
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.talk-tab:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: -2px;
+}
+/* 「問 AI」分頁上的墨點：回答進行中呼吸（同 .talk-pending），有沒看過的新回答是靜止的實心點 */
+.talk-ask-dot {
+  display: inline-block;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  background: var(--ziwei-ink-1);
+}
+.talk-ask-dot[data-state='running'] {
+  animation: talk-ink-breathe calc(var(--duration-slow) * 5) var(--ease-standard) infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-ask-dot[data-state='running'] {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 
 /* ---------- AI 解讀對話 ---------- */
@@ -24,12 +88,9 @@
   flex-direction: column;
   gap: var(--spacing-3);
 }
-/* 對話紀錄自己捲動，輸入框留在面板底部 */
+/* 對話紀錄不自己捲動（P8 W1-2）：捲動容器是「問 AI」面板（.talk-panel），輸入框在欄底 */
 .talk-log {
-  max-block-size: 60vh;
-  overflow-y: auto;
   position: relative;
-  overscroll-behavior: contain;
 }
 .talk-answer {
   display: flex;
@@ -163,8 +224,8 @@
 
 /* 「問這張盤」：只有一條濃墨底線，沒有外框與圓角（草圖 r2-pick 的 .ask）。
    ChatComposer 的外觀由 Astryx 的 atomic class 畫在第一層 div（body）上，這裡用結構選擇器蓋掉；
-   多一層 .talk-chat（ChatPanel 的根，桌機欄與手機 sheet 都有）是為了勝過它 hover／focus 狀態的選擇器。 */
-.talk-chat .talk-composer > div {
+   多一層 .talk-composer-bar（ChatComposerBar 的根，桌機欄與手機 sheet 都有）是為了勝過它 hover／focus 狀態的選擇器。 */
+.talk-composer-bar .talk-composer > div {
   border: 0;
   border-block-end: 3px solid var(--ziwei-ink-1);
   border-radius: 0 0 3px 2px;
@@ -176,12 +237,12 @@
   align-items: flex-end;
   gap: var(--spacing-2);
 }
-.talk-chat .talk-composer > div > div:first-child {
+.talk-composer-bar .talk-composer > div > div:first-child {
   flex: 1;
   min-inline-size: 0;
 }
-.talk-chat .talk-composer > div:hover,
-.talk-chat .talk-composer > div:focus-within {
+.talk-composer-bar .talk-composer > div:hover,
+.talk-composer-bar .talk-composer > div:focus-within {
   background: transparent;
   box-shadow: none;
 }
@@ -437,8 +498,5 @@
 @media (max-width: 60rem) {
   .chart-talk {
     position: static;
-  }
-  .talk-body {
-    min-block-size: auto;
   }
 }

@@ -22,7 +22,11 @@ import type {Answer, ChatFailure, ChatItem, Segment} from './chat-state';
 import {STARTER_CATEGORIES} from './starters';
 import type {StarterCategoryId} from './starters';
 import {describeTool} from './tool-labels';
-import {useChat} from './TalkProvider';
+import {useChat, useTalk} from './TalkProvider';
+import type {AgentChat} from './use-agent-chat';
+import type {TalkLoad} from './TalkProvider';
+import {useAuth} from '../account/auth';
+import type {AuthStatus} from '../account/auth';
 import {TID} from '../testids';
 
 /** 這些失敗要使用者去找管理員或改變什麼，用 warning；其餘（這一輪壞了）用 error */
@@ -216,18 +220,11 @@ function ItemView({item, env, canAnswer, onAnswer}: {item: ChatItem; env: CardEn
 
 /**
  * 對話紀錄（P8 W1-1 由 ChatPanel 拆出）：童限提示、紀錄（起手問題、回答、反問、小結卡）、進行中的墨點、報讀器進度、橫幅。
- * 狀態都在 TalkProvider／ChatScope（useChat）；這裡只有捲動位置這種屬於畫面本身的東西。沒有可用的對話時不畫。
+ * 它自己不捲動：捲動容器是「問 AI」面板（TalkSection 的 AskPanel，欄內唯一的捲動容器）；這裡只讀 useChat() 的狀態。
+ * 沒有可用的對話時不畫。
  */
 export function ChatThread() {
   const {chat, chartId, chart, board, setBoard, quota} = useChat();
-  // 新內容進來時捲到底；使用者往上捲在看舊內容時不搶捲動
-  const logRef = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  const items = chat?.state.items;
-  useEffect(() => {
-    const el = logRef.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [items]);
   if (chat === null || chartId === null) return null;
   const {phase, failure} = chat.state;
   const list = chat.state.items;
@@ -235,20 +232,13 @@ export function ChatThread() {
   const running = phase === 'running' || phase === 'cancelling';
   const quotaHint = aiBlockedText(quota);
   return (
-    <>
+    <div className="talk-chat" data-testid={TID.talkChat}>
       {board.timeLayer.layer === 'childhood' && (
         <Text type="supporting" color="secondary" display="block">
           目前看的是童限；AI 讀不到童限，會用本命盤回答。
         </Text>
       )}
-      <div
-        className="talk-log"
-        ref={logRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-        }}
-      >
+      <div className="talk-log">
         <ChatMessageList align="top" isStreaming={running} emptyState={<Starters disabled={phase !== 'idle'} onAsk={chat.send} />}>
           {list.map((item) => (
             <ItemView key={item.id} item={item} env={env} canAnswer={phase === 'awaiting-answer'} onAnswer={chat.answer} />
@@ -261,66 +251,102 @@ export function ChatThread() {
       </p>
       {failure && <Banner data-testid={TID.chatBanner} status={FAILURE_TONE[failure.kind]} title={failureText(failure)} description={failure.kind === 'run-error' ? `錯誤代碼（回報問題時請附上）：${failure.code}` : undefined} />}
       {!failure && quotaHint && <Banner data-testid={TID.chatBanner} status="warning" title={quotaHint} />}
-    </>
+    </div>
   );
 }
 
 /**
- * 輸入框（P8 W1-1 由 ChatPanel 拆出）：草稿在 ChatScope，跨 60rem 重掛也還在。
- * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨 60rem 重掛都不搶）。沒有可用的對話時不畫。
+ * 輸入框不能用時的原因；null＝能用。
+ * 原因寫在 placeholder 上：停用的輸入框若不說為什麼，使用者只看到一條點不進去的線。
  */
-export function ChatComposerBar() {
-  const {chat, draft, setDraft, takeComposerFocus} = useChat();
+export function composerBlockedText(auth: AuthStatus, chartId: string | null, load: TalkLoad): string | null {
+  if (auth.kind === 'loading') return '正在確認登入狀態…';
+  if (auth.kind === 'unavailable') return '暫時查不到登入狀態，AI 先不能用';
+  if (auth.kind === 'anonymous') return '登入並保存命盤後就能問 AI';
+  if (chartId === null) return '保存命盤後就能問 AI';
+  if (load.kind === 'failed') return '對話紀錄載入失敗，到「問 AI」按重試';
+  if (load.kind !== 'ready') return '正在載入對話紀錄…';
+  return null;
+}
+
+/** 沒有可用的對話：輸入框畫出來但停用，placeholder 寫明原因（登入與載入狀態只在這條路徑上讀） */
+function BlockedComposer() {
+  const {chartId} = useChat();
+  const {auth} = useAuth();
+  const {load} = useTalk();
+  return (
+    <div className="talk-composer-bar" data-testid={TID.talkComposer}>
+      <ChatComposer
+        className="talk-composer"
+        value=""
+        onChange={noop}
+        onSubmit={noop}
+        isDisabled
+        placeholder={composerBlockedText(auth, chartId, load) ?? '暫時不能問 AI'}
+        elevation="none"
+        sendButton={
+          <button type="button" className="talk-send" disabled>
+            送出
+          </button>
+        }
+      />
+    </div>
+  );
+}
+
+const noop = () => {};
+
+/**
+ * 欄底固定的輸入框（P8 W1-1 由 ChatPanel 拆出、W1-2 搬到欄底）：不在任何捲動容器裡，兩個分頁下都看得到。
+ * 在「看解讀」送出 → 經 ask 切到「問 AI」並捲到底。草稿在 ChatScope，跨 60rem 重掛也還在。
+ * 掛上時問 ChatScope 一次要不要搶焦點（剛保存命盤時；重新整理、一般載入、跨 60rem 重掛都不搶）。
+ */
+function ActiveComposer({chat}: {chat: AgentChat}) {
+  const {draft, setDraft, ask, takeComposerFocus} = useChat();
   // ChatComposer 不收 ref：從自己畫的送出鈕往上找到輸入框（不多包一層 DOM，畫面不變）
   const sendRef = useRef<HTMLButtonElement>(null);
-  const hasChat = chat !== null;
   useEffect(() => {
-    if (hasChat && takeComposerFocus()) sendRef.current?.closest('.talk-composer')?.querySelector<HTMLElement>('[contenteditable]')?.focus();
+    if (takeComposerFocus()) sendRef.current?.closest('.talk-composer')?.querySelector<HTMLElement>('[contenteditable]')?.focus();
     // 只在掛上（有對話可用）時問一次
-  }, [hasChat]);
-  if (chat === null) return null;
+  }, []);
   const {phase} = chat.state;
   const running = phase === 'running' || phase === 'cancelling';
   const composerDisabled = phase === 'awaiting-answer' || phase === 'cancelling';
   const submit = (v: string) => {
     if (v.trim().length === 0 || composerDisabled) return;
-    chat.send(v.trim());
+    (ask?.send ?? chat.send)(v.trim());
     setDraft('');
   };
   return (
-    <ChatComposer
-      className="talk-composer"
-      value={draft}
-      onChange={setDraft}
-      onSubmit={submit}
-      isStopShown={running}
-      onStop={chat.cancel}
-      isDisabled={composerDisabled}
-      placeholder={phase === 'awaiting-answer' ? '請先回答上面的問題' : '問這張盤'}
-      elevation="none"
-      sendButton={
-        running ? (
-          <button type="button" ref={sendRef} className="talk-send" data-stop="" disabled={phase === 'cancelling'} onClick={chat.cancel}>
-            停止
-          </button>
-        ) : (
-          <button type="button" ref={sendRef} className="talk-send" disabled={composerDisabled || draft.trim().length === 0} onClick={() => submit(draft)}>
-            送出
-          </button>
-        )
-      }
-    />
+    <div className="talk-composer-bar" data-testid={TID.talkComposer}>
+      <ChatComposer
+        className="talk-composer"
+        value={draft}
+        onChange={setDraft}
+        onSubmit={submit}
+        isStopShown={running}
+        onStop={chat.cancel}
+        isDisabled={composerDisabled}
+        placeholder={phase === 'awaiting-answer' ? '請先回答上面的問題' : '問這張盤'}
+        elevation="none"
+        sendButton={
+          running ? (
+            <button type="button" ref={sendRef} className="talk-send" data-stop="" disabled={phase === 'cancelling'} onClick={chat.cancel}>
+              停止
+            </button>
+          ) : (
+            <button type="button" ref={sendRef} className="talk-send" disabled={composerDisabled || draft.trim().length === 0} onClick={() => submit(draft)}>
+              送出
+            </button>
+          )
+        }
+      />
+    </div>
   );
 }
 
-/** 對話區：紀錄與輸入框相鄰（W1-2 會把輸入框搬到欄底；本包畫面不變）。沒有可用的對話時不畫 */
-export function ChatPanel() {
+/** 欄底的輸入框：有對話就是可用的輸入框，沒有（訪客、未保存、紀錄還在載）就是停用並說明原因 */
+export function ChatComposerBar() {
   const {chat} = useChat();
-  if (chat === null) return null;
-  return (
-    <div className="talk-chat" data-testid={TID.talkChat}>
-      <ChatThread />
-      <ChatComposerBar />
-    </div>
-  );
+  return chat === null ? <BlockedComposer /> : <ActiveComposer chat={chat} />;
 }

@@ -259,8 +259,10 @@ function TalkAwareBoard({onFocusPalace, ...rest}: ComponentProps<typeof ChartBoa
  * 跨 60rem、手機 sheet 收掉再打開時這一層會卸載重掛；狀態都在上一層的 TalkProvider，這裡不放任何會發請求的 state。
  */
 function TalkColumn({session, board, setBoard, view, detailBranch, action}: TalkColumnProps) {
+  const {textSize} = useTalk();
   return (
     <div className="talk-column">
+      <div className="talk-scale" data-testid={TID.talkScale} data-text-size={textSize}>
       <div className="talk-head">
         <Heading level={2} id="talk-heading">
           AI 解讀
@@ -276,6 +278,7 @@ function TalkColumn({session, board, setBoard, view, detailBranch, action}: Talk
         <TalkSection session={session} />
       </TalkPanel>
       <ChatComposerBar />
+      </div>
     </div>
   );
 }

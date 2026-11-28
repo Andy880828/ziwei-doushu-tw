@@ -330,3 +330,82 @@ describe('保存列（W1-3）：已登入、命盤還沒保存', () => {
     expect(bar()).toBeNull();
   });
 });
+
+describe('解讀欄字級（W1-5）', () => {
+  const KEY = 'ziwei.talk-text-size';
+  const scale = (): HTMLElement => screen.getByTestId(TID.talkScale);
+  const radio = (name: string): HTMLElement => within(screen.getByRole('radiogroup', {name: '解讀字級'})).getByRole('radio', {name});
+
+  beforeEach(() => window.localStorage.removeItem(KEY));
+  afterEach(() => window.localStorage.removeItem(KEY));
+
+  it('沒存過＝標準；切換後 data-text-size 與 localStorage 都變；重新掛載（等同重整）後還在', async () => {
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(scale().getAttribute('data-text-size')).toBe('md');
+    expect(radio('標準').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(radio('特大'));
+    expect(scale().getAttribute('data-text-size')).toBe('xl');
+    expect(radio('特大').getAttribute('aria-checked')).toBe('true');
+    expect(window.localStorage.getItem(KEY)).toBe('xl');
+    cleanup();
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(scale().getAttribute('data-text-size')).toBe('xl');
+    expect(radio('特大').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('存了不認得的值＝標準', async () => {
+    window.localStorage.setItem(KEY, 'huge');
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(scale().getAttribute('data-text-size')).toBe('md');
+  });
+
+  it('localStorage 讀寫都丟例外：畫面照常、預設標準、仍可切換（只是不記住）', async () => {
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    try {
+      renderPage(SAVED);
+      await screen.findByText('先前的回答內容');
+      expect(scale().getAttribute('data-text-size')).toBe('md');
+      fireEvent.click(radio('大'));
+      expect(scale().getAttribute('data-text-size')).toBe('lg');
+      expect(setSpy).toHaveBeenCalled();
+      expect(getSpy).toHaveBeenCalled();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
+  });
+
+  it('radiogroup 鍵盤：方向鍵與 Home／End 移動並選取，焦點跟著；只有目前值在 tab 順序裡', async () => {
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    expect(radio('標準').getAttribute('tabindex')).toBe('0');
+    expect(radio('大').getAttribute('tabindex')).toBe('-1');
+    fireEvent.keyDown(radio('標準'), {key: 'ArrowRight'});
+    expect(document.activeElement).toBe(radio('大'));
+    expect(scale().getAttribute('data-text-size')).toBe('lg');
+    fireEvent.keyDown(radio('大'), {key: 'End'});
+    expect(document.activeElement).toBe(radio('特大'));
+    expect(scale().getAttribute('data-text-size')).toBe('xl');
+    fireEvent.keyDown(radio('特大'), {key: 'ArrowRight'});
+    expect(scale().getAttribute('data-text-size')).toBe('md');
+    fireEvent.keyDown(radio('標準'), {key: 'ArrowLeft'});
+    expect(scale().getAttribute('data-text-size')).toBe('xl');
+  });
+
+  it('跨過 60rem 欄重掛：字級偏好不丟（狀態在 TalkProvider）', async () => {
+    renderPage(SAVED);
+    await screen.findByText('先前的回答內容');
+    fireEvent.click(radio('大'));
+    setNarrow(false);
+    await act(() => new Promise((ok) => setTimeout(ok, 30)));
+    expect(scale().getAttribute('data-text-size')).toBe('lg');
+  });
+});

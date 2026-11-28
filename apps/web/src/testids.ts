@@ -123,6 +123,8 @@ export const TID = {
   adminDenied: 'admin-denied',
   /** 總覽段落引文收合列上的來源與授權摘要（每個不同的「來源＋授權」一個子元素，data-source） */
   overviewQuoteSources: 'overview-quote-sources',
+  /** 解讀欄字級的作用範圍（W1-5；data-text-size：md／lg／xl）。display: contents，只負責重新指派字級 token */
+  talkScale: 'talk-scale',
 } as const;
 
 /** 組 querySelector／locator 用的選擇器字串 */

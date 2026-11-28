@@ -33,10 +33,30 @@ export type TalkSectionTab = OverviewSectionId | 'palace';
 export const DEFAULT_TALK_SECTION: TalkSectionTab = 'overview';
 
 /**
- * 解讀欄字級（W1-5）的型別與預設值。本包沒有消費端（控制項還沒畫），所以先不放進 provider 的狀態——放了就是沒人讀的假旋鈕。
+ * 解讀欄字級（W1-5）：只影響解讀欄（含手機 sheet），盤面、頁首、表單不變。
+ * 偏好記在這台瀏覽器（localStorage 只是便利：讀寫失敗就退回標準，寫法同 color-mode.ts）。
+ * 放在這裡而不另開檔：它是解讀欄的狀態，消費端只有解讀欄；另開檔只會多一個要跟 TalkProvider 同步的地方。
  */
 export type TalkTextSize = 'md' | 'lg' | 'xl';
 export const DEFAULT_TALK_TEXT_SIZE: TalkTextSize = 'md';
+export const TALK_TEXT_SIZE_KEY = 'ziwei.talk-text-size';
+
+function readTextSize(): TalkTextSize {
+  try {
+    const v = window.localStorage.getItem(TALK_TEXT_SIZE_KEY);
+    return v === 'lg' || v === 'xl' || v === 'md' ? v : DEFAULT_TALK_TEXT_SIZE;
+  } catch {
+    return DEFAULT_TALK_TEXT_SIZE;
+  }
+}
+
+function writeTextSize(v: TalkTextSize): void {
+  try {
+    window.localStorage.setItem(TALK_TEXT_SIZE_KEY, v);
+  } catch {
+    // 私密視窗或封鎖網站資料時寫不進去：本次瀏覽仍會換字級，只是不記住
+  }
+}
 
 /** 總覽的固定追問送進對話用：回答進行中或有反問待答時 canAsk 是 false */
 export interface Ask {
@@ -59,6 +79,9 @@ interface TalkValue {
   showPalace: () => void;
   /** 在「看解讀」送出問題的次數：「問 AI」面板用它在切過去時把紀錄捲到底 */
   askSeq: number;
+  /** 解讀欄字級（只影響解讀欄） */
+  textSize: TalkTextSize;
+  setTextSize: (s: TalkTextSize) => void;
   /** 剛按下「保存命盤」：保存按鈕消失後焦點會掉到 body，改放到對話輸入框（只給下一個掛上的輸入框一次） */
   markJustSaved: () => void;
 }
@@ -140,6 +163,11 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
   const [tab, setTab] = useState<TalkTab>(DEFAULT_TALK_TAB);
   const [section, setSection] = useState<TalkSectionTab>(DEFAULT_TALK_SECTION);
   const [askSeq, setAskSeq] = useState(0);
+  const [textSize, setTextSizeState] = useState<TalkTextSize>(readTextSize);
+  const setTextSize = useCallback((s: TalkTextSize) => {
+    writeTextSize(s);
+    setTextSizeState(s);
+  }, []);
   const showPalace = useCallback(() => {
     setTab('read');
     setSection('palace');
@@ -158,8 +186,8 @@ export function TalkProvider({session, board, setBoard, children}: TalkProviderP
     setAskSeq((n) => n + 1);
   }, []);
   const value = useMemo<TalkValue>(
-    () => ({overview, load, retryLoad: retry, tab, setTab, section, setSection, showPalace, askSeq, markJustSaved}),
-    [overview, load, retry, tab, section, showPalace, askSeq, markJustSaved],
+    () => ({overview, load, retryLoad: retry, tab, setTab, section, setSection, showPalace, askSeq, textSize, setTextSize, markJustSaved}),
+    [overview, load, retry, tab, section, showPalace, askSeq, textSize, setTextSize, markJustSaved],
   );
   const ready = load.kind === 'ready' ? load : null;
   return (

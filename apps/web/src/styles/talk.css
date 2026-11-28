@@ -35,7 +35,6 @@
 .talk-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-block-end: 1px solid var(--ziwei-ink-4);
 }
 .talk-tab {
   display: inline-flex;
@@ -245,6 +244,11 @@
 .talk-composer-bar .talk-composer > div:focus-within {
   background: transparent;
   box-shadow: none;
+}
+.talk-composer-bar .talk-composer {
+  /* 輸入框不跟著放大（固定標準字級）：輸入框是一行高，說明字（placeholder）一折行下半就被切掉；
+     「大」19px 起 13 字的說明在 346 寬的欄就放不下（W1-5 實測）。輸入框的字本來就不是閱讀用的 */
+  font-size: var(--fs0-base);
 }
 .talk-gate {
   display: flex;
@@ -505,4 +509,135 @@
   .chart-talk {
     position: static;
   }
+}
+
+/* ---------- 解讀欄字級（P8 W1-5） ----------
+   .talk-column 把欄外的字級 token 存成別名（--fs0-*）；裡面的 .talk-scale（display: contents，不影響版面）
+   依 data-text-size 把 --font-size-* 整組上移一階（大）或兩階（特大，1.2 倍階），再把 --text-*-size 重新指向新的 --font-size-*。
+   一定要重宣告 --text-*-size：它在主題根上是 var(--font-size-*)，繼承下來的是根上算好的值，只改 --font-size-* 它不會動。
+   別名與重新指派不能在同一個元素（--font-size-sm: var(--fs0-base)，而 --fs0-base 若在同元素會指回自己而循環），所以分兩層。
+   階梯頂端夾在 5xl。盤面、頁首、表單在 .talk-column 外，不受影響。 */
+.talk-column {
+  --fs0-4xs: var(--font-size-4xs);
+  --fs0-3xs: var(--font-size-3xs);
+  --fs0-2xs: var(--font-size-2xs);
+  --fs0-xs: var(--font-size-xs);
+  --fs0-sm: var(--font-size-sm);
+  --fs0-base: var(--font-size-base);
+  --fs0-lg: var(--font-size-lg);
+  --fs0-xl: var(--font-size-xl);
+  --fs0-2xl: var(--font-size-2xl);
+  --fs0-3xl: var(--font-size-3xl);
+  --fs0-4xl: var(--font-size-4xl);
+  --fs0-5xl: var(--font-size-5xl);
+}
+.talk-scale {
+  display: contents;
+  /* 沒自己宣告字級的文字繼承這個，才會跟著放大（display: contents 的元素仍把自己的 font-size 傳給子孫） */
+  font-size: var(--text-body-size);
+}
+.talk-scale[data-text-size='lg'] {
+  --font-size-4xs: var(--fs0-3xs);
+  --font-size-3xs: var(--fs0-2xs);
+  --font-size-2xs: var(--fs0-xs);
+  --font-size-xs: var(--fs0-sm);
+  --font-size-sm: var(--fs0-base);
+  --font-size-base: var(--fs0-lg);
+  --font-size-lg: var(--fs0-xl);
+  --font-size-xl: var(--fs0-2xl);
+  --font-size-2xl: var(--fs0-3xl);
+  --font-size-3xl: var(--fs0-4xl);
+  --font-size-4xl: var(--fs0-5xl);
+  --font-size-5xl: var(--fs0-5xl);
+  --text-heading-1-size: var(--font-size-2xl);
+  --text-heading-2-size: var(--font-size-xl);
+  --text-heading-3-size: var(--font-size-lg);
+  --text-heading-4-size: var(--font-size-base);
+  --text-heading-5-size: var(--font-size-sm);
+  --text-heading-6-size: var(--font-size-xs);
+  --text-body-size: var(--font-size-base);
+  --text-large-size: var(--font-size-lg);
+  --text-label-size: var(--font-size-base);
+  --text-code-size: var(--font-size-base);
+  --text-supporting-size: var(--font-size-sm);
+  --text-display-1-size: var(--font-size-5xl);
+  --text-display-2-size: var(--font-size-4xl);
+  --text-display-3-size: var(--font-size-3xl);
+}
+.talk-scale[data-text-size='xl'] {
+  --font-size-4xs: var(--fs0-2xs);
+  --font-size-3xs: var(--fs0-xs);
+  --font-size-2xs: var(--fs0-sm);
+  --font-size-xs: var(--fs0-base);
+  --font-size-sm: var(--fs0-lg);
+  --font-size-base: var(--fs0-xl);
+  --font-size-lg: var(--fs0-2xl);
+  --font-size-xl: var(--fs0-3xl);
+  --font-size-2xl: var(--fs0-4xl);
+  --font-size-3xl: var(--fs0-5xl);
+  --font-size-4xl: var(--fs0-5xl);
+  --font-size-5xl: var(--fs0-5xl);
+  --text-heading-1-size: var(--font-size-2xl);
+  --text-heading-2-size: var(--font-size-xl);
+  --text-heading-3-size: var(--font-size-lg);
+  --text-heading-4-size: var(--font-size-base);
+  --text-heading-5-size: var(--font-size-sm);
+  --text-heading-6-size: var(--font-size-xs);
+  --text-body-size: var(--font-size-base);
+  --text-large-size: var(--font-size-lg);
+  --text-label-size: var(--font-size-base);
+  --text-code-size: var(--font-size-base);
+  --text-supporting-size: var(--font-size-sm);
+  --text-display-1-size: var(--font-size-5xl);
+  --text-display-2-size: var(--font-size-4xl);
+  --text-display-3-size: var(--font-size-3xl);
+}
+
+/* 字級控制：欄頂大分頁右側的三個「字」，由小到大，目前值下一條濃墨線（與分頁同一個選中文法）。字用固定字級（--fs0-*），不跟著放大 */
+.talk-tabbar {
+  display: flex;
+  align-items: stretch;
+  border-block-end: 1px solid var(--ziwei-ink-4);
+}
+.talk-tabbar .talk-tabs {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  border-block-end: 0;
+}
+.talk-textsize {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+.talk-textsize-opt {
+  min-inline-size: 2.25rem;
+  padding: var(--spacing-2) var(--spacing-1);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--ziwei-font-kai);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.talk-textsize-opt[data-size='md'] {
+  font-size: var(--fs0-sm);
+}
+.talk-textsize-opt[data-size='lg'] {
+  font-size: var(--fs0-lg);
+}
+.talk-textsize-opt[data-size='xl'] {
+  font-size: var(--fs0-2xl);
+}
+.talk-textsize-opt:hover,
+.talk-textsize-opt[aria-checked='true'] {
+  color: var(--ziwei-ink-1);
+}
+.talk-textsize-opt[aria-checked='true'] {
+  border-block-end-color: var(--ziwei-ink-1);
+}
+.talk-textsize-opt:focus-visible {
+  outline: 2px solid var(--ziwei-ink-1);
+  outline-offset: -2px;
 }

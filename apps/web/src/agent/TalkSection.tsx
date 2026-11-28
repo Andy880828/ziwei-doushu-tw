@@ -15,7 +15,7 @@ import {useChartSession} from '../chart-session';
 import {useRouter} from '../router';
 import {ChatThread} from './ChatPanel';
 import {useChat, useTalk} from './TalkProvider';
-import type {TalkTab} from './TalkProvider';
+import type {TalkTab, TalkTextSize} from './TalkProvider';
 import {TID} from '../testids';
 
 /** 命盤名稱的上限（apps/api charts.controller.ts 的 nameSchema） */
@@ -173,6 +173,7 @@ export function TalkTabs() {
     go(target);
   };
   return (
+    <div className="talk-tabbar">
     <div className="talk-tabs" role="tablist" aria-label="解讀欄">
       {TALK_TABS.map((t, i) => (
         <button
@@ -192,6 +193,58 @@ export function TalkTabs() {
         >
           {t.label}
           {t.id === 'ask' && dot && <span className="talk-ask-dot" data-testid={TID.talkAskDot} data-state={dot} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+    <TalkTextSizeControl />
+    </div>
+  );
+}
+
+const TEXT_SIZES: readonly {id: TalkTextSize; label: string}[] = [
+  {id: 'md', label: '標準'},
+  {id: 'lg', label: '大'},
+  {id: 'xl', label: '特大'},
+];
+
+/**
+ * 解讀字級：三個由小到大的「字」，role=radiogroup（方向鍵移動並選取，roving tabindex，同大分頁的行為）。
+ * 字本身用固定字級（--fs0-*，不跟著欄內字級放大），名稱走 aria-label，所以報讀器念的是「標準／大／特大」。
+ */
+function TalkTextSizeControl() {
+  const {textSize, setTextSize} = useTalk();
+  const refs = useRef(new Map<TalkTextSize, HTMLButtonElement>());
+  const go = (index: number) => {
+    const to = TEXT_SIZES[(index + TEXT_SIZES.length) % TEXT_SIZES.length]!;
+    setTextSize(to.id);
+    refs.current.get(to.id)?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent, index: number) => {
+    const target = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? index + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TEXT_SIZES.length - 1 : null;
+    if (target === null) return;
+    e.preventDefault();
+    go(target);
+  };
+  return (
+    <div className="talk-textsize" role="radiogroup" aria-label="解讀字級">
+      {TEXT_SIZES.map((t, i) => (
+        <button
+          key={t.id}
+          ref={(el) => {
+            if (el) refs.current.set(t.id, el);
+            else refs.current.delete(t.id);
+          }}
+          type="button"
+          role="radio"
+          className="talk-textsize-opt"
+          data-size={t.id}
+          aria-label={t.label}
+          aria-checked={t.id === textSize}
+          tabIndex={t.id === textSize ? 0 : -1}
+          onClick={() => setTextSize(t.id)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          字
         </button>
       ))}
     </div>

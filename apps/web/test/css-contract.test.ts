@@ -5,6 +5,7 @@
 //      我們的樣式疊上去會被它的置中 translate 帶走（390 實測：分段選單的選中底線跑到欄名下面）。
 import {readFileSync, readdirSync} from 'node:fs';
 import {dirname, join} from 'node:path';
+import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 
@@ -101,5 +102,40 @@ describe('CSS 守門：apps/web/src/styles', () => {
   it('② 沒有替 Astryx 元件寫 ::after／::before', () => {
     const found = files.flatMap((f) => astryxPseudo(readFileSync(join(STYLES, f), 'utf8')).map((s) => `${f}: ${s}`));
     expect(found).toEqual([]);
+  });
+});
+
+/**
+ * ④ 解讀欄字級（P8 W1-5）：.talk-scale 的每一階都要把 Astryx 的字級 token 整組重新指派。
+ * 漏一個 --font-size-* 那一級字不會變；漏一個 --text-*-size 用到它的元件（supporting、label…）不會變——
+ * 畫面上只是「有些字沒放大」，不會壞，所以只有靜態掃得到。清單取自 Astryx 自己的 astryx.css：升級後多了 token 這條會紅。
+ */
+const ASTRYX_CSS = join(dirname(createRequire(import.meta.url).resolve('@astryxdesign/core/Collapsible')), '..', 'astryx.css');
+function tokensOf(css: string, pattern: RegExp): string[] {
+  return [...new Set(css.match(pattern) ?? [])].sort();
+}
+function declared(body: string): Set<string> {
+  return new Set([...body.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]!));
+}
+
+describe('CSS 守門：解讀欄字級整組重新指派', () => {
+  const astryx = readFileSync(ASTRYX_CSS, 'utf8');
+  const fontSizes = tokensOf(astryx, /--font-size-[\w-]+(?=\s*:)/g);
+  const textSizes = tokensOf(astryx, /--text-[\w-]+-size(?=\s*:)/g);
+  const talk = rulesOf(readFileSync(join(STYLES, 'talk.css'), 'utf8'));
+
+  it('掃得到 Astryx 的字級 token 與兩個放大階（空跑防護）', () => {
+    expect(fontSizes.length).toBeGreaterThanOrEqual(12);
+    expect(textSizes.length).toBeGreaterThanOrEqual(14);
+    for (const size of ['lg', 'xl']) expect(talk.filter((r) => r.selectors.includes(`.talk-scale[data-text-size='${size}']`))).toHaveLength(1);
+  });
+
+  it('.talk-column 存了每個 --font-size-* 的別名；lg、xl 兩階各自宣告全部 --font-size-* 與 --text-*-size', () => {
+    const column = talk.find((r) => r.selectors.includes('.talk-column') && /--fs0-/.test(r.body))!;
+    expect(fontSizes.filter((t) => !declared(column.body).has(t.replace('--font-size-', '--fs0-')))).toEqual([]);
+    for (const size of ['lg', 'xl']) {
+      const body = declared(talk.find((r) => r.selectors.includes(`.talk-scale[data-text-size='${size}']`))!.body);
+      expect({size, missing: [...fontSizes, ...textSizes].filter((t) => !body.has(t))}).toEqual({size, missing: []});
+    }
   });
 });

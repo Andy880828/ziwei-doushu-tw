@@ -403,4 +403,94 @@ test.describe('匿名', () => {
     await shot(page, 'a7-talk-column');
     await log.check(info);
   });
+  test('a8 解讀欄字級（P8 W1-5）：三字級量到的字級比例對；三字級 × 欄寬 320／480／640 八格完整、無橫向溢出、輸入框在視窗內；偏好重整後還在', async ({page}, info) => {
+    test.skip(info.project.name === 'mobile', '桌機欄的版面；手機 sheet 的字級另驗');
+    const log = new ProblemLog(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/');
+    await fillSolar(page, SOLAR);
+    await submitChart(page);
+    await skipReveal(page);
+    const group = page.getByRole('radiogroup', {name: '解讀字級'});
+    const opt = (name: string) => group.getByRole('radio', {name, exact: true});
+    const scale = page.getByTestId(TID.talkScale);
+    const cells = page.getByTestId(TID.overview).getByRole('tab');
+    await expect(scale).toHaveAttribute('data-text-size', 'md');
+    await expect(opt('標準')).toHaveAttribute('aria-checked', 'true');
+
+    const fontSize = (loc: Locator) => loc.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    // 探針：欄內三種來源的字級——盤面事實小字（吃 --text-supporting-size，只改 --font-size-* 會漏掉它）、
+    // 段落格（吃 --font-size-base）、Astryx 按鈕（吃 --text-label-size）
+    const probes = async () => ({
+      fact: await fontSize(page.getByTestId(TID.overviewFact).first()),
+      cell: await fontSize(cells.first()),
+      button: await fontSize(page.getByRole('button', {name: '收起'}).first()),
+    });
+    const sizes: Record<string, Awaited<ReturnType<typeof probes>>> = {};
+    for (const [key, name] of [['md', '標準'], ['lg', '大'], ['xl', '特大']] as const) {
+      await opt(name).click();
+      await expect(scale).toHaveAttribute('data-text-size', key);
+      await expect(opt(name)).toHaveAttribute('aria-checked', 'true');
+      expect(await page.evaluate(() => localStorage.getItem('ziwei.talk-text-size'))).toBe(key);
+      sizes[key] = await probes();
+      // 欄外不變：頁首標題與盤上字級在三個字級下相同
+      info.annotations.push({type: 'sizes', description: `${key}: ${JSON.stringify(sizes[key])}`});
+    }
+    for (const k of Object.keys(sizes['md']!) as (keyof (typeof sizes)['md'])[]) {
+      expect(sizes['lg']![k] / sizes['md']![k], `${k}：大 / 標準`).toBeCloseTo(1.2, 1);
+      expect(sizes['xl']![k] / sizes['md']![k], `${k}：特大 / 標準`).toBeCloseTo(1.44, 1);
+    }
+
+    // 範圍：欄外的字級不跟著變（盤上主星、頁首）
+    const outside = () => page.evaluate(() => [document.querySelector('[role="figure"]'), document.querySelector('header, [role="banner"]')].map((el) => (el ? getComputedStyle(el.querySelector('*') ?? el).fontSize : '')));
+    await opt('標準').click();
+    const outsideMd = await outside();
+    await opt('特大').click();
+    expect(await outside(), '欄外字級不隨解讀字級變').toEqual(outsideMd);
+
+    // 三字級 × 欄寬：欄寬由 Astryx LayoutPanel 的 --x-width（useResizable 的輸出）決定，直接設那個變數即等同拖到該寬（minSize 320、maxSize 640 之內）
+    const col = page.getByRole('region', {name: 'AI 解讀'});
+    const setWidth = async (target: number) => {
+      await col.evaluate((el, w) => (el.parentElement as HTMLElement).style.setProperty('--x-width', `${w}px`), target);
+      await expect.poll(async () => Math.round((await col.boundingBox())!.width)).toBe(target);
+      return target;
+    };
+    for (const [key, name] of [['md', '標準'], ['lg', '大'], ['xl', '特大']] as const) {
+      await opt(name).click();
+      for (const target of [320, 480, 640]) {
+        const colWidth = await setWidth(target);
+        const label = `${key} × 欄寬 ${Math.round(colWidth)}`;
+        const colBox = (await col.boundingBox())!;
+        for (const c of await cells.all()) {
+          const b = (await c.boundingBox())!;
+          const n = await c.innerText();
+          expect(b.x, `${label}：「${n}」左緣`).toBeGreaterThanOrEqual(colBox.x - 1);
+          expect(b.x + b.width, `${label}：「${n}」右緣`).toBeLessThanOrEqual(colBox.x + colBox.width + 1);
+          // 字沒有被切：格內文字不超出格子
+          expect(await c.evaluate((el) => el.scrollWidth - el.clientWidth), `${label}：「${n}」文字溢出`).toBeLessThanOrEqual(0);
+        }
+        const over = await page.evaluate(() => ({doc: document.documentElement.scrollWidth - innerWidth, col: (() => { const p = document.querySelector('[data-panel="read"]')!; return p.scrollWidth - p.clientWidth; })(), bar: (() => { const t = document.querySelector('[role="tablist"][aria-label="解讀欄"]')!.parentElement!; return t.scrollWidth - t.clientWidth; })()}));
+        expect(over, `${label}：橫向溢出`).toEqual({doc: 0, col: 0, bar: 0});
+        const bar = (await page.getByTestId(TID.talkComposer).boundingBox())!;
+        expect(bar.x, `${label}：輸入框左緣`).toBeGreaterThanOrEqual(colBox.x - 1);
+        expect(bar.x + bar.width, `${label}：輸入框右緣`).toBeLessThanOrEqual(Math.min(colBox.x + colBox.width, 1280) + 1);
+        expect(bar.y + bar.height, `${label}：輸入框在視窗內`).toBeLessThanOrEqual(800);
+      }
+    }
+
+    // 鍵盤：焦點在目前的字，方向鍵換字級；偏好重整後還在
+    await opt('特大').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(opt('大')).toBeFocused();
+    await expect(scale).toHaveAttribute('data-text-size', 'lg');
+    await page.keyboard.press('Home');
+    await expect(scale).toHaveAttribute('data-text-size', 'md');
+    await opt('大').click();
+    await page.setViewportSize({width: 1280, height: 800});
+    await shot(page, 'a8-text-lg');
+    await page.reload();
+    await expect(page.getByRole('radiogroup', {name: '解讀字級'})).toHaveCount(0); // 重整後匿名的盤不在（盤只留在分頁記憶體）
+    expect(await page.evaluate(() => localStorage.getItem('ziwei.talk-text-size'))).toBe('lg');
+    await log.check(info);
+  });
 });
